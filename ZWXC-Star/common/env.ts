@@ -7,7 +7,7 @@
 /** 当前状态：发布态 'prod'（基址 https://wk.zwxc.cc/api）。
  *  本地联调可切回 'dev'（基址 http://127.0.0.1:8899/api，需后端 php think run -H 127.0.0.1 -p 8899）；
  *  改回后提交/发布前务必再切回 'prod'。 */
-const ENV: 'dev' | 'prod' = 'dev'
+const ENV: 'dev' | 'prod' = 'prod'
 
 export const APP_CODE = {
 	kb: 'kb', // 知识付费

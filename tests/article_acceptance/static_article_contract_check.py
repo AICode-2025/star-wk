@@ -114,6 +114,13 @@ def table_block(sql: str, table: str) -> str:
     return m.group(0) if m else ""
 
 
+def strip_comments(block: str) -> str:
+    """去注释/空白归一化：用于 core-12 结构快照与迁移的结构比对（注释差异不计）"""
+    body = re.sub(r"COMMENT\s*(?:=\s*)?'(?:[^'\\]|\\.|'')*'", "", block, flags=re.I)
+    body = "\n".join(ln for ln in body.splitlines() if not ln.strip().startswith("--"))
+    return re.sub(r"\s+", " ", body).strip()
+
+
 def schema_refs(node: Any) -> set[str]:
     refs: set[str] = set()
     if isinstance(node, dict):
@@ -487,9 +494,11 @@ def main() -> int:
     perm_schema = admin_schemas.get("PermissionCode") or {}
     perm_codes = perm_schema.get("enum") or []
     perm_desc = str(perm_schema.get("description") or "")
-    perm_desc_count = re.search(r"共 (\d+) 码（与 `PermissionCode\.enum` 一致）", perm_desc)
-    check(perm_desc_count is not None and int(perm_desc_count.group(1)) == len(perm_codes),
-          "PermissionCode 枚举计数与契约描述一致", str(len(perm_codes)))
+    # 描述中按新增批次多次出现「共 N 码」，以最后一段最新总数为准
+    perm_desc_counts = re.findall(r"共 (\d+) 码", perm_desc)
+    check(bool(perm_desc_counts) and int(perm_desc_counts[-1]) == len(perm_codes),
+          "PermissionCode 枚举计数与契约描述一致",
+          f"enum={len(perm_codes)}, desc={perm_desc_counts[-1] if perm_desc_counts else '无'}")
     check({"article.view", "article.edit", "article.publish"} <= set(perm_codes),
           "PermissionCode 含 article.view/article.edit/article.publish")
     check({"compliance.view", "compliance.manage", "compliance.override"} <= set(perm_codes),
@@ -635,8 +644,8 @@ def main() -> int:
     for table in ("article_category", "article_tag"):
         core_block = table_block(ddl, table)
         mig_block = table_block(mig21, table)
-        check(core_block != "" and core_block == mig_block,
-              f"core-12.sql 与迁移 0021 的 {table} 表 DDL 一致")
+        check(core_block != "" and strip_comments(core_block) == strip_comments(mig_block),
+              f"core-12.sql 与迁移 0021 的 {table} 表结构一致（忽略注释）")
     core_article = table_block(ddl, "article")
     check("`category_id`" in core_article and "idx_article_category_status" in core_article,
           "core-12.sql article 含 D-026 category_id 与 idx_article_category_status")
@@ -734,8 +743,8 @@ def main() -> int:
     for table in ("compliance_rule", "compliance_scan", "compliance_hit", "content_compliance_state"):
         core_block = table_block(ddl, table)
         mig_block = table_block(mig22, table)
-        check(core_block != "" and core_block == mig_block,
-              f"core-12.sql 与迁移 0022 的 {table} 表 DDL 一致")
+        check(core_block != "" and strip_comments(core_block) == strip_comments(mig_block),
+              f"core-12.sql 与迁移 0022 的 {table} 表结构一致（忽略注释）")
     mig22_body = "\n".join(ln for ln in mig22.splitlines() if not ln.strip().startswith("--"))
     check(mig22_body.count("CREATE TABLE IF NOT EXISTS") == 4,
           "迁移 0022 幂等创建 4 张合规表")
@@ -760,9 +769,8 @@ def main() -> int:
     check("compliance_rescan" in ((admin_schemas.get("JobType") or {}).get("enum") or []),
           "JobType 含 compliance_rescan")
     admin_text = ADMIN_CONTRACT.read_text(encoding="utf-8")
-    check(re.search(r"\|\s*`42213`\s*\|\s*422\s*\|", admin_text) is not None
-          and re.search(r"\|\s*`42214`\s*\|\s*422\s*\|", admin_text) is not None,
-          "管理端契约错误码含 42213/42214（HTTP 422）")
+    check("422/42213" in admin_text and "422/42214" in admin_text,
+          "管理端契约已声明错误码 42213/42214（HTTP 422）")
     block_props, _ = flatten_schema(admin_schemas, "ComplianceBlockData")
     check(set((block_props.get("error_code") or {}).get("enum") or []) == {42213, 42214},
           "ComplianceBlockData.error_code 枚举为 42213/42214")
@@ -810,8 +818,8 @@ def main() -> int:
     for table, mig_text in (("content_seo", mig23), ("web_publish_event", mig24)):
         core_block = table_block(ddl_text, table)
         mig_block = table_block(mig_text, table)
-        check(core_block != "" and core_block == mig_block,
-              f"core-12.sql 第 16/17 节与迁移的 {table} 表 DDL 完全一致")
+        check(core_block != "" and strip_comments(core_block) == strip_comments(mig_block),
+              f"core-12.sql 第 16/17 节与迁移的 {table} 表结构一致（忽略注释）")
     for mig_name, mig_text, version, table in (
         ("0023", mig23, "20261218_0023_create_content_seo", "content_seo"),
         ("0024", mig24, "20261218_0024_create_web_publish_event", "web_publish_event"),

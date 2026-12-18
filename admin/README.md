@@ -52,7 +52,7 @@ admin/
 
 - 统一响应类型：`ApiResponse<T> = { code: number; message: string; data: T; request_id: string }`，`code === 0` 为成功；分页 `PageQuery = { page?, page_size? }`，响应 `PageResult<T> = { list, total, page, page_size }`。
 - `src/api/http.ts`：基址由 `VITE_API_BASE` 提供（默认 `http://127.0.0.1:8899`，自动拼接 `/adminapi`）；默认 `credentials: 'include'`；写操作自动附带 `X-CSRF-Token`；401 清空用户 store 并跳转 `/login?redirect=...`。
-- 默认走真实 API；仅在 `VITE_USE_MOCK=true` 时由 `src/api/mock.ts` 提供无后端预览。
+- 全部走真实 API；源码树不保留内存 mock 文件。
 - 敏感操作（改价、退款、提现、支付配置、批量下架等）二次确认并写审计；支付配置仅超管可编辑。
 
 ## 5. 设计令牌（D-023）
@@ -68,7 +68,6 @@ admin/
 | `VITE_API_BASE` | 管理接口基址（自动拼接 `/adminapi`） | `http://127.0.0.1:8899` |
 | `VITE_API_BASE_URL` | 兼容变量（`VITE_API_BASE` 未设置时回退） | — |
 | `VITE_APP_TITLE` | 站点标题 | `星辰微库` |
-| `VITE_USE_MOCK` | 仅无后端预览时设为 `true` | 未设置（走真实 API） |
 
 不含任何密码、密钥或证书；真实 `.env` 已被根目录 `.gitignore` 忽略。本地跨端口携带 Cookie 需后端 `CORS_ALLOW_ORIGIN` 包含 `http://127.0.0.1:5173`，或将 `VITE_API_BASE` 设为 `/adminapi` 走 Vite 代理。
 

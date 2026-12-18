@@ -20,6 +20,16 @@ function vAssert(bool $condition, string $name, string $detail = ''): void
     }
 }
 
+/** MySQL 8.4 下 information_schema 列名大小写不稳定，统一转小写取值 */
+function lowerKeys(array $row): array
+{
+    $out = [];
+    foreach ($row as $k => $v) {
+        $out[strtolower((string) $k)] = $v;
+    }
+    return $out;
+}
+
 $coreTables = [
     'user', 'user_auth', 'resource', 'resource_asset', 'vip_plan', 'order',
     'payment_record', 'entitlement', 'setting', 'admin_user', 'audit_log', 'publish_task',
@@ -27,8 +37,8 @@ $coreTables = [
 
 try {
     $tables = array_map(
-        fn ($row) => (string) array_values($row)[0],
-        Db::query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()')
+        fn ($row) => (string) lowerKeys($row)['table_name'],
+        Db::query('SELECT TABLE_NAME AS table_name FROM information_schema.tables WHERE table_schema = DATABASE()')
     );
     $missing = array_values(array_diff($coreTables, $tables));
     vAssert($missing === [], '核心 12 表齐全', 'found=' . count(array_intersect($coreTables, $tables)) . '/12' . ($missing ? ', missing=' . implode(',', $missing) : ''));
@@ -36,8 +46,11 @@ try {
     $systemTables = array_values(array_diff($tables, $coreTables));
     vAssert(in_array('schema_migrations', $systemTables, true), 'schema_migrations 系统表存在', '系统表: ' . (implode(',', $systemTables) ?: '无'));
 
+    // payment_config.app_id 为支付渠道 AppID（微信/支付宝），不是多租户 app_id，排除
     $forbidden = Db::query(
-        "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND column_name IN ('app_id','tenant_id')"
+        "SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND column_name IN ('app_id','tenant_id')
+           AND NOT (table_name = 'payment_config' AND column_name = 'app_id')"
     );
     vAssert($forbidden === [], '不含 app_id/tenant_id 列', 'count=' . count($forbidden));
 
@@ -49,6 +62,7 @@ try {
     );
     $unique = [];
     foreach ($uniqueRows as $row) {
+        $row = lowerKeys($row);
         $unique[$row['table_name'] . '.' . $row['index_name']] = (string) $row['cols'];
     }
 
@@ -87,10 +101,23 @@ try {
     vAssert($admin !== null && $hashOk, "seed: 超管账号占位 username={$username}", "admin_user_total={$adminCount}, hash_prefix=" . substr($hash, 0, 4));
 
     $migrations = Db::table('schema_migrations')->order('id', 'asc')->column('version');
+    $baseMigrations = [
+        '20261216_0001_create_schema_migrations',
+        '20261216_0003_create_core_12_tables',
+        '20261216_0004_create_rbac_auth_tables',
+    ];
+    $missingBase = array_values(array_diff($baseMigrations, $migrations));
+    $files = array_map(
+        fn ($f) => pathinfo($f, PATHINFO_FILENAME),
+        glob(__DIR__ . '/../../database/migrations/*.sql') ?: []
+    );
+    $missingFiles = array_values(array_diff($files, $migrations));
     vAssert(
-        $migrations === ['20261216_0001_create_schema_migrations', '20261216_0003_create_core_12_tables', '20261216_0004_create_rbac_auth_tables'],
-        'schema_migrations 已登记迁移（3 条）',
-        'versions=' . implode(',', $migrations)
+        $missingBase === [] && $missingFiles === [],
+        'schema_migrations 已登记全部迁移文件（含初始 3 条）',
+        'registered=' . count($migrations) . ', files=' . count($files)
+        . ($missingBase ? ', missing_base=' . implode(',', $missingBase) : '')
+        . ($missingFiles ? ', unregistered=' . implode(',', $missingFiles) : '')
     );
 } catch (Throwable $e) {
     vAssert(false, '核心 12 表校验异常', get_class($e) . ': ' . $e->getMessage());

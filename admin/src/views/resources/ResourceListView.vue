@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { Plus, Refresh, Search, Warning } from '@element-plus/icons-vue'
 import { listResources } from '@/api/resources'
 import { listAllCategories } from '@/api/categories'
 import { listAllTags } from '@/api/tags'
@@ -486,15 +486,17 @@ onMounted(() => {
               >
                 重新发布
               </el-button>
-              <el-button
-                v-if="canTakedown && row.status === 'published'"
-                link
-                type="warning"
-                size="small"
-                @click="openTakedown(row, 'pending')"
-              >
-                侵权待下架
-              </el-button>
+              <el-tooltip content="侵权待下架" placement="top">
+                <el-button
+                  v-if="canTakedown && row.status === 'published'"
+                  link
+                  type="warning"
+                  size="small"
+                  :icon="Warning"
+                  aria-label="侵权待下架"
+                  @click="openTakedown(row, 'pending')"
+                />
+              </el-tooltip>
               <el-button
                 v-if="canTakedown && row.status === 'takedown_pending'"
                 link

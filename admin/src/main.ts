@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import ElementPlus from 'element-plus'
+import en from 'element-plus/es/locale/lang/en'
 import 'element-plus/dist/index.css'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -25,5 +26,8 @@ setUnauthorizedHandler(({ path }) => {
 })
 
 app.use(router)
-app.use(ElementPlus)
+// 每页条数选择器只显示数字：英文 locale 默认后缀为 "/page"，这里置空
+app.use(ElementPlus, {
+  locale: { ...en, el: { ...en.el, pagination: { ...en.el.pagination, pagesize: '' } } },
+})
 app.mount('#app')

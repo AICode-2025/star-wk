@@ -140,36 +140,9 @@ function fail(error: ApiError, silent: boolean, path: string, notifyUnauthorized
   throw error
 }
 
-/** 无后端预览开关：仅 VITE_USE_MOCK=true 时启用内存 mock，默认走真实 API */
-async function runMock<T>(
-  path: string,
-  method: string,
-  body: unknown,
-  query: Record<string, QueryValue> | undefined,
-  silent: boolean,
-): Promise<T> {
-  try {
-    const { mockRequest } = await import('./mock')
-    return await mockRequest<T>(path, method, body, query)
-  } catch (error) {
-    const apiError =
-      error instanceof ApiError ? error : new ApiError(-1, errorMessage(error, 'Mock 请求失败'))
-    if (!silent) {
-      ElMessage.error(apiError.message)
-    }
-    if (apiError.status === 401) {
-      unauthorizedHandler?.({ path, error: apiError })
-    }
-    throw apiError
-  }
-}
-
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, query, headers: customHeaders, silent = false, ...init } = options
   const method = (init.method ?? 'GET').toUpperCase()
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return runMock<T>(path, method, body, query, silent)
-  }
   const headers = new Headers(customHeaders)
   headers.set('Accept', 'application/json')
   if (body !== undefined) {

@@ -267,6 +267,20 @@ class WebPublishEventService
                 'retry_count'  => $retryCount,
                 'max_retries'  => $maxRetries,
             ]);
+            (new AlertService())->notify(
+                'web_publish.failed',
+                'WEB 发布事件失败',
+                [
+                    'event_id'     => $eventId,
+                    'content_type' => (string) $row['content_type'],
+                    'target_type'  => (string) $row['target_type'],
+                    'target_id'    => (int) $row['target_id'],
+                    'event_type'   => (string) $row['event_type'],
+                    'retry_count'  => $retryCount,
+                    'max_retries'  => $maxRetries,
+                ],
+                ['dedupe_key' => 'web_publish.failed:' . $eventId]
+            );
         } else {
             $backoff = $this->backoffSeconds($retryCount);
             $update = [
