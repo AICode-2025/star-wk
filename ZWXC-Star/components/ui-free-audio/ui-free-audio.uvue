@@ -1,0 +1,346 @@
+<template>
+	<view v-if="url" class="audio" :style="rootStyle">
+		<!-- mode==2 大封面形态：背景图铺满 + 120px 圆形播放钮（参考源 free-audio.wxml mode2） -->
+		<view v-if="mode === 2" class="mode2">
+			<view class="audio-cover-big">
+				<view class="audio-cover">
+					<view class="operate-btn-mode2" @click="getStatus">
+						<ui-icon :name="playing ? 'pause' : 'play-right-fill'" :size="40" color="#FFFFFF"></ui-icon>
+					</view>
+				</view>
+			</view>
+			<view class="audio-info-mode2">
+				<text class="audio-title">{{ title }}</text>
+				<view class="audio-tool">
+					<view class="audio-tool-flex">
+						<slider
+							class="audio-slider"
+							:value="currentTime"
+							:min="0"
+							:max="durationMax"
+							:step="0.1"
+							:activeColor="activeColor"
+							@change="onSliderChange"
+						></slider>
+					</view>
+					<text class="audio-time" :style="titleStyle">{{ timeText }}</text>
+				</view>
+			</view>
+		</view>
+		<!-- mode==1/3 横条形态：80px 圆形封面 + 播放钮 + 进度 -->
+		<view v-else class="audio-row">
+			<view class="audio-cover">
+				<image class="audio-cover__img" :class="playing ? 'music-play' : ''" :src="coverUrl" mode="scaleToFill"></image>
+				<view class="operate-btn" @click="getStatus">
+					<ui-icon :name="playing ? 'pause' : 'play-right-fill'" :size="32" color="#FFFFFF"></ui-icon>
+				</view>
+			</view>
+			<view class="audio-info">
+				<text class="audio-title" :style="titleStyle">{{ title }}</text>
+				<view class="audio-tool">
+					<view class="audio-tool-flex">
+						<slider
+							class="audio-slider"
+							:value="currentTime"
+							:min="0"
+							:max="durationMax"
+							:step="0.1"
+							:activeColor="activeColor"
+							:blockSize="20"
+							@change="onSliderChange"
+						></slider>
+					</view>
+					<text class="audio-time" :style="titleStyle">{{ timeText }}</text>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	/** 参考源 components/free-audio（mode1/2/3 三形态），详情页只用 mode=3。
+	 * 规格：starwk/临时文件/分析草稿/规格-详情页组件.md §3
+	 * 试听限制：未解锁且 audio_free_second>0，到点 stop + toast「试听结束」+ 通知父级开解锁面板。
+	 */
+	import { ref, computed, watch, onUnmounted } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+
+	/** props 对齐参考源 free-audio：isUnlock/audioCover/order/sucai/url/activeColor/audioTitle/audioId/mode/isDocDetail；
+	 *  H5 额外保留 freeSecond（试听秒数）以替代参照在 sucai.audio_free_second 上读取的值。 */
+	const props = defineProps<{
+		url?: string
+		audioCover?: string
+		audioTitle?: string
+		activeColor?: string
+		/** 1 列表小条 / 2 大封面 / 3 详情页条（默认 3） */
+		mode?: number
+		/** 详情页文档模板用浅色底 */
+		isDocDetail?: boolean
+		/** 未解锁时的试听秒数，0 表示不能试听 */
+		freeSecond?: number
+		isUnlock?: boolean | number
+		order?: Record<string, unknown> | null
+		sucai?: Record<string, unknown> | null
+		audioId?: string | number
+	}>()
+
+	const emit = defineEmits<{
+		(e: 'unlock'): void
+		(e: 'stop'): void
+		/** 参考源 emit */
+		(e: 'update:order', v: Record<string, unknown> | null): void
+		(e: 'openPay'): void
+		(e: 'showLogin'): void
+	}>()
+
+	const playing = ref<boolean>(false)
+	const currentTime = ref<number>(0)
+	const duration = ref<number>(100)
+	let ctx: UniApp.InnerAudioContext | null = null
+
+	const coverUrl = computed<string>(() => props.audioCover || '')
+	const title = computed<string>(() => props.audioTitle || '音频素材')
+	const activeColor = computed<string>(() => props.activeColor || '#1a7f62')
+	const durationMax = computed<number>(() => (duration.value > 0 ? duration.value : 100))
+	const timeText = computed<string>(() => getTime(currentTime.value) + '/' + getTime(duration.value))
+	const unlocked = computed<boolean>(() => props.isUnlock === true || props.isUnlock === 1)
+	const freeSeconds = computed<number>(() => {
+		if (props.freeSecond !== undefined) return Number(props.freeSecond) || 0
+		const s = props.sucai
+		return s && s['audio_free_second'] !== undefined ? Number(s['audio_free_second']) || 0 : 0
+	})
+
+	const rootStyle = computed<string>(() => {
+		if (props.mode === 2) {
+			const bg = coverUrl.value ? 'background-image:url(' + coverUrl.value + ');background-position:center center;background-size:cover;background-repeat:no-repeat;' : ''
+			return bg + (props.isDocDetail ? 'color:#333;background-color:#FFF;' : 'color:#FFF;background-color:rgba(51,51,51,.7);')
+		}
+		if (props.mode === 3) {
+			return props.isDocDetail
+				? 'background-color:#FFFFFF;color:#333333;'
+				: 'background-color:rgba(51,51,51,.7);color:#FFFFFF;'
+		}
+		return 'background-color:#F3F4F4;'
+	})
+	const titleStyle = computed<string>(() => {
+		if (props.mode === 3 && !props.isDocDetail) return 'color:#FFFFFF;'
+		return 'color:#333333;'
+	})
+
+	/** 参考源 towNum/getTime：小于 10 补 0 */
+	function towNum(n: number): string {
+		return n >= 10 ? String(n) : '0' + n
+	}
+	function getTime(sec: number): string {
+		const s = Math.max(0, Math.floor(sec || 0))
+		return towNum(Math.floor(s / 60)) + ':' + towNum(s % 60)
+	}
+	function formatTime(sec: number): string { return getTime(sec) }
+
+	/** 参考源 watch: order -> emit update:order */
+	watch(() => props.order, (v) => { if (v !== undefined) emit('update:order', v as Record<string, unknown> | null) })
+
+	/** 参考源 onTimeUpdate：未解锁试听超时 -> stop + toast + emit openPay（H5 兼容 emit unlock） */
+	function onTimeUpdate(): void {
+		if (!ctx) return
+		const t = Number(ctx.currentTime) || 0
+		currentTime.value = t
+		const d = Number(ctx.duration) || 0
+		if (Number.isFinite(d) && d > 0) duration.value = d
+		const free = freeSeconds.value
+		if (!unlocked.value && free > 0 && t >= free) {
+			ctx.stop()
+			playing.value = false
+			uni.showToast({ title: '试听结束', icon: 'none' })
+			emit('openPay')
+			emit('unlock')
+		}
+	}
+	function onCanplay(): void {
+		if (!ctx) return
+		const d = Number(ctx.duration) || 0
+		if (Number.isFinite(d) && d > 0) duration.value = d
+	}
+	function onEnded(): void { playing.value = false; currentTime.value = 0 }
+
+	function ensureCtx(): UniApp.InnerAudioContext | null {
+		if (ctx) return ctx
+		try {
+			ctx = uni.createInnerAudioContext()
+			ctx.onTimeUpdate(onTimeUpdate)
+			ctx.onCanplay(onCanplay)
+			ctx.onEnded(onEnded)
+			ctx.onError(() => {
+				playing.value = false
+				uni.showToast({ title: '音频播放失败', icon: 'none' })
+			})
+		} catch (e) {
+			ctx = null
+		}
+		return ctx
+	}
+
+	/** 参考源 start：播放；参照通过 uni.$emit('stop') 协调多实例，H5 兼容保留 */
+	function start(): void {
+		const bus = uni as unknown as { $emit?: (n: string, v?: unknown) => void }
+		if (bus.$emit) bus.$emit('stop', props.audioId !== undefined ? props.audioId : null)
+		const c = ensureCtx()
+		if (!c) return
+		if (!c.src) c.src = String(props.url || '')
+		c.play()
+		playing.value = true
+	}
+	function stopAudio(): void {
+		if (ctx) { ctx.pause(); playing.value = false }
+	}
+	/** 参考源 getStatus：播放/暂停统一入口（解锁判断由父级经 props 提供，试听由 onTimeUpdate 处理） */
+	function getStatus(): void {
+		if (!props.url) {
+			uni.showToast({ title: '音频地址为空', icon: 'none' })
+			return
+		}
+		const c = ensureCtx()
+		if (!c) {
+			uni.showToast({ title: '当前环境不支持音频播放', icon: 'none' })
+			return
+		}
+		if (playing.value) { stopAudio(); return }
+		start()
+	}
+	function toggle(): void { getStatus() }
+
+	/** 参考源 changeAudio：slider seek 后保持原播放态 */
+	function changeAudio(e: UniApp.SliderChangeEvent): void {
+		const c = ensureCtx()
+		const v = Number(e.detail.value) || 0
+		currentTime.value = v
+		if (c) {
+			const wasPlaying = playing.value
+			c.pause()
+			c.seek(v)
+			if (wasPlaying) c.play()
+		}
+	}
+	function onSliderChange(e: UniApp.SliderChangeEvent): void { changeAudio(e) }
+
+	function stop(): void {
+		if (ctx) { ctx.stop(); playing.value = false; currentTime.value = 0 }
+	}
+
+	onUnmounted(() => {
+		stop()
+		if (ctx) { ctx.destroy(); ctx = null }
+	})
+
+	defineExpose({ stop, toggle, getStatus, start, stopAudio })
+</script>
+
+<style>
+	.audio {
+		padding: 10px 15px;
+		border-radius: 10px;
+	}
+	.audio-row {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+	}
+	.audio-cover {
+		position: relative;
+		width: 80px;
+		height: 80px;
+	}
+	.audio-cover__img {
+		width: 80px;
+		height: 80px;
+		border-radius: 50%;
+		background-color: #dddddd;
+	}
+	.operate-btn {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 80px;
+		height: 80px;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.audio-info {
+		flex: 1;
+		margin-left: 6px;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+	}
+	.audio-title {
+		font-size: 14px;
+		width: 100%;
+		overflow: hidden;
+		height: 20px;
+		line-height: 20px;
+	}
+	.audio-tool {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		margin-top: 3px;
+	}
+	.audio-slider {
+		flex: 1;
+		margin: 0 6px 0 0;
+	}
+	.audio-time {
+		font-size: 12px;
+	}
+	.audio-tool-flex {
+		flex: 1;
+	}
+	/* 参考源 mode2 大封面形态 */
+	.mode2 {
+		min-height: 300px;
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.audio-cover-big {
+		flex: 1;
+		display: flex;
+		align-items: center;
+	}
+	.operate-btn-mode2 {
+		opacity: 0.8;
+		border-radius: 50%;
+		width: 120px;
+		height: 120px;
+		background-color: #333333;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.audio-info-mode2 {
+		width: 80%;
+		background-color: #333;
+		border-radius: 10px;
+		padding: 6px 16px;
+		opacity: 0.8;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+	}
+	.audio-cover__img.music-play {
+		animation: audio-rotate 6s linear infinite;
+	}
+	@keyframes audio-rotate {
+		from { transform: rotate(0); }
+		to { transform: rotate(1turn); }
+	}
+</style>

@@ -1,0 +1,4926 @@
+openapi: 3.1.0
+info:
+  title: 星辰微库 C 端 API
+  version: 1.0.0
+  description: |-
+    星辰微库 C 端接口契约，描述 `/api/*` 下资源、搜索、分类/标签、微信登录、会员、订单与支付、外链、提现、版权投诉、资讯/周报、流量来源归因、广告、专题合集与用户行为等接口。
+
+    ## 约定
+    - 鉴权：公开只读接口显式 `security: []` 或可选 JWT；登录接口签发 JWT（有效期 30 天），请求头 `Authorization: <token>`（无 `Bearer ` 前缀），过期/无效返回 `401/40101` 或 `401/40102`；微信支付回调与支付宝回调为外部协议，不走 JWT。
+    - 响应与错误码：统一响应结构 `{code, message, data, request_id}`，成功 `code=0`，失败使用 HTTP 4xx/5xx 且 `code` 非 0；错误码按模块分段，422 字段级校验详见 `ValidationErrorData`，`message` 不返回堆栈、SQL 或密钥。
+    - 分页与金额：分页参数 `page`（从 1 开始）/ `page_size`（默认 20，最大 100），响应 `data.list/total/page/page_size`；接口金额统一使用整数分（`*_cents`），库表使用 `decimal(10,2)`；时间使用 RFC3339（`Asia/Shanghai`）。
+    - 可见性与脱敏：未发布、已下线、当前端不可见或无权限的内容返回 `404/40401`；响应不返回 `storage_key`、`bucket`、`region`、原始 `extra`、签名 URL 或内部合规字段。
+    - 开发约定见 `docs/05-开发文档/开发规范与接口约定.md`；管理端契约见 `contracts/admin.yaml`。
+  contact:
+    name: 星辰微库 · 架构组
+  license:
+    name: 木兰宽松许可证，第2版
+    url: https://license.coscl.org.cn/MulanPSL2
+servers:
+  - url: /api
+    description: 同源相对路径（Nginx 将 /api/* 转发到新后端 C 端接口）
+  - url: http://127.0.0.1:8899/api
+    description: 本地开发（php think run，端口沿用既有约定）
+  - url: https://wk.zwxc.cc/api
+    description: 生产（域名沿用既有约定；上线前以运维配置为准，见 P1B-05）
+tags:
+  - name: Resource
+    description: C 端资源列表、详情与免费资源签名下载（公开）
+  - name: Search
+    description: C 端资源搜索（公开）
+  - name: Category
+    description: C 端分类树（公开）
+  - name: Tag
+    description: C 端标签列表（公开）
+  - name: Auth
+    description: 微信小程序登录、H5 微信 OAuth 登录、当前用户与退出登录（JWT 30 天）
+  - name: Membership
+    description: 会员计划列表（公开，复用 vip_plan）
+  - name: Order
+    description: 订单创建/列表/详情/状态/主动查单（仅本人）
+  - name: Payment
+    description: 微信小程序 JSAPI 预支付、H5 微信支付（JSAPI/MWEB）、支付宝 WAP 下单/回调/查单
+  - name: Link
+    description: 外链短时签名跳转（不泄露真实 URL，仅 link_only）
+  - name: Withdraw
+    description: 提现申请与我的提现记录（仅本人，金额整数分，幂等与掩码）
+  - name: Copyright
+    description: 版权/侵权投诉公开入口（48h 临时下架 SLA）
+  - name: Article
+    description: C 端资讯列表/详情与周报列表/详情（公开只读，仅 published；独立 article 表）
+  - name: Attribution
+    description: C 端流量来源归因上报与登录绑定（匿名 visit_id、首末触点；仅存归因字段与脱敏 IP）
+  - name: Ad
+    description: C 端广告位配置（公开只读，默认关闭、未配置返回空）与广告事件上报（可选 JWT/匿名；曝光/点击/激励/降级，会员免广告与降级口径见广告位配置）
+  - name: Topic
+    description: C 端专题/合集列表、详情与关联内容（公开只读，仅 published 且当前端可见；首版免费聚合）
+  - name: Favorite
+    description: C 端收藏（JWT，仅本人；资源/资讯/周报；唯一键去重、重复添加幂等）
+  - name: ViewHistory
+    description: C 端浏览历史（JWT，仅本人；重复浏览刷新时间并累计次数；默认保留 90 天）
+  - name: DownloadRecord
+    description: C 端下载与外链跳转记录（JWT，仅本人；由下载/外链签发自动写入，仅登录用户记录）
+security: []
+paths:
+  /resources:
+    get:
+      tags:
+        - Resource
+      summary: 资源列表（公开免费读）
+      description: |-
+        分页返回已发布且当前端可见的资源列表（包含付费资源，展示价格与购买/权益状态；P1B-22 待拍板）。
+        过滤范围（草案默认）：`resource.status=published`、当前端可见（`resource_channel` / `resource.extra.channels`），且 `mp-weixin` 端过滤 `storage_kind=link_only`（P1A-35）。
+        可选 JWT：携带有效 token 时返回 `has_entitlement` 与更准确的 `requires_entitlement`；未携带按游客处理（不返回 401）。仅返回列表公开字段；不返回下载地址、全文、对象存储 key 或签名 URL。
+        排序字段白名单：`created_at`、`updated_at`；非法值返回 `422/40001`。
+        小程序渠道可见性：可选 `channel=mp` 时额外按所属分类/标签继承过滤小程序不可见资源（任一命中分类/标签 `mp_visible=false` 即隐藏；分类沿祖先链级联）；其他 `channel` 值或省略时保持现有行为不变。
+        小程序合规拦截：`channel=mp` 时同时过滤管理端合规状态为 `block`/`warn`（未放行）的资源；响应不暴露任何内部合规字段（不返回规则、命中、扫描、放行理由）。
+        WEB 出口：新增可选 `slug` 精确查询与公开 WEB 渲染字段（`content_type`/`slug`/`cover_url`/`seo`）；`channel=web` 不受 `mp_visible` 与合规拦截影响；`noindex` 不改变列表/详情可见性。
+      operationId: listResources
+      security:
+        - {}
+        - bearerAuth: []
+      x-auth: public
+      x-todo: 分类筛选是否包含后代分类（P1A-37）、端过滤与默认端（P1A-35）、默认排序（P1A-35/P1A-36）、列表是否补充封面/预览（P1A-40）。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: category_id
+          in: query
+          required: false
+          description: 分类 ID 筛选（`resource_category_rel`）；非法或不存在返回 `422/40002`（字段 `category_id`）；是否包含子分类待 P1A-37 拍板（草案默认包含后代）。
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: tag_id
+          in: query
+          required: false
+          description: 标签 ID 筛选（`resource_tag_rel`）；非法或不存在返回 `422/40002`（字段 `tag_id`）。
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: type
+          in: query
+          required: false
+          description: 资源类型筛选；非法枚举返回 `422/40002`（字段 `type`）。
+          schema:
+            $ref: '#/components/schemas/ResourceType'
+        - name: sort
+          in: query
+          required: false
+          description: 排序（`<field>:asc|desc`），白名单 `created_at`/`updated_at`；非法返回 `422/40001`；省略默认 `created_at:desc`。
+          schema:
+            $ref: '#/components/schemas/ResourceSort'
+            default: created_at:desc
+        - $ref: '#/components/parameters/SlugQueryParam'
+        - $ref: '#/components/parameters/ChannelParam'
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+      responses:
+        '200':
+          description: 资源分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /resources/{resource_id}:
+    get:
+      tags:
+        - Resource
+      summary: 资源详情（公开字段与付费标识）
+      description: |-
+        返回已发布且当前端可见资源的公开字段、免费/付费标识、资源类型（`hosted`/`link_only`）、分类、标签、创建者展示名与购买入口可见性 `purchase`。
+        - 支持可选 JWT：未登录或未持有有效权益时付费资源（`membership`/`single_purchase`/`both`）返回公开元数据、`requires_entitlement=true`、`has_entitlement=false` 与 `purchase`（iOS 小程序 `purchase_entry_visible=false`）；不返回下载地址、全文/正文、签名 URL。登录且持有有效 `entitlement` 时 `has_entitlement=true`、`requires_entitlement=false`。
+        - 未发布、已下架、被屏蔽或当前端不可见（含 `mp-weixin` 的 `link_only`）返回 `404/40401`（A-40）；`channel=mp` 时另按分类/标签继承判定（任一命中分类/标签 `mp_visible=false` 返回 `404/40401`）及合规状态判定（`block`/`warn` 未放行返回 `404/40401`；不暴露内部合规字段、命中规则或放行理由），省略 `channel` 保持现有行为不变。
+        - 不返回敏感字段：`storage_key`/`bucket`/`region`/`checksum_sha256`/`preview_key`/原始 `extra`/`source_type`/`source_ref`/创建者管理员 ID 与账号。
+      operationId: getResource
+      security:
+        - {}
+        - bearerAuth: []
+      x-auth: public
+      x-todo: 详情是否暴露 `metadata`/`size_bytes`（P1A-33）、创建者展示名空值兜底（P1A-34）、端过滤（P1A-35）、封面与正文/预览/免责声明字段待补（P1A-40）。
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+        - $ref: '#/components/parameters/ChannelParam'
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+      responses:
+        '200':
+          description: 资源详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /search:
+    get:
+      tags:
+        - Search
+      summary: 资源搜索（关键词）
+      description: |-
+        按关键词搜索已发布且当前端可见的资源（含付费资源），分页返回，可见性范围与 `GET /resources` 完全一致（保持现有 path 与查询参数兼容）。
+        **全文检索口径（草案默认，待 P2-17 拍板）**：使用 MySQL 8 FULLTEXT（`WITH PARSER ngram`）索引 `resource(title, subtitle, summary)`，不引入 Elasticsearch/Meilisearch 等外部引擎；`keyword` 去空白后 1–50 字符（超过/为空返回 `422/40001`）；长度 ≥2 走 `MATCH ... AGAINST` 全文匹配，1 字符回落 `LIKE` 匹配 `title`/`subtitle`/`summary`；不匹配分类/标签/`extra`（后置评估）；匹配字段仅公开字段，不返回 `extra`。
+        排序字段白名单：`created_at`、`updated_at`，新增 `relevance`；省略默认 `created_at:desc`（保持向后兼容；是否将默认切为 `relevance:desc` 待 P2-17）；非法排序返回 `422/40001`。
+      operationId: searchResources
+      security:
+        - {}
+        - bearerAuth: []
+      x-auth: public
+      x-todo: 全文索引迁移（`resource` 仅新增 FULLTEXT 索引，不改列）与 `resource_meta_index` 节奏见 P2-17；端过滤与分类级联（P1A-35/P1A-37）。
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          description: 搜索关键词（必填，去空白后 1–50 字符；为空/超长返回 `422/40001` 字段 `keyword`）。
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: category_id
+          in: query
+          required: false
+          description: 分类 ID 筛选（`resource_category_rel`）；非法或不存在返回 `422/40002`；是否包含子分类待 P1A-37。
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: tag_id
+          in: query
+          required: false
+          description: 标签 ID 筛选（`resource_tag_rel`）；非法或不存在返回 `422/40002`。
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: type
+          in: query
+          required: false
+          description: 资源类型筛选；非法枚举返回 `422/40002`（字段 `type`）。
+          schema:
+            $ref: '#/components/schemas/ResourceType'
+        - name: sort
+          in: query
+          required: false
+          description: 排序（`<field>:asc|desc`），白名单 `created_at`/`updated_at`/`relevance`（相关度排序）；非法返回 `422/40001`；省略默认 `created_at:desc`。
+          schema:
+            type: string
+            enum:
+              - created_at:asc
+              - created_at:desc
+              - updated_at:asc
+              - updated_at:desc
+              - relevance:asc
+              - relevance:desc
+            default: created_at:desc
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+      responses:
+        '200':
+          description: 搜索结果分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /categories/tree:
+    get:
+      tags:
+        - Category
+      summary: 分类树（公开读）
+      description: |-
+        返回启用的资源分类树（不分页），从 `parent_id=0` 顶层递归，按 `sort` 升序、`category_id` 升序；节点含 `children`（无子节点为空数组）。
+        对齐管理端 `GET /categories/tree` 的字段与树结构；C 端仅返回 `status=active` 分类（管理端返回全部状态）；是否隐藏无资源分类、是否限制层级深度待 P1A-37 / P0-19。
+      operationId: getCategoryTree
+      security: []
+      x-auth: public
+      x-todo: 是否隐藏空分类/限制层级深度（P1A-37 / P0-19）；C 端是否只返回节点子集字段。
+      responses:
+        '200':
+          description: 分类树（顶层节点数组）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryTreeResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /tags:
+    get:
+      tags:
+        - Tag
+      summary: 标签列表（公开读）
+      description: |-
+        分页返回启用的资源标签，对齐管理端 `GET /tags` 的分页与字段口径；C 端仅返回 `status=active` 标签。
+        `keyword` 匹配标签名 `name`；排序默认 `tag_id:desc`，白名单 `tag_id`/`name`/`created_at`，非法返回 `422/40001`。是否隐藏未被引用标签、是否返回引用数待 P1A-38。
+      operationId: listTags
+      security: []
+      x-auth: public
+      x-todo: 是否隐藏零引用标签/返回引用数（P1A-38）；是否需要独立全量列表（当前与管理端一致走分页）。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: keyword
+          in: query
+          required: false
+          description: 标签名模糊搜索
+          schema:
+            type: string
+        - name: sort
+          in: query
+          required: false
+          description: 排序（`<field>:asc|desc`），白名单 `tag_id`/`name`/`created_at`；非法返回 `422/40001`；省略默认 `tag_id:desc`。
+          schema:
+            $ref: '#/components/schemas/TagSort'
+            default: tag_id:desc
+      responses:
+        '200':
+          description: 标签分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagPageResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /resources/{resource_id}/download-url:
+    get:
+      tags:
+        - Resource
+      summary: 获取免费资源短时签名下载 URL
+      description: |-
+        为当前端可见的 `hosted` 资源签发短时签名 GET URL（A-28/A-29）：仅返回不透明 `url`、`expires_at`、`expires_in`，**绝不返回 `storage_key`/`bucket`/`region`/ETag 或永久 URL**。
+        范围与错误（支持可选 JWT，访问判定「免费 → 有效权益 → 拒绝」）：
+        - 免费资源（`access_mode=free`）无需登录即可下载；仅 `status=published` 且当前端可见的 `hosted` 资源可下载，不存在/未发布/已下架/当前端不可见返回 `404/40401`；
+        - `storage_kind=link_only` 不提供下载，返回 `422/42202`；
+        - 付费资源（`access_mode` 为 `membership`/`single_purchase`/`both`）：未登录返回 `401/40101`；已登录但无有效 `entitlement`（`source_type=order` 单篇或 `source_type=membership` 会员，需 `status=active` 且未过期）返回 `422/42201`；持有有效权益则签发签名 URL；
+        - 资源无就绪文件（无 `role=main` 的 ready `resource_asset` 且 `resource.storage_key` 为空或未匹配 ready `upload_record`）返回 `409/40902`。
+        签名 URL 默认 TTL 300s、允许 60–900s（`DOWNLOAD_URL_TTL`）；对象存储为私有桶，直接访问对象 URL 由 COS 返回 403（A-28），签名过期后由 COS 返回 403（A-29）；本地开发 mock 返回 `/api/downloads/local?token=<opaque>`（仅 `APP_ENV=local` 且 `STORAGE_DRIVER=local`），过期/非法令牌返回 `403/40304`。
+        不在本接口返回文件内容；后续补下载日志、限流、防盗链与付费资源权益校验。
+        下载记录：登录用户（含可选 JWT 识别到的用户）签发成功时自动写入 `download_record`（`record_type=download`、`asset_id`、`channel`、`visit_id`、标题快照）；游客不记录；记录写入失败不阻断下载签发（仅记录日志）。C 端「我的下载记录」见 `GET /download-records`。
+      operationId: getResourceDownloadUrl
+      security:
+        - {}
+        - bearerAuth: []
+      x-auth: public
+      x-todo: COS 预签名协议/域名与本地 mock 签名令牌格式待 P1A-44；付费资源待后续开放；下载日志/限流/防盗链待后续；当前不返回文件名/大小/校验和。
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+      responses:
+        '200':
+          description: 短时签名下载 URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedDownloadUrlResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /downloads/local:
+    get:
+      tags:
+        - Resource
+      summary: 本地开发 mock 签名下载（仅本地环境）
+      description: |-
+        本地开发 mock 下载路由（仅 `APP_ENV=local` 且 `STORAGE_DRIVER=local` 可用）：校验 `token`（短时签名，默认 300s，范围 60–900s，由签名下载接口签发，绑定 `resource_id`/`asset_id`/过期时间）；校验通过后流式返回文件内容（不暴露本地路径/`storage_key`）。
+        令牌非法、签名不匹配或已过期返回 `403/40304`；资源文件不存在返回 `404/40401`；非 local 环境返回 `403/40301`（或路由不注册 404）。仅用于本地联调，上线禁用。
+      operationId: downloadLocal
+      security: []
+      x-auth: signed-token
+      x-todo: 本地 mock 令牌格式与路由注册策略待 P1A-44（上线禁用）；当前仅解决 A-28/A-29 本地可测，不替代 COS 私有桶验收。
+      parameters:
+        - name: token
+          in: query
+          required: true
+          description: 短时签名令牌（由签名下载接口返回的 `url` 携带；客户端不应构造或缓存复用超期令牌）
+          schema:
+            type: string
+            minLength: 16
+      responses:
+        '200':
+          description: 文件内容流（application/octet-stream）
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/DownloadLinkRejected'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/wechat-login:
+    post:
+      tags:
+        - Auth
+      summary: 微信小程序 code 登录
+      description: |-
+        用小程序 `wx.login` 的 `code` 换取登录会话（`jscode2session`）：`unionid` 优先匹配 `user_auth.unionid`，未命中按 `(platform=mp-weixin, openid)` 匹配，仍未命中则新建 `user` + `user_auth(platform=mp-weixin, openid, unionid)`。
+        签发 JWT，有效期 30 天（`JWT_TTL=2592000`）；后续请求头 `Authorization: <token>`（**无 `Bearer ` 前缀**）。
+        账号打通口径沿用账号打通规则（unionid 优先、openid 分端）；不做独立注册、不做短信/账号密码登录；`code` 无效/复用返回 `422/40001`（不泄露微信原始错误），微信上游异常返回 `500/50002`。
+        该接口是 C 端唯一登录入口；响应返回 `purchase`（iOS 小程序隐藏购买入口判定，见 `PurchaseGuidance`）。
+      operationId: wechatLogin
+      security: []
+      x-auth: public
+      parameters:
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WechatLoginRequest'
+      responses:
+        '200':
+          description: 登录成功（首次或再次登录均 200）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/me:
+    get:
+      tags:
+        - Auth
+      summary: 当前登录用户信息
+      description: |-
+        返回当前 JWT 用户资料、会员摘要（由有效 `entitlement`（`source_type=membership`）推导）与 `purchase` 购买入口可见性。
+        会员摘要包含免费额度展示字段（`monthly_free_quota`/`free_quota_used`/`free_quota_remaining`/`free_quota_reset_at`），仅用于展示；不提供领取/消耗/自动抵扣接口（消耗规则待 MEMBER-08）。
+        未携带/无效 token 返回 `401/40101`，过期返回 `401/40102`（客户端清 token 并跳登录）。
+      operationId: getMe
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      parameters:
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+      responses:
+        '200':
+          description: 当前用户信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: 退出登录
+      description: |-
+        使用无状态 JWT：服务端确认当前 token 有效后返回成功（`data: null`），由客户端清除本地 token；服务端不维护 token 黑名单（有效期最长 30 天，过期自动失效）。
+        未携带/无效 token 返回 `401/40101`。如后续启用黑名单/Redis 另走 ADR。
+      operationId: logout
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      responses:
+        '200':
+          description: 退出成功（`data` 为 `null`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /membership-plans:
+    get:
+      tags:
+        - Membership
+      summary: 会员计划列表（公开）
+      description: |-
+        分页返回已上架会员计划（`vip_plan.is_on_sale=1`），金额整数分 `price_cents`；周期基线为 `duration_value` + `duration_unit` + `is_lifetime`，`duration_days` 为兼容字段并已废弃（`deprecated: true`，可选）；终身计划周期字段可为 `null`。
+        仅展示上架计划；未登录可浏览；响应附带 `purchase`（iOS 小程序隐藏购买入口字段/规则见 `PurchaseGuidance`）。
+      operationId: listMembershipPlans
+      security: []
+      x-auth: public
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+      responses:
+        '200':
+          description: 会员计划分页列表（含购买入口可见性）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipPlanListResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /orders:
+    post:
+      tags:
+        - Order
+      summary: 创建订单（单篇/会员）
+      description: |-
+        登录用户创建订单：服务端按 `biz_type` 分派（不解析订单号前缀）：
+        - `biz_type=resource`：`biz_id=resource_id`，仅当资源已发布、当前端可见（`mp-weixin` 过滤 `link_only`）且 `access_mode` 为 `single_purchase` 或 `both` 可创建；金额取资源当前 `price`（整数分 `amount_cents`）；用户已有该资源有效权益返回 `409/40902`。
+        - `biz_type=vip`：`biz_id=vip_plan.plan_id`，仅当计划上架（`is_on_sale=1`）可创建；金额取计划当前 `price`；已存在有效会员时是否允许续费/叠加按待决 P1B-23（草案默认：允许创建新订单，有效期从支付成功起叠加以待确认）。
+        创建后订单 `status=created`（待支付），`order_no` 唯一；返回订单详情。未支付订单默认 30 分钟后由任务关闭（`expires_at` 为服务端估算展示字段，待决 P1B-23）。
+        幂等：请求头 `Idempotency-Key`（保存 24h，同一用户同路由同 key 同请求体返回同一订单；同 key 不同请求体返回 `409/40901`）；同时以 `order_no` 唯一兜底防重。
+        端限制（当前规则）：允许 `mp-weixin` 非 iOS（Android 微信小程序，`purchase_channel=wechat_jsapi`）与 `h5`（`wechat_h5`/`alipay_wap`）创建订单；iOS 微信小程序（`X-Client-Platform=mp-weixin` 且 `X-Client-OS=ios`）与 App 端（`ios`/`android`/`harmony`）返回 `422/42207`（隐藏/未开放购买入口的服务端兜底，见 P1B-20/P2-14）。H5 订单创建不要求已完成 OAuth，但发起 H5 微信 JSAPI 预支付前需完成 OAuth（缺公众号 openid 返回 `422/42212`）。
+
+        流量来源归因（可选 `visit_id`）：下单归末访。请求体 `visit_id` 为有效匿名访问且属于当前用户或未绑定时，服务端将其记为末访触点并写入 `attribution_order` 快照；`visit_id` 格式非法返回 `422/42215`；格式合法但不存在或已绑定其他用户时忽略并回退当前用户末访触点；仍无末访触点则写 `attribution_order.attribution_status=unattributed`（不阻断下单）。`biz_type=resource` 与 `biz_type=vip` 同一归因口径，会员开通不另建归因表。
+      operationId: createOrder
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      parameters:
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderCreateRequest'
+      responses:
+        '201':
+          description: 订单已创建（待支付）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+        - Order
+      summary: 我的订单列表
+      description: 分页返回当前登录用户自己的订单（按 `order_id:desc`），仅本人数据；越权查询他人订单返回 `404/40401`（列表天然隔离）。金额 `amount_cents` 整数分。
+      operationId: listMyOrders
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: status
+          in: query
+          required: false
+          description: 订单状态筛选
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: biz_type
+          in: query
+          required: false
+          description: 业务类型筛选
+          schema:
+            $ref: '#/components/schemas/OrderBizType'
+      responses:
+        '200':
+          description: 我的订单分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /orders/{order_id}:
+    get:
+      tags:
+        - Order
+      summary: 订单详情（仅本人）
+      description: 返回当前用户自己的订单详情；非本人或不存在返回 `404/40401`（不泄露他人订单是否存在）。含支付摘要、权益发放状态（不返回微信支付密钥/证书/完整渠道报文）。
+      operationId: getOrder
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          description: 订单 ID（`order.order_id`）
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 订单详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /orders/{order_id}/status:
+    get:
+      tags:
+        - Order
+      summary: 订单状态（轻量轮询）
+      description: 轻量返回当前用户订单状态与权益发放标记，供支付完成后轮询；不返回敏感字段。非本人/不存在 `404/40401`。
+      operationId: getOrderStatus
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          description: 订单 ID（`order.order_id`）
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 订单状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderStatusResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /orders/{order_id}/query:
+    post:
+      tags:
+        - Order
+      summary: 主动查单并补单（仅本人）
+      description: |-
+        回调丢失时按 `out_trade_no=order_no` 主动查单并幂等补单（请求体可选 `scene` 指定微信 H5 场景；支付宝使用 `POST /payments/alipay/query`）：
+        - 微信场景（默认 `mp_weixin_jsapi`，可选 `h5_weixin_jsapi`/`h5_weixin_mweb`）调用 `GET /v3/pay/transactions/out-trade-no/{out_trade_no}`；按 `payment_config(provider=wechat, scene)` 校验 `mchid`/`appid`；H5 MWEB 无 openid 要求。
+        - 渠道 `trade_state=SUCCESS` 且金额/币种与订单一致：写 `payment_record`（`transaction_id` 唯一）、订单 `paid → fulfilled`、按订单发放 `entitlement`（同一事务，幂等）；若已履约直接返回当前状态。
+        - 金额不一致：拒绝履约并告警，返回 `422/42206`。
+        - 渠道未支付/已关闭：仅返回最新订单状态（可同时将本地 `created` 关闭为 `closed` 仅当渠道 `CLOSED`）。
+        - 上游错误：`500/50002`；微信返回 `ORDERNOTEXIST` 时按未支付状态返回当前订单（`provider_trade_state=null`）。
+        仅本人订单可查（否则 `404/40401`）；频繁查询受 `429/42901` 限流（限流实现待 P1B-28）。
+        - 实现状态（P1B-29）：业务逻辑 `PaymentService::syncOrderOnQuery` 已实现并被 `GET /orders/{order_id}/status` 间接触发；基线 `server/route/app.php` 尚未注册本 POST 路由，待后端补路由/控制器后本 path 方可直接调用。
+      operationId: queryOrder
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          description: 订单 ID（`order.order_id`）
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderQueryRequest'
+      responses:
+        '200':
+          description: 查单结果（订单最新状态）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderSyncResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /payments/jsapi/prepay:
+    post:
+      tags:
+        - Payment
+      summary: 微信小程序 JSAPI 预支付
+      description: |-
+        为当前用户 `created` 状态订单发起微信支付 API v3 JSAPI 统一下单（`POST /v3/pay/transactions/jsapi`）并返回小程序调起支付参数。
+        - 仅 `provider=wechat` + `scene=mp_weixin_jsapi`（小程序 JSAPI）；使用配置中的小程序 AppID 与当前用户 `user_auth(platform=mp-weixin).openid` 下单。H5 微信支付请使用 `POST /payments/wechat/h5/prepay`，支付宝请使用 `POST /payments/alipay/wap/prepay`。
+        - 仅本人订单（否则 `404/40401`）；订单非 `created` 返回 `409/40902`；已过期/已关闭不可支付。
+        - iOS 微信小程序或其他不支持端返回 `422/42207`；支付配置缺失/未启用/与端不匹配返回 `422/42209`；上游失败 `500/50002`。
+        - 响应 `jsapi_params` 字段名严格等于微信小程序 `wx.requestPayment` 所需键（`appId/timeStamp/nonceStr/package/signType/paySign`），由 `platform/pay.ts` 直接透传；**服务端私钥/API v3 Key/证书永不下发**。
+        - 预支付不改变订单状态，不写成功支付记录；成功以回调验签或主动查单为准。重复预支付幂等返回可用参数。
+        - 订单金额、AppID、商户号必须与订单快照/支付配置一致；禁止信任客户端传入金额。
+      operationId: jsapiPrepay
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      parameters:
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsapiPrepayRequest'
+      responses:
+        '200':
+          description: JSAPI 调起支付参数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsapiPrepayResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /orders/{order_id}/jsapi:
+    post:
+      tags:
+        - Payment
+      summary: 微信小程序 JSAPI 预支付（兼容别名）
+      description: |-
+        **兼容别名**：与 `POST /payments/jsapi/prepay` 行为、鉴权与响应完全一致，仅入参方式不同（`order_id` 取自路径，不接受请求体 `order_id`）。
+        - 推荐新代码统一使用规范路径 `POST /payments/jsapi/prepay`（C 端 `ZWXC-Star/api/payment.ts` 已使用该路径）；本别名标记 `deprecated: true`，仅用于兼容既有调用方/测试，待确认无调用后移除（P1B-29）。
+        - 同样仅本人订单（否则 `404/40401`）、订单非 `created` 返回 `409/40902`、iOS 微信小程序或非 `mp-weixin` 返回 `422/42207`、支付配置缺失/未启用返回 `422/42209`、上游失败 `500/50002`。
+        - 响应 `jsapi_params` 与 `mock` 口径同 `POST /payments/jsapi/prepay`；服务端私钥/API v3 Key/证书永不下发。
+      operationId: jsapiPrepayAlias
+      deprecated: true
+      x-alias-of: /payments/jsapi/prepay
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          description: 订单 ID（`order.order_id`）
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - $ref: '#/components/parameters/ClientPlatformHeader'
+        - $ref: '#/components/parameters/ClientOsHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      responses:
+        '200':
+          description: JSAPI 调起支付参数（与 `POST /payments/jsapi/prepay` 相同）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsapiPrepayResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /payments/wechat/notify:
+    post:
+      tags:
+        - Payment
+      summary: 微信支付 API v3 回调（外部协议）
+      description: |-
+        **微信支付 API v3 支付结果通知回调**（由微信服务器调用，公开路由，不走 JWT/统一响应包）：
+        扩展支持微信 H5 场景：`mp_weixin_jsapi`（小程序）、`h5_weixin_jsapi`（公众号 JSAPI）、`h5_weixin_mweb`（MWEB）；按 `out_trade_no=order_no` 找到订单后，用 `payment_config(provider=wechat, scene=该订单支付尝试场景)` 校验 `mchid`/`appid`（H5 JSAPI 使用服务号 AppID，禁止回落小程序 AppID）。
+        1. 验证请求头 `Wechatpay-Signature`、`Wechatpay-Timestamp`、`Wechatpay-Nonce`、`Wechatpay-Serial`、`Wechatpay-Signature-Type` 与平台证书/公钥，验签失败返回 HTTP 401 + `{code:"FAIL"}`；
+        2. 用 API v3 Key 对 `resource.ciphertext` 做 AES-256-GCM 解密并解析 `out_trade_no`、`transaction_id`、`trade_state`、`amount.total/currency`、`mchid`、`appid`；
+        3. 校验 `mchid`/`appid` 与 `payment_config` 一致、金额（整数分）与订单一致、订单状态允许履约；金额/币种不一致拒绝履约、告警并返回 HTTP 400 + `{code:"FAIL"}`（`422/42206` 对应业务错误码，仅用于日志/告警）；
+        4. 幂等：`payment_record.transaction_id` 唯一；同一 `transaction_id` 重复回调只履约一次（订单 `paid → fulfilled` + 写 `entitlement` 同一事务）；已履约重复通知直接返回成功；
+        5. 处理成功返回 HTTP 200 `{code:"SUCCESS", message:"成功"}`；临时异常/上游失败返回 HTTP 500 `{code:"FAIL"}` 由微信重试。
+        回调必须校验金额与订单状态，禁止仅凭回调明文/未验签报文履约；不返回堆栈、SQL、密钥或订单明细。
+      operationId: wechatPayNotify
+      security: []
+      x-auth: public-callback
+      x-protocol: wechatpay-v3
+      parameters:
+        - name: Wechatpay-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+          description: 微信支付平台签名
+        - name: Wechatpay-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+          description: 时间戳（秒）；与本地时间偏差 > 300s 拒绝
+        - name: Wechatpay-Nonce
+          in: header
+          required: true
+          schema:
+            type: string
+          description: 随机串
+        - name: Wechatpay-Serial
+          in: header
+          required: true
+          schema:
+            type: string
+          description: 平台证书序列号/公钥 ID
+        - name: Wechatpay-Signature-Type
+          in: header
+          required: false
+          schema:
+            type: string
+            enum:
+              - WECHATPAY2-SHA256-RSA2048
+              - WECHATPAY2-SHA256-ECDSA
+          description: 签名类型（缺省按 RSA2048）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WechatNotifyRequest'
+      responses:
+        '200':
+          description: 微信支付标准成功应答（非统一 Envelope）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WechatNotifyAck'
+        '400':
+          description: 报文/业务校验失败（如金额不一致、字段非法）——拒绝履约并告警
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WechatNotifyAck'
+        '401':
+          description: 验签/解密失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WechatNotifyAck'
+        '500':
+          description: 临时异常，微信将重试
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WechatNotifyAck'
+
+  /resources/{resource_id}/link-url:
+    get:
+      tags:
+        - Resource
+        - Link
+      summary: 获取外链短时签名跳转地址（link_only，不泄露真实 URL）
+      description: |-
+        为当前端可见的 `link_only` 资源签发短时签名跳转地址（新增）：只在响应返回相对签名地址 `url`、`expires_at`、`expires_in`，**绝不返回 `extra.link_url`、提取码、原始 `extra` 或第三方真实 URL**。
+        可见性与权益（沿用访问判定「免费 → 有效权益 → 拒绝」）：
+        - 资源须 `status=published` 且当前端可见；`mp-weixin` 端过滤 `link_only`，命中返回 `404/40401`；未发布/已下架/不可见 `404/40401`；
+        - 仅 `storage_kind=link_only` 可调用（`hosted` 返回 `422/42202`，请使用 `download-url`）；
+        - 外链 `extra.link_url` 缺失或 host 不在白名单返回 `422/42203`；`link_status` 为 `invalid`/`removed` 或已过 `link_expire_at` 返回 `422/42202`；
+        - 付费资源（`membership`/`single_purchase`/`both`）：未登录 `401/40101`；已登录无有效 `entitlement` `422/42201`；有权益签发；免费资源游客可签发；
+        - 签名 TTL 默认 120s、范围 60–600s（待 P2-13）；签名地址需经 `GET /link/{resource_id}` 校验后 302 跳转。
+        下载记录：登录用户签发成功时自动写入 `download_record`（`record_type=link`、`channel`、`visit_id`、标题快照）；游客不记录；不记录外链真实 URL/提取码；记录写入失败不阻断签发。
+      operationId: getResourceLinkUrl
+      security:
+        - {}
+        - bearerAuth: []
+      x-auth: public
+      x-todo: 签名 TTL/限流/复制链接短 TTL 与限次待 P2-13；外链不可用错误码复用 422/42202。
+      parameters:
+        - $ref: "#/components/parameters/ResourceIdParam"
+        - $ref: "#/components/parameters/ClientPlatformHeader"
+        - $ref: "#/components/parameters/ClientOsHeader"
+      responses:
+        "200":
+          description: 短时签名跳转地址
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedLinkRedirectResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /link/{resource_id}:
+    get:
+      tags:
+        - Link
+      summary: 外链签名跳转（302 到真实外链，不泄露 URL）
+      description: |-
+        校验 `sig`（服务端 HMAC/签名，绑定 resource_id + 过期时间，可选绑定用户/端）与 `exp:` 过期时间后，302 跳转到 `resource.extra.link_url`；**任何响应体/错误信息/日志不返回真实 URL 与提取码**。
+        - 签名无效/伪造/已过期：HTTP 403 + `403/40305`；
+        - 资源不存在/未发布/当前端不可见（含 `mp-weixin` 的 `link_only`）：`404/40401`；
+        - `link_url` 缺失/白名单不命中：`422/42203`；`link_status` 为 `invalid`/`removed` 或过 `link_expire_at`：`422/42202`；
+        - 成功响应 302 携带 `Location: <真实外链>`，并设置 `Cache-Control: no-store`、`Referrer-Policy: no-referrer`；不记录真实 URL 到访问日志。
+        - `exp` 为 Unix 秒级时间戳（UTC）。
+      operationId: followLinkRedirect
+      security: []
+      x-auth: signed-token
+      x-protocol: http-redirect
+      x-todo: 签名算法/密钥轮换、TTL、单次使用或限次待 P2-13；是否在跳转前再次校验权益（签名 token 绑定用户）待 P2-13。
+      parameters:
+        - name: resource_id
+          in: path
+          required: true
+          description: 资源 ID（`resource.resource_id`）
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: sig
+          in: query
+          required: true
+          description: 短时签名（由 `GET /resources/{resource_id}/link-url` 或管理端签发；不透明字符串）
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 512
+        - name: exp
+          in: query
+          required: true
+          description: 签名过期时间（Unix 秒级时间戳，UTC）
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "302":
+          description: 跳转到真实外链（Location 由服务端从白名单外链生成；响应体为空，不返回真实 URL 文本）
+          headers:
+            Location:
+              description: 真实外链地址（仅此响应头出现，不在 JSON/日志泄露）
+              schema:
+                type: string
+            Cache-Control:
+              description: 固定 no-store
+              schema:
+                type: string
+                example: no-store
+            Referrer-Policy:
+              description: 固定 no-referrer
+              schema:
+                type: string
+                example: no-referrer
+        "403":
+          description: 外链签名无效或已过期（HTTP 403 / code 40305）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/h5/authorize:
+    get:
+      tags:
+        - Auth
+      summary: H5 微信网页授权登录地址（authorize）
+      description: 生成 H5 微信网页授权地址（`scope=snsapi_userinfo`，新增）：服务端生成一次性 `state`（默认 600s，使用即删，绑定当前 H5 应用上下文），返回微信官方 `authorize_url` 与 `state`；**不返回 AppSecret**。回调须在微信授权后携带 `code + state` 调用 `POST /auth/h5/callback`。非微信浏览器不提供替代登录（不做短信/账号密码/扫码登录）。
+      operationId: h5OauthAuthorize
+      security: []
+      x-auth: public
+      x-todo: 公众号主体/网页授权域名/回调 URI/开放平台绑定待 P2-14；state 存储默认 file cache（单机），多节点需 Redis 另评估。
+      parameters:
+        - $ref: "#/components/parameters/ClientPlatformHeader"
+        - $ref: "#/components/parameters/ClientOsHeader"
+      responses:
+        "200":
+          description: 网页授权地址与一次性 state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/H5OauthAuthorizeResponse"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/h5/callback:
+    post:
+      tags:
+        - Auth
+      summary: H5 微信网页授权回调登录（callback）
+      description: H5 微信网页授权回调换取 JWT（新增）：校验一次性 `state`（失效/伪造/跨应用 -> `422/42211`），用 `code` 调用微信 `sns/oauth2/access_token` 与 `sns/userinfo`（code 无效/复用/获取用户信息失败 -> `422/42211`；上游异常 `500/50002`）；按账号打通规则（`unionid` 优先、`openid` 分端）upsert `user_auth(platform=h5, openid=公众号 openid, unionid)`，必要时新建 `user`；签发与小程序共用的 30 天 JWT（响应同 `WechatLoginData`，含 `purchase`）。不返回 openid/unionid/AppSecret；写审计 `auth.h5_oauth`。
+      operationId: h5OauthCallback
+      security: []
+      x-auth: public
+      x-todo: 公众号 OAuth 配置与回调域名待 P2-14；用户昵称/头像补充策略与错误提示文案待前端确认。
+      parameters:
+        - $ref: "#/components/parameters/ClientPlatformHeader"
+        - $ref: "#/components/parameters/ClientOsHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/H5OauthCallbackRequest"
+      responses:
+        "200":
+          description: H5 登录成功（与小程序共用 JWT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /payments/wechat/h5/prepay:
+    post:
+      tags:
+        - Payment
+      summary: 微信 H5 预支付（公众号 JSAPI / MWEB）
+      description: |-
+        为当前用户 `created` 状态订单发起微信 H5 支付（新增）：
+        - 仅 `X-Client-Platform=h5`（省略默认 h5）可用；iOS 小程序/App 等返回 `422/42207`；
+        - `scene=h5_weixin_jsapi`（微信内）：调用微信支付 API v3 JSAPI 下单，需 `payment_config(provider=wechat, scene=h5_weixin_jsapi)` 且当前用户已有 `user_auth(platform=h5)` 公众号 openid；缺失 openid 返回 `422/42212`（先走 H5 OAuth）；禁止回落小程序 AppID；返回 `jsapi_params`；
+        - `scene=h5_weixin_mweb`（微信外）：调用 MWEB 下单（无 openid 要求），使用 `payment_config(provider=wechat, scene=h5_weixin_mweb)`，返回 `mweb_url`；
+        - 支付配置缺失/未启用/端或场景不匹配 `422/42209`；上游失败 `500/50002`；
+        - 仅本人订单 `404/40401`；订单非 `created` `409/40902`；金额只取订单快照（整数分），禁止客户端传金额/AppID；预支付不改变订单状态、不写成功支付记录；支持 `Idempotency-Key` 24h 幂等。服务端私钥/API v3 Key/证书永不下发。
+      operationId: wechatH5Prepay
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      x-todo: 公众号 JSAPI/MWEB 商户配置与域名待 P2-14；H5 微信内/外判断由 `platform/pay.ts` 完成并显式传 scene。
+      parameters:
+        - $ref: "#/components/parameters/ClientPlatformHeader"
+        - $ref: "#/components/parameters/ClientOsHeader"
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WechatH5PrepayRequest"
+      responses:
+        "200":
+          description: 微信 H5 调起参数/跳转地址
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WechatH5PrepayResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /payments/alipay/wap/prepay:
+    post:
+      tags:
+        - Payment
+      summary: 支付宝手机网站支付（WAP）预下单
+      description: |-
+        为当前用户 `created` 状态订单发起支付宝手机网站支付（`alipay.trade.wap.pay`，`provider=alipay` + `scene=h5_alipay_wap`，新增）：
+        - 仅 `X-Client-Platform=h5`（省略默认 h5）可用；其他端返回 `422/42207`；
+        - 服务端使用 `payment_config(provider=alipay, scene=h5_alipay_wap)` 的应用 APPID/应用私钥（Vault）签名，**不返回应用私钥、支付宝公钥或原始签名串之外的敏感信息**；
+        - 支付配置缺失/未启用/端或场景不匹配 `422/42209`；上游失败 `500/50002`；
+        - 仅本人订单 `404/40401`；订单非 `created` `409/40902`；`out_trade_no=order_no`，`total_amount` 由订单 `amount_cents` 精确换算（元，字符串，禁止浮点）；预支付不改变订单状态；支持 `Idempotency-Key` 24h 幂等。
+        - 返回 `pay_url` 由 `platform/pay.ts` 跳转/提交。
+      operationId: alipayWapPrepay
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      x-todo: 支付宝 APPID/应用私钥/支付宝公钥/回调地址/签约能力待 P2-14、P2-11；WAP 返回 form/url 形态由平台层确认。
+      parameters:
+        - $ref: "#/components/parameters/ClientPlatformHeader"
+        - $ref: "#/components/parameters/ClientOsHeader"
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlipayWapPrepayRequest"
+      responses:
+        "200":
+          description: 支付宝 WAP 支付地址
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlipayWapPrepayResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /payments/alipay/notify:
+    post:
+      tags:
+        - Payment
+      summary: 支付宝异步通知回调（外部协议）
+      description: |-
+        支付宝异步通知回调（公开路由，不携带 JWT，**非统一 Envelope，响应纯文本 `success`/`fail`**）：
+        1. 以支付宝公钥按 RSA2 验签（`sign_type=RSA2`），验签失败返回 `fail`（HTTP 400），内部映射 `422/42208`；
+        2. 校验 `app_id` 与 `payment_config(provider=alipay, scene=h5_alipay_wap)` 一致；按 `out_trade_no=order_no` 定位订单；
+        3. 校验 `total_amount`（元字符串转整数分）与订单 `amount_cents` 一致、`trade_status` 为 `TRADE_SUCCESS`/`TRADE_FINISHED` 且订单状态允许履约；金额/状态不一致拒绝履约、告警并写审计 `payment.alipay_notify_rejected`，返回 `fail`（映射 `422/42206`）；
+        4. 幂等：`payment_record.transaction_id` 唯一（写入 `trade_no`）；同一 `trade_no` 重复通知只履约一次，已履约直接返回 `success`；履约事务与微信一致（`payment_record` + 订单 `paid → fulfilled` + `entitlement` 同事务）；写审计 `payment.alipay_notify`（`actor_id=0`）；
+        5. 处理成功 HTTP 200 返回纯文本 `success`；临时异常返回 HTTP 500 纯文本 `fail` 由支付宝重试。
+        不返回堆栈、SQL、密钥或订单明细。
+      operationId: alipayNotify
+      security: []
+      x-auth: public-callback
+      x-protocol: alipay-openapi
+      x-todo: 支付宝公钥/证书模式与回调地址待 P2-14；证书模式如启用需扩展 `payment_config` 字段（后续评估）。
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/AlipayNotifyRequest"
+      responses:
+        "200":
+          description: 处理成功（纯文本 success）
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/AlipayNotifyAck'
+        "400":
+          description: 验签/金额/状态校验失败（纯文本 fail，拒绝履约并告警）
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/AlipayNotifyAck'
+        "500":
+          description: 临时异常（纯文本 fail，支付宝将重试）
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/AlipayNotifyAck'
+  /payments/alipay/query:
+    post:
+      tags:
+        - Payment
+      summary: 支付宝主动查单并补单
+      description: |-
+        支付宝回调丢失时按 `out_trade_no=order_no` 调用 `alipay.trade.query` 并幂等补单（新增）：
+        - 仅本人订单（否则 `404/40401`）；需 JWT 与限流（`429/42901`）；
+        - `trade_status=TRADE_SUCCESS`/`TRADE_FINISHED` 且金额（整数分）一致：走统一履约事务（`payment_record` 写 `trade_no`、订单 `paid → fulfilled`、发放 `entitlement`，幂等）；写审计 `payment.alipay_query_sync`（`actor_id=0`）；
+        - 金额不一致：拒绝履约并告警，返回 `422/42206`，写审计 `payment.alipay_query_rejected`；
+        - 未支付/已关闭：返回最新订单状态（支付宝 `TRADE_CLOSED` 且本地 `created` 时可按规则关闭订单）；
+        - 上游失败 `500/50002`；支持 `Idempotency-Key` 24h 幂等；响应复用 `OrderSyncData`（`provider=alipay`，`provider_trade_state` 为支付宝状态）。
+      operationId: alipayQuery
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      x-todo: 支付宝查单字段/错误码映射与对账差异 provider=alipay 待 P2-14；利率限流阈值待 P1B-28 扩展。
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlipayWapPrepayRequest"
+      responses:
+        "200":
+          description: 查单结果（订单最新状态）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderSyncResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /withdrawals:
+    post:
+      tags:
+        - Withdraw
+      summary: 发起提现申请（幂等）
+      description: |-
+        当前登录用户发起提现申请（新增）：
+        - 金额 `amount_cents` 为正整数分（1..9999999999）；账户类型 `wechat`/`alipay`/`bank`；`account_no`、`account_name` 必填，响应仅返回掩码，不返回明文；
+        - 可提现余额 = 有效创作者分润结算合计（`rebate_record.beneficiary_type=creator,direction=settle,status=active`）− 处理中/已成功提现金额（`pending_review/approved/paying/succeeded`）；不足返回 `422/40001` 字段 `amount_cents`；
+        - 最低提现额与手续费按 `setting`（`withdraw_min_cents` 默认 300 分、`withdraw_fee_bps` 默认 500=5%）计算，`fee_cents=floor(amount_cents*fee_bps/10000)`，`actual_amount_cents=amount_cents-fee_cents`；低于最低额或实际打款 ≤0 返回 `422/40001` 字段 `amount_cents`；
+        - 支持 `Idempotency-Key`（8–64 字符；按 `user_id + key` 持久化，同 key 同请求体返回首次结果，同 key 不同请求体返回 `409/40901`）；
+        - 创建后状态 `pending_review` 并写审计 `withdraw.apply`（`actor_id=0`，对象 `withdraw_apply`）；成功返回 HTTP 201。
+      operationId: createWithdrawal
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      x-todo: 分成比例/最低额/手续费/创作者来源口径待 P3-02 拍板（当前实现默认见 `contracts/admin.yaml`）。
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WithdrawApplyRequest"
+      responses:
+        "201":
+          description: 提现申请已创建（返回可掩码提现记录）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WithdrawApplyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    get:
+      tags:
+        - Withdraw
+      summary: 我的提现记录列表
+      description: |-
+        分页查询当前登录用户的提现申请（新增；默认 `withdraw_id:desc`，仅本人数据）；支持 `status` 筛选（枚举非法 `422/40002`）；`account_no`/`account_name` 掩码输出，不返回明文与打款流水内部快照。
+      operationId: listMyWithdrawals
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/PageSizeParam"
+        - name: status
+          in: query
+          required: false
+          description: 提现状态筛选
+          schema:
+            $ref: "#/components/schemas/WithdrawStatus"
+      responses:
+        "200":
+          description: 我的提现记录分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WithdrawApplyPageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /copyright/complaints:
+    post:
+      tags:
+        - Copyright
+      summary: 提交版权/侵权投诉（公开入口）
+      description: |-
+        提交版权/侵权投诉工单（新增，已实现；对应 `takedown_request` 表）：
+        - 公开入口（`security: []`，无需登录）并受 IP 限流（`429/42901`）；
+        - 必填 `resource_id`、`complainant_name`、`complainant_contact`、`claim_type`、`reason`；`evidence_urls` 可选（最多 10 条）；
+        - 创建工单 `status=pending`，生成不透明 `complaint_no`，按提交时间计算 48 小时临时下架 SLA 截止 `sla_deadline_at`；写审计 `takedown_request.create`（`actor_id=0`，对象 `takedown_request`）；
+        - 响应不返回内部处理备注与管理端字段，不回显联系方式给第三方。
+      operationId: createCopyrightComplaint
+      security: []
+      x-auth: public
+      x-todo: 投诉工单表结构与脱敏/去重已按实现落地（迁移 0016、IP 限流 5 次/600s）；SLA 超时提醒与自动下架、防滥用策略待 P3-04/P3-06a 确认。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CopyrightComplaintRequest"
+      responses:
+        "201":
+          description: 投诉已受理（返回工单号与 SLA 截止时间）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopyrightComplaintResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /articles:
+    get:
+      tags:
+        - Article
+      summary: 资讯列表（公开只读）
+      description: |-
+        分页返回已发布资讯文章（`article.type=article` 且 `article.status=published`），按 `published_at` 倒序（默认 `published_at:desc`）。
+        仅返回列表公开字段（`article_id`/`type`/`title`/`summary`/`cover_url`/`tags`/`published_at` 等），不返回 `content_md`/`content_html`、`source_ref` 与内部字段；不含周报（周报走 `GET /weeklies`）。
+        可选 `tag` 标签筛选（`article.tags` JSON 数组包含）；排序白名单 `published_at`/`created_at`，非法返回 `422/40001`。
+        独立资讯模型/周报端点新增，**新增 path，不复用旧专题接口**（当前契约无专题 path）。
+        小程序渠道可见性：可选 `channel=mp` 时额外按资讯分类（`article.category_id`）与资讯标签（`article.tags` 命中 `article_tag` 词典）继承过滤小程序不可见文章；其他 `channel` 值或省略时保持现有行为不变。
+        小程序合规拦截：`channel=mp` 时同时过滤管理端合规状态为 `block`/`warn`（未放行）的资讯/周报；响应不暴露内部合规字段。
+        WEB 出口：新增可选 `slug` 精确查询与公开 WEB 渲染字段（`content_type`/`slug`/`seo`，`article`/`weekly` 可通过 `content_type` 区分）；`channel=web` 不受 `mp_visible` 与合规过滤；`noindex` 不改变列表/详情可见性。
+      operationId: listArticles
+      security: []
+      x-auth: public
+      x-todo: 标签筛选/列表是否返回摘要全文/是否支持关键词搜索待后续按运营需求确认；首版不做资讯付费墙（会员先定结构不定价）。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/SlugQueryParam'
+        - $ref: '#/components/parameters/ChannelParam'
+        - name: tag
+          in: query
+          required: false
+          description: 标签筛选（`article.tags` JSON 数组包含该值）
+          schema:
+            type: string
+            maxLength: 32
+        - name: sort
+          in: query
+          required: false
+          description: 排序（`<field>:asc|desc`），白名单 `published_at`/`created_at`；非法返回 `422/40001`；省略默认 `published_at:desc`。
+          schema:
+            type: string
+            enum:
+              - published_at:asc
+              - published_at:desc
+              - created_at:asc
+              - created_at:desc
+            default: published_at:desc
+      responses:
+        '200':
+          description: 资讯分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticleListResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /articles/{article_id}:
+    get:
+      tags:
+        - Article
+      summary: 资讯详情（公开只读）
+      description: |-
+        返回已发布资讯文章详情（`article.type=article` 且 `article.status=published`），含服务端渲染的 `content_html`、封面短时 URL 与标签。
+        未发布/已下线/不存在或 `article_id` 属于周报（`type=weekly`）返回 `404/40401`；不返回 `content_md`、`source_ref` 与内部字段。独立资讯模型/周报端点新增。
+        小程序渠道可见性：`channel=mp` 时若所属分类或任一标签 `mp_visible=false` 返回 `404/40401`；省略 `channel` 保持现有行为不变。
+        小程序合规拦截：`channel=mp` 时若合规状态为 `block`/`warn`（未放行）返回 `404/40401`（不返回内部合规字段与原因）；APP/H5/WEB 不受影响。
+      operationId: getArticle
+      security: []
+      x-auth: public
+      parameters:
+        - $ref: '#/components/parameters/ArticleIdParam'
+        - $ref: '#/components/parameters/ChannelParam'
+      responses:
+        '200':
+          description: 资讯详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticleDetailResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /weeklies:
+    get:
+      tags:
+        - Article
+      summary: 周报列表（公开只读，聚合页）
+      description: |-
+        分页返回已发布周报（`article.type=weekly` 且 `article.status=published`），聚合页先按周报期号列出，默认 `issue_no:desc`（同期号按 `published_at:desc`）。
+        仅返回列表公开字段（含 `issue_no`/`period_start`/`period_end`/`title`/`summary`/`cover_url`），不返回 `content_md`/`content_html`；排序白名单 `issue_no`/`period_start`/`published_at`，非法返回 `422/40001`。
+        首版不自动收集当周文章（最省方案：周报正文由后台 Markdown 轻编辑）；C 端入口在资讯 tab 顶部固定位，不占 tab。
+        小程序渠道可见性：可选 `channel=mp` 时若周报所属资讯分类或任一标签 `mp_visible=false` 则隐藏；其他 `channel` 值或省略时保持现有行为不变。
+        小程序合规拦截：`channel=mp` 时若合规状态为 `block`/`warn`（未放行）则隐藏；不暴露内部合规字段。
+        WEB 出口：新增可选 `slug` 精确查询与公开 WEB 渲染字段（`content_type`/`slug`/`seo`）；`channel=web` 不受 `mp_visible` 与合规过滤；`noindex` 不改变列表/详情可见性。
+      operationId: listWeeklies
+      security: []
+      x-auth: public
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/SlugQueryParam'
+        - $ref: '#/components/parameters/ChannelParam'
+        - name: sort
+          in: query
+          required: false
+          description: 排序（`<field>:asc|desc`），白名单 `issue_no`/`period_start`/`published_at`；非法返回 `422/40001`；省略默认 `issue_no:desc`。
+          schema:
+            type: string
+            enum:
+              - issue_no:asc
+              - issue_no:desc
+              - period_start:asc
+              - period_start:desc
+              - published_at:asc
+              - published_at:desc
+            default: issue_no:desc
+      responses:
+        '200':
+          description: 周报分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticleListResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /attribution/visits:
+    post:
+      tags:
+        - Attribution
+      summary: 上报匿名访问归因
+      description: |-
+        匿名访问归因上报（无需登录；`security: []`，IP 限流 `429/42901`）。服务端按 `visit_id` 幂等 upsert `attribution_visit`：
+        - `visit_id` 必填，16–32 位 `[A-Za-z0-9_-]`（推荐 32 位小写十六进制 UUID，兼容小程序 scene 32 字符上限）；同一 `visit_id` 重复上报仅更新 `last_seen_at` 与脱敏 IP，不覆盖首次来源快照；
+        - 来源优先级：白名单内 `utm_source` → 小程序 `scene` 分类 → `referrer_host` 分类 → `direct`；`utm_source/medium/campaign` 仅接受白名单键并归一化截断（非法值丢弃，不报错）；`referrer_host` 仅接受 host（不带 scheme/path/query，服务端分类后不落库）；无 referrer 且无 UTM 记为 `direct`，referrer 存在但未命中分类记为 `other`；
+        - `channel` 必填（`pc/h5/mp/app/web`），非法返回 `422/40002`；`visit_id`/`utm_*`/`referrer_host`/`scene`/`carried_visit_id` 非法返回 `422/42215`；
+        - `carried_visit_id` 可选（跨端传递的来源 visit_id，来自 URL 查询/scene/深链），仅记录并用于后续登录绑定与首末触点参考；未知或已绑定其他用户的 carried visit 不报错、忽略；
+        - 隐私：服务端仅存归因字段与脱敏 IP，不接收/不存原始 IP、UA、完整 referrer URL、页面路径或个人信息。
+      operationId: reportAttributionVisit
+      security: []
+      x-auth: public
+      x-todo: UTM 白名单取值、referrer_host 分类域名清单、scene 编码约定、visit_id TTL 与上报频率阈值见流量来源归因架构决策记录与待决事项 AT-01~AT-06。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttributionVisitReportRequest'
+      responses:
+        '200':
+          description: 上报成功（返回归一化归因结果）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttributionVisitReportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /attribution/bind:
+    post:
+      tags:
+        - Attribution
+      summary: 登录后绑定匿名访问
+      description: |-
+        登录用户绑定匿名 `visit_id` 并维护首末触点（`Authorization: <token>`，无 `Bearer ` 前缀）：
+        - 将当前用户可绑定的 `visit_id`（及可选 `carried_visit_id`）写入 `attribution_visit.user_id`/`bound_at`；同一用户重复绑定幂等；
+        - `visit_id` 格式非法返回 `422/42215`，不存在返回 `404/40401`，已绑定其他用户返回 `409/40902`（不转移绑定、不泄露对方信息）；`carried_visit_id` 已绑定其他用户时静默忽略；
+        - 首访触点（`first`）：注册/首次绑定时取可绑定 visit 中 `first_seen_at` 最早的一条写入 `attribution_touchpoint`，写入后不覆盖（注册归首访）；
+        - 末访触点（`last`）：按 `last_seen_at` 最新的一条 upsert（下单归末访）；跨端绑定按时间取最早首访/最新末访；
+        - 仅存归因字段；响应不返回 openid/unionid 等身份标识。
+      operationId: bindAttributionVisit
+      security:
+        - bearerAuth: []
+      x-auth: bearer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttributionBindRequest'
+      responses:
+        '200':
+          description: 绑定成功（返回首末触点快照）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttributionBindResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /ads/config:
+    get:
+      tags:
+        - Ad
+      summary: 读取广告位配置（公开只读，默认关闭）
+      description: |-
+        公开只读、无需登录（`security: []`）。返回后台已启用且已配置 `ad_unit_id` 的广告位列表；默认关闭，未配置或全局关闭时返回 `{"enabled": false, "slots": []}`（空配置，客户端不渲染广告、流程直接放行）。
+        - 仅返回全局 `enabled=true` 且该位置 `enabled=true` 且 `ad_unit_id` 非空的广告位，字段 `slot`/`ad_type`/`ad_unit_id`/`daily_limit_per_user`/`min_interval_seconds`；未启用位置不返回，不返回后台版本号、审计信息或任何用户身份；
+        - `ad_unit_id` 为客户端渲染所需的公开标识（非密钥）；`daily_limit_per_user`/`min_interval_seconds` 供客户端预判，服务端以 `ad_event` 记录为准；
+        - 会员免广告：本接口不区分登录态；客户端按 `/auth/me` 的 `membership.is_member`（或本地会员态）判断会员不展示广告、直接放行，服务端以有效会员权益为准；
+        - 频控与降级：按登录用户/匿名设备每日上限、同一资源重复进入不重复计；无填充、加载失败、超时、达到上限或未配置一律直接放行不卡流程；曝光/观看/降级事件带 `visit_id` 与 `channel` 关联流量来源归因，收益以微信后台为准不在本系统记账；不诱导点击、不遮挡关闭按钮、已付费内容不强制观看。
+      operationId: getAdConfig
+      security: []
+      x-auth: public
+      x-todo: 位置命名与展示位待 AD-02；`ad_unit_id` 格式与各位置取值由用户提供待 AD-01；频控默认数值待 AD-03；广告事件上报端点已补充 `POST /ads/events`（待实现），限流阈值/事件保留期待 AD-06。
+      responses:
+        '200':
+          description: 当前可渲染广告位配置（未配置/关闭时为空配置）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdConfigResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /ads/events:
+    post:
+      tags:
+        - Ad
+      summary: 上报广告事件（）
+      description: |-
+        上报广告曝光/点击/激励/降级事件并写入 `ad_event`（待实现）。可选 JWT（`security: [{}, {bearerAuth: []}]`）：携带有效 token 时归到登录用户 `user_id`，未携带按匿名（需 `device_id`）；token 无效/过期返回 `401/40101`/`401/40102` 且不落库，客户端清 token 后可匿名重试。事件上报为异步观察与频控依据，**不阻断下载/外链/下单流程**（客户端 fail-open，上报失败静默丢弃/重试）。
+        - **字段与 `GET /ads/config` 对应**：`slot` 与配置 `slots[].slot` 同枚举；`ad_type` 由 `slot` 固定映射推导（与配置 `slots[].ad_type` 一致），请求不传；配置 `daily_limit_per_user` 对应服务端按 `(actor, slot, 计数事件, 自然日 Asia/Shanghai)` 统计 `ad_event` 条数（激励类位置 `reward_video` 计数事件为 `reward_complete`，展示类位置 `banner`/`interstitial`/`native` 计数事件为 `exposure`，`0` 表示不限制）；`min_interval_seconds` 对展示类位置按同一主体+位置最近一条 `exposure.occurred_at` 校验（客户端预判 + 服务端以此口径为准）；配置 `enabled`/`ad_unit_id` 仅用于客户端渲染，不进事件请求也不落 `ad_event`。`slot` 在当前配置中未启用或配置变更后仍接受上报（仅记录/计次，不反查配置拒绝）。
+        - **事件类型与位置兼容**：`exposure`/`click`/`load_fail`/`fallback` 适用于全部位置；`reward_complete`/`reward_abandon` 仅适用于激励类位置（`reward_download`/`reward_netdisk`，`ad_type=reward_video`）；`click` 仅适用于展示类位置（`banner`/`interstitial`/`native`）；不兼容返回 `422/40002`（字段 `event_type`）。`click` 复用既有 `ad_event.event_type VARCHAR(24)` 列（DDL 注释同步与点击统计口径待 AD-06；不改表结构）。
+        - **主体与频控入参**：登录用户以 `user_id` 为频控主体；匿名以 `device_id`（客户端随机 16–32 位 `[A-Za-z0-9_-]`、本地持久化）为频控主体，未登录且无 `device_id` 返回 `422/40001`（字段 `device_id`）；登录用户同时上报 `device_id` 时两者都落库并取更严格上限（同受日上限约束）。`resource_id` 用于同一资源重复进入不重复计（`0` 表示不绑定资源，如列表 Banner/原生模板）；`reason` 仅对 `load_fail`/`fallback` 生效（其余事件忽略并写空串）。
+        - **幂等策略**：`reward_complete` 由服务端生成 `dedup_key=reward_complete:<slot>:<resource_id>:<actor>:<yyyymmdd>`（`actor` 为 `u<user_id>` 或 `d<device_id>`，日期按 `Asia/Shanghai` 自然日），依赖 `uk_ad_event_dedup` 唯一键；同一主体 + 同一位置 + 同一资源 + 同一自然日最多计 1 次，重复上报返回 `200`、`deduplicated=true`、`counted=false` 与既有 `event_id`，不新增计数、不写新行。其他事件类型支持可选 `client_event_id`（16–32 位 `[A-Za-z0-9_-]`），服务端生成 `dedup_key=client:<event_type>:<actor>:<client_event_id>` 去重；重复返回既有 `event_id` 与 `deduplicated=true`；未传 `client_event_id` 时 `dedup_key=NULL`（不参与唯一去重，按至少一次记录；建议客户端对曝光/点击/降级事件始终携带）。
+        - **频控判定（服务端）**：对计数事件（激励类 `reward_complete`、展示类 `exposure`），若 `daily_limit_per_user > 0` 且当日该主体该位置计数事件条数已达上限：不写入本次事件行，返回 `200`、`event_id=0`、`counted=false`、`limit_exceeded=true`（`deduplicated=false`）与当前 `daily_count`；客户端按 fail-open 直接放行、可另报 `fallback`（`reason=frequency_limit`）。其余事件（`click`/`reward_abandon`/`load_fail`/`fallback`）仅记录，不计频控（`counted=false`、`limit_exceeded=false`）。`daily_count` 为本次处理后的当日该主体该位置计数事件总条数。
+        - **限流口径**：按登录 `user_id` 或匿名 `device_id` 每 60 秒最多 60 次；无可用主体标识（未登录且未传 `device_id`，请求在校验环节即被拒绝除外）按来源 IP 每 60 秒最多 120 次（仅内存/Redis 计数，不落库、不做硬件指纹）；超限返回 `429/42901`，可附 `Retry-After`（秒）；阈值与窗口待 AD-06 确认。
+        - **归因与隐私**：`visit_id`（匿名访问标识）与 `channel`（`AttributionChannel`：`pc/h5/mp/app/web`）写入 `ad_event`，报表按 `ad_event.visit_id = attribution_visit.visit_id` 关联来源快照；`visit_id` 缺失或不符合 16–32 位 `[A-Za-z0-9_-]` 时归一化为空串并照常记录（广告事件上报 fail-open，不报 `42215`），归入未归因单列、不伪造来源。不接收/不存 IP、UA、设备指纹、手机号、openid/unionid、地理位置；不记录收益金额；日志不打印原始请求体。
+        - **错误码**：`400/40001` JSON 解析失败/必填缺失；`401/40101`、`401/40102` 可选 JWT 无效/过期（不落库）；`422/40001` 字段值域/格式错误（`device_id` 缺失或格式非法、`client_event_id` 非法、`resource_id` 超范围等，`data.fields`）；`422/40002` 枚举非法（`slot`/`event_type`/`channel`/`reason`）或 `event_type` 与 `slot` 不兼容（`data.fields`）；`429/42901` 限流；`500/50000` 内部错误。不新增错误码。
+      operationId: reportAdEvent
+      security:
+        - {}
+        - bearerAuth: []
+      x-auth: public
+      x-todo: 限流阈值/时间窗口、`click` 统计与 DDL 注释同步、匿名 `device_id` 生成与事件保留期（建议 90 天）待 AD-06；事件字段草案见广告事件架构决策记录 §3.7 与「契约补充」。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdEventReportRequest'
+      responses:
+        '200':
+          description: 事件已记录/幂等命中/超限未计数（均返回 200，不阻断客户端流程）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdEventReportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /weeklies/{article_id}:
+    get:
+      tags:
+        - Article
+      summary: 周报详情（公开只读）
+      description: |-
+        返回已发布周报详情（`article.type=weekly` 且 `article.status=published`），含期号、覆盖周期、服务端渲染的 `content_html` 与封面短时 URL。
+        未发布/已下线/不存在或 `article_id` 属于普通资讯（`type=article`）返回 `404/40401`；不返回 `content_md`、`source_ref` 与内部字段。独立资讯模型/周报端点新增。
+        小程序渠道可见性：`channel=mp` 时若所属分类或任一标签 `mp_visible=false` 返回 `404/40401`；省略 `channel` 保持现有行为不变。
+        小程序合规拦截：`channel=mp` 时若合规状态为 `block`/`warn`（未放行）返回 `404/40401`（不返回内部合规字段与原因）；APP/H5/WEB 不受影响。
+      operationId: getWeekly
+      security: []
+      x-auth: public
+      parameters:
+        - $ref: '#/components/parameters/ArticleIdParam'
+        - $ref: '#/components/parameters/ChannelParam'
+      responses:
+        '200':
+          description: 周报详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticleDetailResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /topics:
+    get:
+      tags:
+        - Topic
+      summary: 专题合集列表（公开只读）
+      description: |-
+        分页查询 `topic` 表（专题与合集同表，`kind` 区分），仅返回 `status=published` 的专题/合集；默认按 `sort` 降序、`topic_id` 倒序。
+        筛选：`kind`（`topic`/`collection`，非法 `422/40002`）；`channel=mp` 时隐藏 `mp_visible=false` 的专题（小程序渠道可见性口径，APP/H5/WEB 不受影响），省略 `channel` 时不做该层过滤（与既有渠道可见性行为一致）。
+        仅返回公开字段（不返回 `cover_key`、`created_by`、内部状态/审计字段）；首版免费聚合，不返回付费/订单/权益字段。`item_count` 为当前渠道与请求下可见的关联内容数。共 1 path / 1 op（待实现）。
+      operationId: listTopics
+      security: []
+      x-auth: public
+      x-todo: 专题与合集是否同表及 kind 取值待 TP-01；排序/每专题条目上限待 TP-03；是否在 WEB 端输出专题 SEO 聚合页留待后续。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: kind
+          in: query
+          required: false
+          description: 专题类型筛选（可选）；非法枚举返回 `422/40002`（字段 `kind`）。
+          schema:
+            $ref: '#/components/schemas/TopicKind'
+        - $ref: '#/components/parameters/ChannelParam'
+      responses:
+        '200':
+          description: 专题合集分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicPageResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /topics/{topic_id}:
+    get:
+      tags:
+        - Topic
+      summary: 专题合集详情（公开只读）
+      description: |-
+        返回已发布专题/合集详情（`status=published`），含 `title`/`subtitle`/`summary`/`description`/`cover_url`/`item_count` 等公开字段；不返回 `cover_key`、`created_by` 等内部字段。
+        未发布/已下线/不存在返回 `404/40401`；`channel=mp` 且 `mp_visible=false` 返回 `404/40401`；关联内容请调用 `GET /topics/{topic_id}/items`。
+      operationId: getTopic
+      security: []
+      x-auth: public
+      x-todo: 专题是否支持富文本/图文说明待 TP-03（首版纯文本 description）。
+      parameters:
+        - $ref: '#/components/parameters/TopicIdParam'
+        - $ref: '#/components/parameters/ChannelParam'
+      responses:
+        '200':
+          description: 专题合集详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicDetailResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /topics/{topic_id}/items:
+    get:
+      tags:
+        - Topic
+      summary: 专题合集关联内容列表（公开只读）
+      description: |-
+        分页返回专题内关联的资源/资讯/周报，按 `topic_item.sort` 升序、`item_id` 升序；仅返回当前端可见且 `status=published` 的目标内容（未发布/已下线/当前端不可见/已删除的条目不返回且不计入 `total`）。
+        `content_type=resource` 时内嵌公开 `ResourceListItem`；`content_type=article|weekly` 时内嵌公开 `ArticleListItem`（`weekly` 须对应 `article.type=weekly`）。不返回存储定位、外链真实 URL、正文/下载地址或签名 URL。
+        专题不存在/未发布/`channel=mp` 下 `mp_visible=false` 返回 `404/40401`。
+      operationId: getTopicItems
+      security: []
+      x-auth: public
+      x-todo: 是否允许单条异常内容占位（available=false）待 TP-03；每专题条目上限待 TP-03。
+      parameters:
+        - $ref: '#/components/parameters/TopicIdParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/ChannelParam'
+      responses:
+        '200':
+          description: 专题关联内容分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicItemPageResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /favorites:
+    get:
+      tags:
+        - Favorite
+      summary: 我的收藏列表（JWT，仅本人）
+      description: |-
+        分页返回当前用户的收藏记录，按 `created_at` 倒序；支持 `content_type` 筛选。
+        每条返回内嵌的公开内容摘要（资源为 `ResourceListItem`、资讯/周报为 `ArticleListItem`）；目标内容已下架/不可见/删除时仍保留记录，`available=false`、`resource`/`article` 为 `null`，用 `title_snapshot` 兜底展示。
+        不返回正文、下载地址、签名 URL、外链真实 URL 或他人数据；需 JWT（仅本人）。
+      operationId: listFavorites
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      x-todo: 收藏去重策略与重复添加返回口径待 FV-01；收藏上限待 FV-02。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: content_type
+          in: query
+          required: false
+          description: 内容类型筛选（可选）；非法枚举返回 `422/40002`。
+          schema:
+            $ref: '#/components/schemas/ContentType'
+      responses:
+        '200':
+          description: 收藏分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoritePageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+        - Favorite
+      summary: 添加收藏（JWT，幂等）
+      description: |-
+        为当前用户收藏一个资源/资讯/周报：校验目标内容存在且当前端可见（资源/资讯/周报须 `status=published` 且当前端可见，否则 `404/40401`；枚举非法 `422/40002`），写入 `favorite`（唯一键 `(user_id,content_type,content_id)`，记录标题快照）。
+        重复收藏按推荐口径幂等：返回既有收藏且 `created=false`（不返回 `409`，待 FV-01 确认）；新增成功 `created=true`。收藏数量达到上限（默认 2000，待 FV-02 确认）返回 `422/42216`。
+      operationId: addFavorite
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      x-todo: 收藏去重/重复添加是否幂等待 FV-01；收藏上限数值待 FV-02。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoriteCreateRequest'
+      responses:
+        '200':
+          description: 收藏结果（`created` 表示本次是否新建）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteCreateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags:
+        - Favorite
+      summary: 清空我的收藏（JWT）
+      description: 删除当前用户全部收藏记录，返回删除条数；幂等（无记录时 `deleted_count=0`）；需 JWT，仅影响本人数据。
+      operationId: clearFavorites
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      responses:
+        '200':
+          description: 清空结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteRecordResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /favorites/{favorite_id}:
+    delete:
+      tags:
+        - Favorite
+      summary: 删除单条收藏（JWT，仅本人）
+      description: 删除当前用户指定收藏记录；记录不存在或不属于当前用户返回 `404/40401`（不泄露他人记录存在性）；删除后返回 `deleted_count=1`。
+      operationId: removeFavorite
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/FavoriteIdParam'
+      responses:
+        '200':
+          description: 删除结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteRecordResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /view-histories:
+    get:
+      tags:
+        - ViewHistory
+      summary: 我的浏览历史列表（JWT，仅本人）
+      description: |-
+        分页返回当前用户浏览历史，按 `viewed_at` 倒序；支持 `content_type` 筛选；仅登录用户记录（游客浏览不记录）。
+        每条内嵌公开内容摘要（同收藏）；目标内容已下架/不可见/删除时保留记录，`available=false`、`resource`/`article` 为 `null`，用 `title_snapshot` 兜底展示；返回 `view_count` 累计浏览次数。
+        默认保留 90 天（待 VH-02 确认），过期记录由清理任务删除，不返回他人数据。
+      operationId: listViewHistories
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      x-todo: 浏览历史保留期与清理任务/可配置口径待 VH-02；是否按匿名 visit 记录待 VH-01。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: content_type
+          in: query
+          required: false
+          description: 内容类型筛选（可选）；非法枚举返回 `422/40002`。
+          schema:
+            $ref: '#/components/schemas/ContentType'
+      responses:
+        '200':
+          description: 浏览历史分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewHistoryPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+        - ViewHistory
+      summary: 上报/更新浏览历史（JWT，幂等 upsert）
+      description: |-
+        当前用户浏览资源/资讯/周报详情时上报：校验目标内容存在且当前端可见（否则 `404/40401`），按唯一键 `(user_id,content_type,content_id)` upsert——首次创建 `view_count=1`、写入标题快照，重复浏览刷新 `viewed_at=服务端当前时间` 且 `view_count+1`，返回最新记录。
+        仅登录用户记录（匿名/游客不记录）；不存 IP/UA/设备指纹；`viewed_at` 以服务端时间为准，不接受客户端时间。
+      operationId: recordViewHistory
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      x-todo: 是否接受匿名 visit_id 记录待 VH-01；保留期待 VH-02。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ViewHistoryCreateRequest'
+      responses:
+        '200':
+          description: 最新浏览历史记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewHistoryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags:
+        - ViewHistory
+      summary: 清空我的浏览历史（JWT）
+      description: 删除当前用户全部浏览历史，返回删除条数；幂等（无记录时 `deleted_count=0`）；需 JWT，仅影响本人数据。
+      operationId: clearViewHistories
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      responses:
+        '200':
+          description: 清空结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteRecordResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /view-histories/{history_id}:
+    delete:
+      tags:
+        - ViewHistory
+      summary: 删除单条浏览历史（JWT，仅本人）
+      description: 删除当前用户指定浏览历史；记录不存在或不属于当前用户返回 `404/40401`；删除后返回 `deleted_count=1`。
+      operationId: removeViewHistory
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/ViewHistoryIdParam'
+      responses:
+        '200':
+          description: 删除结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteRecordResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /download-records:
+    get:
+      tags:
+        - DownloadRecord
+      summary: 我的下载记录列表（JWT，仅本人）
+      description: |-
+        分页返回当前用户的下载与外链跳转记录，按 `created_at` 倒序；支持 `record_type`（`download`/`link`）与 `resource_id` 筛选。
+        记录来源：登录用户调用 `GET /resources/{resource_id}/download-url`（`record_type=download`）或 `GET /resources/{resource_id}/link-url`（`record_type=link`）签发成功时自动写入；游客不记录；`/link/{resource_id}` 302 跳转不重复写记录（以签发为准）。
+        每条内嵌公开 `ResourceListItem`（资源下架/不可见时 `available=false`、`resource=null` 并用 `title_snapshot` 兜底）；**不返回**签名 URL、`storage_key`、外链真实 URL/提取码、IP/UA。默认长期保留（待 DL-01 确认）。
+      operationId: listDownloadRecords
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      x-todo: 保留期与自动清理策略待 DL-01；是否对游客按 visit_id 记录待 DL-02；是否在 `/link/{resource_id}` 跳转成功时补记待实现评审。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: record_type
+          in: query
+          required: false
+          description: 记录类型筛选（可选）；非法枚举返回 `422/40002`。
+          schema:
+            $ref: '#/components/schemas/DownloadRecordType'
+        - name: resource_id
+          in: query
+          required: false
+          description: 资源 ID 筛选（可选，`resource.resource_id`）；非法返回 `422/40001`。
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 下载记录分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DownloadRecordPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags:
+        - DownloadRecord
+      summary: 清空我的下载记录（JWT）
+      description: 删除当前用户全部下载/外链跳转记录，返回删除条数；幂等（无记录时 `deleted_count=0`）；需 JWT，仅影响本人数据。
+      operationId: clearDownloadRecords
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      responses:
+        '200':
+          description: 清空结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteRecordResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /download-records/{record_id}:
+    delete:
+      tags:
+        - DownloadRecord
+      summary: 删除单条下载记录（JWT，仅本人）
+      description: 删除当前用户指定下载/外链跳转记录；记录不存在或不属于当前用户返回 `404/40401`；删除后返回 `deleted_count=1`。
+      operationId: removeDownloadRecord
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/DownloadRecordIdParam'
+      responses:
+        '200':
+          description: 删除结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteRecordResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |-
+        C 端微信登录 JWT（30 天，由 `POST /auth/wechat-login` 签发）。**注意**：按技术基线与 `docs/05` §3.1，请求头实际为 `Authorization: <token>`，**无 `Bearer ` 前缀**；本方案仅表达 JWT 鉴权语义。
+        使用处：`/auth/me`、`/auth/logout`、`/orders*`、`/payments/jsapi/prepay` 必须携带；资源读接口为可选（`security: [{}, {bearerAuth: []}]`）。无效 token `401/40101`，过期 `401/40102`。
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      required: false
+      description: 页码，从 1 开始；非法值返回 `422/40001`（字段 `page`）。
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSizeParam:
+      name: page_size
+      in: query
+      required: false
+      description: 每页条数，默认 20，最大 100（P1A-07 草案默认）；越界返回 `422/40001`（字段 `page_size`）。
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    ResourceIdParam:
+      name: resource_id
+      in: path
+      required: true
+      description: 资源 ID（`resource.resource_id`）；非法返回 `422/40001`，不存在或不可见返回 `404/40401`。
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    ArticleIdParam:
+      name: article_id
+      in: path
+      required: true
+      description: 资讯/周报 ID（`article.article_id`）；非法返回 `422/40001`，不存在、未发布/已下线或类型不匹配返回 `404/40401`。
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    TopicIdParam:
+      name: topic_id
+      in: path
+      required: true
+      description: 专题/合集 ID（`topic.topic_id`）；非法返回 `422/40001`，不存在/未发布/已下线/当前端不可见返回 `404/40401`。
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    FavoriteIdParam:
+      name: favorite_id
+      in: path
+      required: true
+      description: 收藏记录 ID（`favorite.favorite_id`）；非法返回 `422/40001`，不存在或不属于当前用户返回 `404/40401`（不泄露他人记录存在性）。
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    ViewHistoryIdParam:
+      name: history_id
+      in: path
+      required: true
+      description: 浏览历史记录 ID（`view_history.history_id`）；非法返回 `422/40001`，不存在或不属于当前用户返回 `404/40401`。
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    DownloadRecordIdParam:
+      name: record_id
+      in: path
+      required: true
+      description: 下载记录 ID（`download_record.record_id`）；非法返回 `422/40001`，不存在或不属于当前用户返回 `404/40401`。
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    ClientPlatformHeader:
+      name: X-Client-Platform
+      in: header
+      required: false
+      description: |-
+        端标识，用于通道可见性、外链端规则与购买入口判断：`ios/android/harmony → app`、`mp-weixin → mp-weixin`、`h5 → h5`（对齐 P0-12 通道/平台映射）；`mp-weixin` 过滤 `storage_kind=link_only`。
+        省略时按 `h5` 处理（默认仅 H5 可见，文档 03 §5.5；仅 `mp-weixin` 支持购买）；取值非法返回 `422/40002`。
+      schema:
+        $ref: '#/components/schemas/ClientPlatform'
+    ChannelParam:
+      name: channel
+      in: query
+      required: false
+      description: |-
+        显式渠道过滤（小程序渠道可见性，可选）：`mp` 为微信小程序（启用分类/标签继承的小程序不可见过滤），`app`/`h5`/`web` 不做该层过滤。
+        省略时保持现有行为不变（不启用分类/标签过滤，仍按既有 `X-Client-Platform`/通道规则）；非法枚举返回 `422/40002`（字段 `channel`）。
+      schema:
+        type: string
+        enum:
+          - app
+          - h5
+          - web
+          - mp
+    SlugQueryParam:
+      name: slug
+      in: query
+      required: false
+      description: |-
+        WEB URL slug 精确查询（WEB 出口，可选）：按 `content_seo.slug` 精确匹配对应列表范围内的已发布且当前渠道可见内容（`GET /resources` 仅 `content_type=resource`；`GET /articles` 仅 `article`；`GET /weeklies` 仅 `weekly`）。
+        仍返回分页结构（最多 1 条，未命中返回空 `list`、`total=0` 而非 404）；可与 `channel`、分页参数同用；格式非法（不匹配 `^[a-z0-9]+(?:-[a-z0-9]+)*$` 或长度 2–96）返回 `422/40001`（字段 `slug`）。
+      schema:
+        type: string
+        pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+        minLength: 2
+        maxLength: 96
+    ClientOsHeader:
+      name: X-Client-OS
+      in: header
+      required: false
+      description: |-
+        客户端操作系统（新增）：`ios`/`android`/`other`，用于区分 iOS 微信小程序与 Android 微信小程序（`X-Client-Platform` 同为 `mp-weixin`）。
+        iOS 微信小程序（`mp-weixin` + `ios`）隐藏购买入口：`PurchaseGuidance.purchase_entry_visible=false`、`purchase_hidden_reason=ios_mp_weixin`；服务端下单/预支付兜底返回 `422/42207`。省略按 `other` 处理；非法返回 `422/40002`。
+      schema:
+        $ref: '#/components/schemas/ClientOs'
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |-
+        幂等键（P1B-03 推荐默认）：建议 UUID/随机串，长度 8–64；服务端按「用户 + 路由 + key」保存结果 24h。
+        同 key 同请求体返回首次结果；同 key 不同请求体返回 `409/40901`。省略时创建订单仍以 `order_no` 唯一兜底，可能出现重复下单，客户端应携带。
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 64
+  responses:
+    BadRequest:
+      description: 请求格式错误或必填缺失（HTTP 400 / code 40001；`data` 可为 null）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: 未认证/认证失败（HTTP 401 / code 40101）或 token 过期（40102）；客户端清 token 并跳登录
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 资源/订单不存在或不可见（HTTP 404 / code 40401）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: 状态不允许（HTTP 409 / code 40902；如资源无可用的就绪文件）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    DownloadLinkRejected:
+      description: 下载签名无效或已过期（HTTP 403 / code 40304）或本地 mock 路由非本地环境禁用（403/40301）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnprocessableEntity:
+      description: 参数/字段校验失败（HTTP 422 / code 40001 或 40002）；data 为字段级错误目标结构或 null
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: 请求过于频繁（HTTP 429 / code 42901）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: 内部错误或上游超时（HTTP 500 / code 50000 或 50001）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Envelope:
+      type: object
+      description: C 端统一成功响应包（HTTP 2xx）；无业务数据时 `data` 为 `null`；各接口响应 schema 会收窄 `data`。
+      required:
+        - code
+        - message
+        - data
+        - request_id
+      properties:
+        code:
+          type: integer
+          enum:
+            - 0
+          description: 业务码；0 表示成功
+        message:
+          type: string
+          example: ok
+        data:
+          type: [object, 'null']
+          additionalProperties: true
+          description: 业务数据；无数据时为 `null`
+        request_id:
+          type: string
+          description: 每次请求唯一，与日志、错误上报关联
+          example: req_20261216_abc123
+    Error:
+      type: object
+      description: 统一错误响应包（HTTP 4xx/5xx）；`code` 非 0，码表见 info.description；`message` 不返回堆栈、SQL、密钥。
+      required:
+        - code
+        - message
+        - request_id
+      properties:
+        code:
+          type: integer
+          description: 业务错误码
+          example: 40001
+        message:
+          type: string
+          description: 可展示的错误信息；不返回堆栈、SQL、密钥
+        data:
+          oneOf:
+            - $ref: '#/components/schemas/ValidationErrorData'
+            - type: 'null'
+          description: 可选补充信息；无附加信息时为 `null`；422 字段级校验目标结构见 ValidationErrorData
+        request_id:
+          type: string
+          description: 请求 ID
+          example: req_20261216_abc123
+    ValidationErrorData:
+      type: object
+      description: '422 字段级校验的 `data` 目标结构：`{fields: {<field>: ["<原因>"]}}`（与 `contracts/admin.yaml` 一致；当前实现目标结构，待 P1A-31 统一回填）。'
+      required:
+        - fields
+      properties:
+        fields:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: 字段名 → 错误原因列表；仅校验失败的字段出现
+          example:
+            type:
+              - 枚举值非法
+    Page:
+      type: object
+      description: 统一分页结构（`data` 内层）；`list` 元素类型由各分页 schema 收窄。
+      required:
+        - list
+        - total
+        - page
+        - page_size
+      properties:
+        list:
+          type: array
+          items:
+            type: object
+        total:
+          type: integer
+          minimum: 0
+          description: 总条数
+        page:
+          type: integer
+          minimum: 1
+          description: 当前页码（从 1 开始）
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: 每页条数
+    ResourceType:
+      type: string
+      description: 资源类型（与 `contracts/admin.yaml` `Resource.type` 一致，来自总体架构 §4.2）。
+      enum:
+        - book
+        - course
+        - video
+        - audio
+        - document
+        - image
+        - software
+        - archive
+        - dataset
+        - template
+        - link
+        - pan
+    ResourceSubtype:
+      type: string
+      description: 日常子类型（来自 `resource.extra.subtype`，文档 03 §5.1）。
+      enum:
+        - info_gap
+        - project_teardown
+        - source_code
+    StorageKind:
+      type: string
+      description: 交付形态：`hosted` 对象存储托管；`link_only` 仅外链（不存文件本体，不进微信小程序）。
+      enum:
+        - hosted
+        - link_only
+    AccessMode:
+      type: string
+      description: 付费模式（文档 03 §5.2）：`free` 免费、`membership` 会员、`single_purchase` 单篇、`both` 会员与单篇并存。
+      enum:
+        - free
+        - membership
+        - single_purchase
+        - both
+    AccountStatus:
+      type: string
+      description: 分类/标签启用状态（API 输出枚举，与 `contracts/admin.yaml` 一致；C 端公开读仅返回 `active`）。
+      enum:
+        - active
+        - disabled
+    ResourceSort:
+      type: string
+      description: 资源列表/搜索排序白名单（`<field>:asc|desc`）；非法返回 `422/40001`。未定义 `published_at` 列，默认 `created_at:desc`（待 P1A-35/P1A-36 确认）。
+      enum:
+        - created_at:desc
+        - created_at:asc
+        - updated_at:desc
+        - updated_at:asc
+    TagSort:
+      type: string
+      description: 标签列表排序白名单（`<field>:asc|desc`，对齐管理端 `GET /tags`）；非法返回 `422/40001`。
+      enum:
+        - tag_id:desc
+        - tag_id:asc
+        - name:asc
+        - name:desc
+        - created_at:desc
+        - created_at:asc
+    ContentType:
+      type: string
+      description: 内容类型（用于 WEB 路由命名空间）：`resource` 资源，`article` 资讯，`weekly` 周报；用于 `web/` 渲染、canonical 与 JSON-LD 分派；同时用于专题条目、收藏/浏览历史/下载记录的内容类型字段。
+      enum:
+        - resource
+        - article
+        - weekly
+    SeoMeta:
+      type: object
+      readOnly: true
+      description: |-
+        WEB SEO/GEO 公开元数据（WEB 出口，只读；服务端在保存/发布时自动生成，运营无需填写）。
+        `web/` 据此输出 title/meta/canonical/OG/JSON-LD；仅返回生效公开值，不返回人工覆盖原文（`override`）、`seo_version`、`og_image_key`、内部 `source_ref`、合规状态/命中或任何管理端字段。
+        GEO 只能提高内容可抓取与可引用性，不保证搜索排名或 AI 引用。
+      required:
+        - seo_title
+        - seo_description
+        - canonical_path
+        - noindex
+      properties:
+        seo_title:
+          type: string
+          description: 有效 SEO 标题（自动生成或人工覆盖后的生效值）
+        seo_description:
+          type: string
+          description: 有效 SEO 描述（自动生成或人工覆盖后的生效值）
+        summary:
+          type: [string, 'null']
+          description: 有效摘要（自动提取或人工覆盖；可能不同于源表 `summary`）
+        key_points:
+          type: array
+          items:
+            type: string
+          description: 要点（3–5 条；自动提取或人工覆盖，供详情页/llms.txt/JSON-LD 使用）
+        related_links:
+          type: array
+          readOnly: true
+          description: 自动相关内容内链（3–6 条；同分类/标签/关键词匹配，排除自身、未发布与 noindex；仅返回已发布公开内容）
+          items:
+            type: object
+            required:
+              - content_type
+              - slug
+              - title
+            properties:
+              content_type:
+                $ref: '#/components/schemas/ContentType'
+              slug:
+                type: string
+              title:
+                type: string
+        author_name:
+          type: [string, 'null']
+          description: 作者署名（不返回管理员账号）
+        source_name:
+          type: [string, 'null']
+          description: 来源展示名（不返回内部 `source_ref`）
+        source_url:
+          type: [string, 'null']
+          description: 来源展示链接（http/https 或站内路径；默认 WEB 站点根）
+        canonical_path:
+          type: string
+          description: WEB 站内 canonical 路径（如 `/resources/example-slug`）；绝对 URL 由 `web/` 站点域名拼装
+        og_image_url:
+          type: [string, 'null']
+          description: OG 图公开绝对 URL（封面派生或按标题模板生成；不暴露私有桶签名 key）
+        noindex:
+          type: boolean
+          description: 是否禁止搜索引擎/AI 索引（仅影响 WEB 端 sitemap/llms.txt/robots meta；不影响 API 可见性）
+        content_updated_at:
+          type: [string, 'null']
+          format: date-time
+          description: 内容最后有效更新时间（sitemap lastmod 与 JSON-LD dateModified 依据）
+    ResourceListItem:
+      type: object
+      description: |-
+        资源列表项（公开字段子集）。仅包含可公开的元数据；不包含存储定位、下载地址、全文、原始 `extra`（外链等）与创建者敏感字段。
+        列表/搜索仅返回已发布且免费可见资源，因此 `requires_entitlement` 恒为 `false`，保留字段供后续契约连续。
+        WEB 出口：新增可选公开 WEB 渲染字段 `content_type`/`slug`/`cover_url`/`seo`（只读；未生成或未发布时为 `null`/省略）。
+      required:
+        - resource_id
+        - type
+        - title
+        - storage_kind
+        - is_paid
+        - access_mode
+        - requires_entitlement
+      properties:
+        resource_id:
+          type: integer
+          format: int64
+        content_type:
+          $ref: '#/components/schemas/ContentType'
+          description: 内容类型（WEB 出口，只读；资源固定 `resource`）
+        slug:
+          type:
+            - string
+            - 'null'
+          description: WEB URL slug（WEB 出口，只读；`content_seo.slug`，全局唯一）
+        cover_url:
+          type:
+            - string
+            - 'null'
+          description: 公开封面/预览短时访问 URL（WEB 出口，只读；不返回 `preview_key`/`storage_key` 等永久存储定位）
+        type:
+          $ref: '#/components/schemas/ResourceType'
+        subtype:
+          oneOf:
+            - $ref: '#/components/schemas/ResourceSubtype'
+            - type: 'null'
+          description: 来自 `resource.extra.subtype`；无则为 `null`
+        title:
+          type: string
+        subtitle:
+          type: [string, 'null']
+        summary:
+          type: [string, 'null']
+        format:
+          type: [string, 'null']
+          description: 格式（如 pdf/epub/mp4/mp3/docx/zip/apk/url）
+        storage_kind:
+          $ref: '#/components/schemas/StorageKind'
+        is_paid:
+          type: boolean
+          description: 是否付费（来自 `resource.is_paid`）
+        price_cents:
+          type: [integer, 'null']
+          minimum: 0
+          description: 价格（整数分，`resource.price` 由服务端换算；免费资源为 `0` 或 `null`）
+        access_mode:
+          $ref: '#/components/schemas/AccessMode'
+        requires_entitlement:
+          type: boolean
+          description: 当前请求是否仍需权益/购买才能访问正文/下载：按「免费 → 有效权益 → 拒绝」计算（游客/无有效权益的付费资源为 `true`，免费或已持有有效权益为 `false`）；曾按 `access_mode` 静态计算。
+        has_entitlement:
+          type: boolean
+          description: 当前登录用户是否持有该资源的有效 `entitlement`（`status=active` 且未过期；游客为 `false`）；可选 JWT 时返回。
+        link:
+          $ref: '#/components/schemas/ResourceLinkSummary'
+          description: 外链摘要（新增，可选；仅 `storage_kind=link_only` 返回；不含真实 URL 与提取码）。
+        category_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: 关联分类 ID 列表（`resource_category_rel`，升序）
+        tag_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: 关联标签 ID 列表（`resource_tag_rel`，升序）
+        seo:
+          $ref: '#/components/schemas/SeoMeta'
+          description: WEB SEO/GEO 公开元数据（WEB 出口，只读；仅返回生效公开值）
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      x-todo: 列表是否补充封面/预览地址（P1A-40；新增可选 `cover_url`，待后端实现）、是否返回 `metadata`（P1A-33）、`price_cents` 免费时 `0` 还是 `null`（P1A-33）；`content_type`/`slug`/`seo` 字段待后端实现同批落地。
+    ResourceDetail:
+      allOf:
+        - $ref: '#/components/schemas/ResourceListItem'
+        - type: object
+          description: 资源详情公开字段（补充分类/标签对象与创建者展示名）。
+          required:
+            - categories
+            - tags
+            - creator_display_name
+          properties:
+            categories:
+              type: array
+              items:
+                $ref: '#/components/schemas/CategoryBrief'
+              description: 关联分类（`resource_category_rel` + `resource_category`，按分类 `sort`/`category_id` 升序）
+            tags:
+              type: array
+              items:
+                $ref: '#/components/schemas/TagBrief'
+              description: 关联标签（`resource_tag_rel` + `resource_tag`，按 `tag_id` 升序）
+            creator_display_name:
+              type: [string, 'null']
+              description: |-
+                创建者展示名，来源 `resource_owner.created_by → admin_profile.display_name`；不返回管理员 ID 与登录账号。
+                `created_by=0`/无归属/显示名为空时返回 `null`（是否设置兜底文案待 P1A-34）。
+            purchase:
+              $ref: '#/components/schemas/PurchaseGuidance'
+              description: 购买入口可见性与支付方式（按 `X-Client-Platform` + `X-Client-OS` 计算；iOS 微信小程序隐藏购买入口）。
+            size_bytes:
+              type: integer
+              format: int64
+              minimum: 0
+              description: 主文件大小（字节）；`link_only` 为 `0`。是否对外暴露待 P1A-33。
+            metadata:
+              type: [object, 'null']
+              additionalProperties: true
+              description: 公开元数据（作者/出版社/ISBN/时长/分辨率/页数/语言等）；是否对外暴露全部键待 P1A-33。
+            is_favorited:
+              type: boolean
+              readOnly: true
+              description: 当前登录用户是否已收藏该资源（可选 JWT 时返回，游客/未登录省略或为 `false`）
+          x-todo: 不返回正文/全文、下载地址、签名 URL、`storage_key`/`preview_key`/原始 `extra`；封面/正文/预览/免责声明字段待后续补（P1A-33/P1A-40）；`purchase` 与服务端端限制规则见 P1B-20。
+    ResourcePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResourceListItem'
+    ResourceListResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ResourcePage'
+    ResourceDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ResourceDetail'
+    Category:
+      type: object
+      description: 资源分类（`resource_category`，字段与管理端 `contracts/admin.yaml` `Category` 对齐；C 端公开读仅返回 `active`）。
+      required:
+        - category_id
+        - name
+      properties:
+        category_id:
+          type: integer
+          format: int64
+        parent_id:
+          type: integer
+          format: int64
+          description: 父分类 ID；`0` 表示顶层
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        slug:
+          type: [string, 'null']
+          maxLength: 64
+          description: 英文标识（可空）
+        sort:
+          type: integer
+          description: 排序值（升序，默认 0）
+        status:
+          $ref: '#/components/schemas/AccountStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CategoryTreeNode:
+      allOf:
+        - $ref: '#/components/schemas/Category'
+        - type: object
+          required:
+            - children
+          properties:
+            children:
+              type: array
+              items:
+                $ref: '#/components/schemas/CategoryTreeNode'
+              description: 子分类节点（递归；无子节点为空数组）
+      description: 分类树节点（`GET /categories/tree`，`Category` 字段 + `children`）。
+    CategoryTreeResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/CategoryTreeNode'
+              description: 顶层分类节点数组（`parent_id=0`，按 `sort`/`category_id` 升序；C 端仅 `status=active`）
+    CategoryBrief:
+      type: object
+      description: 详情内嵌分类摘要（字段名与管理端 `Category` 一致，收敛公开字段）。
+      required:
+        - category_id
+        - name
+      properties:
+        category_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        slug:
+          type: [string, 'null']
+    Tag:
+      type: object
+      description: 资源标签（`resource_tag`，字段与管理端 `contracts/admin.yaml` `Tag` 对齐；C 端公开读仅返回 `active`）。
+      required:
+        - tag_id
+        - name
+      properties:
+        tag_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        slug:
+          type: [string, 'null']
+          maxLength: 64
+          description: 英文标识（可空）
+        status:
+          $ref: '#/components/schemas/AccountStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TagBrief:
+      type: object
+      description: 详情内嵌标签摘要（字段名与管理端 `Tag` 一致，收敛公开字段）。
+      required:
+        - tag_id
+        - name
+      properties:
+        tag_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        slug:
+          type: [string, 'null']
+    TagPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/Tag'
+    TagPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/TagPage'
+    SignedDownloadUrl:
+      type: object
+      description: |-
+        短时签名 GET 下载地址（A-28/A-29）。仅返回不透明签名 URL 与过期时间，**不返回 `storage_key`/`bucket`/`region`/ETag 或永久存储定位**；对象存储为私有桶，直接访问对象 URL 拒绝；签名 URL 过期后访问拒绝。
+      required:
+        - url
+        - expires_at
+        - expires_in
+      properties:
+        url:
+          type: string
+          description: 短时签名 GET URL（COS 预签名 URL；本地开发 mock 为 `/api/downloads/local?token=<opaque>`）；过期后访问返回 403（本地 mock 为 `403/40304`）
+        expires_at:
+          type: string
+          format: date-time
+          description: 签名过期时间（RFC3339，Asia/Shanghai）
+        expires_in:
+          type: integer
+          minimum: 60
+          maximum: 900
+          description: 有效期秒数（默认 300，配置 `DOWNLOAD_URL_TTL`，范围 60–900）
+      x-todo: COS 预签名协议/域名与本地 mock 令牌格式待 P1A-44；后续增加下载日志/限流/防盗链与付费资源权益校验。
+    SignedDownloadUrlResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SignedDownloadUrl'
+    ClientPlatform:
+      type: string
+      description: 端标识（沿用 `X-Client-Platform`）：`mp-weixin` 小程序、`h5` H5、`ios/android/harmony` 原生 App；省略默认 `h5`，非法 `422/40002`。
+      enum:
+        - mp-weixin
+        - h5
+        - ios
+        - android
+        - harmony
+    ClientOs:
+      type: string
+      description: 客户端操作系统（请求头 `X-Client-OS`，用于区分 iOS 微信小程序与 Android 微信小程序）：`ios`、`android`、`other`；省略默认 `other`，非法 `422/40002`。
+      enum:
+        - ios
+        - android
+        - other
+    PurchaseGuidance:
+      type: object
+      description: |-
+        购买入口可见性与支付方式指引（供 `platform/pay.ts` 与页面渲染；页面禁止自行写端判断）。当前规则（兼容既有端限制规则）：
+        1. `X-Client-Platform=mp-weixin` 且 `X-Client-OS=ios` → `purchase_entry_visible=false`、`purchase_hidden_reason=ios_mp_weixin`（iOS 微信小程序隐藏会员/单篇购买入口）；
+        2. `X-Client-Platform=mp-weixin` 且 OS 非 `ios`（Android/未知）→ `purchase_entry_visible=true`、`purchase_channel=wechat_jsapi`、`purchase_channels=["wechat_jsapi"]`、`purchase_hidden_reason=null`；
+        3. `X-Client-Platform=h5`（省略头默认 `h5`）→ 开放购买：`purchase_entry_visible=true`、`purchase_channel=wechat_h5`、`purchase_channels=["wechat_h5","alipay_wap"]`、`purchase_hidden_reason=null`（微信内走 `h5_weixin_jsapi`，微信外走 `h5_weixin_mweb` 或 `h5_alipay_wap`，由平台层选择）；
+        4. App 端（`ios`/`android`/`harmony`）不支持购买 → `purchase_entry_visible=false`、`purchase_channel=null`、`purchase_channels=[]`、`purchase_hidden_reason=platform_not_supported_in_stage2`；
+        5. 服务端在 `POST /orders` 与各支付预下单接口同样校验：iOS 微信小程序、App 或未开放端返回 `422/42207`；H5 微信 JSAPI 缺公众号 openid 返回 `422/42212`（P1B-20 / P2-14）。
+      required:
+        - purchase_entry_visible
+        - purchase_channel
+        - purchase_hidden_reason
+      properties:
+        purchase_entry_visible:
+          type: boolean
+          description: 是否展示购买/开通会员入口
+        purchase_channel:
+          type: [string, 'null']
+          enum:
+            - wechat_jsapi
+            - wechat_h5
+            - alipay_wap
+            - null
+          description: 推荐/主支付方式；`wechat_h5` 表示 H5 微信支付（微信内 JSAPI / 微信外 MWEB），H5 端还可用 `purchase_channels` 选择支付宝 WAP
+        purchase_channels:
+          type: array
+          items:
+            type: string
+            enum:
+              - wechat_jsapi
+              - wechat_h5
+              - alipay_wap
+          description: 当前端可用支付方式列表（新增，可选；旧客户端可忽略，仍以 `purchase_channel` 为主）
+        purchase_hidden_reason:
+          type: [string, 'null']
+          enum:
+            - ios_mp_weixin
+            - platform_not_supported_in_stage1b
+            - platform_not_supported_in_stage2
+            - null
+          description: 隐藏原因；可见时为 `null`（`platform_not_supported_in_stage1b` 保留兼容，新响应使用 `platform_not_supported_in_stage2`）
+    WechatLoginRequest:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: 微信小程序 `wx.login` 返回的临时登录凭证 `code`（一次性，服务端调用 `jscode2session` 换取 openid/unionid）
+    UserProfile:
+      type: object
+      description: C 端用户公开资料（`user` 表；不返回 openid/unionid/手机号等敏感身份标识）。
+      required:
+        - user_id
+        - nickname
+        - avatar
+        - status
+        - created_at
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        nickname:
+          type: string
+        avatar:
+          type: string
+        status:
+          type: string
+          enum:
+            - active
+            - disabled
+          description: 用户状态（库表 TINYINT 1/0 映射为 active/disabled）
+        created_at:
+          type: string
+          format: date-time
+    MembershipSummary:
+      type: object
+      description: |-
+        当前用户会员摘要（由有效 `entitlement`（`source_type=membership`）推导，不按会员等级临时现算）。
+        会员不解锁全部付费内容，仅通过 `access_mode=membership|both` 的显式权益访问；`entitlement.resource_id=0` 通配语义已移除。
+        免费额度字段（`monthly_free_quota`/`free_quota_used`/`free_quota_remaining`/`free_quota_reset_at`）仅用于 C 端展示；**不定义领取/消耗/自动抵扣接口**，消耗规则待 `docs/02-进度&过程管理文档/待决事项.md` MEMBER-08。
+      required:
+        - is_member
+      properties:
+        is_member:
+          type: boolean
+        plan_id:
+          type: [integer, 'null']
+          format: int64
+          description: 当前有效会员对应计划 ID（`vip_plan.plan_id`）；非会员或无法唯一确定时为 `null`
+        plan_name:
+          type: [string, 'null']
+          description: 当前有效会员计划名称
+        expire_at:
+          type: [string, 'null']
+          format: date-time
+          description: 会员到期时间（最晚有效会员权益 `expire_at`；`null` 表示未确定/不过期）
+        monthly_free_quota:
+          type: integer
+          minimum: 0
+          readOnly: true
+          description: 当前生效的每月免费额度（篇；对应后台 `monthly_free_quota`，未启用/未配置为 `0`；数量待运营补齐 MEMBER-04）
+        free_quota_used:
+          type: integer
+          minimum: 0
+          readOnly: true
+          description: 本月已使用免费额度（篇）；仅展示，消耗口径待 MEMBER-08
+        free_quota_remaining:
+          type: integer
+          minimum: 0
+          readOnly: true
+          description: 本月剩余免费额度（篇）；`free_quota_used`/`free_quota_remaining` 的计算与扣减口径待 MEMBER-08
+        free_quota_reset_at:
+          type: [string, 'null']
+          format: date-time
+          readOnly: true
+          description: 免费额度重置时间（RFC3339；`null` 表示未启用/不适用；重置周期与边界待 MEMBER-08）
+    WechatLoginData:
+      type: object
+      description: '登录成功数据；JWT 有效期 30 天，请求头 `Authorization: <token>`（无 `Bearer ` 前缀）。'
+      required:
+        - token
+        - expires_at
+        - expires_in
+        - user
+        - is_new_user
+        - purchase
+      properties:
+        token:
+          type: string
+          description: JWT 访问令牌（原文；客户端存本地，登出清除，不落日志）
+        expires_at:
+          type: string
+          format: date-time
+          description: 令牌过期时间（服务端签发后 30 天）
+        expires_in:
+          type: integer
+          minimum: 1
+          description: 剩余有效秒数（默认 2592000 = 30 天）
+        user:
+          $ref: '#/components/schemas/UserProfile'
+        is_new_user:
+          type: boolean
+          description: 本次登录是否新建用户
+        purchase:
+          $ref: '#/components/schemas/PurchaseGuidance'
+    AuthSessionResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/WechatLoginData'
+    MeData:
+      type: object
+      description: 当前登录用户信息、会员摘要与购买入口可见性。
+      required:
+        - user
+        - membership
+        - purchase
+      properties:
+        user:
+          $ref: '#/components/schemas/UserProfile'
+        membership:
+          $ref: '#/components/schemas/MembershipSummary'
+        purchase:
+          $ref: '#/components/schemas/PurchaseGuidance'
+    MeResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/MeData'
+    MembershipPlan:
+      type: object
+      description: |-
+        会员计划（`vip_plan`，C 端公开字段；金额整数分 `price_cents`）。
+        周期基线（P0-10）：`duration_value` + `duration_unit` + `is_lifetime`；`duration_days` 仅兼容展示并已废弃（`deprecated: true`，可选）；终身计划（`is_lifetime=true`）周期字段可为 `null`。
+      required:
+        - plan_id
+        - name
+        - price_cents
+        - is_lifetime
+      properties:
+        plan_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        level:
+          type: string
+          description: 会员等级标识（可空串）
+        price_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 价格（整数分，禁止浮点）
+        duration_value:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 36500
+          description: 周期数值（非终身计划 >=1，与 `duration_unit` 配合）；终身计划返回 `null`
+        duration_unit:
+          type: [string, 'null']
+          enum:
+            - day
+            - week
+            - month
+            - year
+            - null
+          description: 周期单位 `day|week|month|year`；终身计划返回 `null`
+        is_lifetime:
+          type: boolean
+          description: 是否终身计划；`true` 时周期字段可为 `null`，到期时间为 `null`
+        duration_days:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 36500
+          deprecated: true
+          description: 兼容字段（已废弃/可选）：非终身计划由 `duration_value`+`duration_unit` 折算（week=7、month=30、year=365 天）；终身计划可为 `null`；新前端不得依赖本字段计算到期
+        benefits:
+          type: [string, 'null']
+          description: 权益说明
+    MembershipPlanListData:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required:
+            - list
+            - purchase
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/MembershipPlan'
+            purchase:
+              $ref: '#/components/schemas/PurchaseGuidance'
+    MembershipPlanListResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/MembershipPlanListData'
+    OrderBizType:
+      type: string
+      description: C 端可创建订单业务类型：`resource` 单篇资源、`vip` 会员计划。
+      enum:
+        - resource
+        - vip
+    OrderStatus:
+      type: string
+      description: |-
+        订单状态：`created` 待支付、`paid` 已支付、`fulfilled` 已履约（权益已发放）、`closed` 已关闭、`refunding` 退款中（人工退款）、`refunded` 已退款。
+      enum:
+        - created
+        - paid
+        - fulfilled
+        - closed
+        - refunding
+        - refunded
+    OrderCreateRequest:
+      type: object
+      required:
+        - biz_type
+        - biz_id
+      properties:
+        biz_type:
+          $ref: '#/components/schemas/OrderBizType'
+        biz_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 业务对象 ID（`resource` 时为 `resource_id`，`vip` 时为 `vip_plan.plan_id`）
+        visit_id:
+          type: string
+          minLength: 16
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]{16,32}$'
+          description: 归因匿名访问标识（流量来源归因，可选）：下单归末访；有效且属于当前用户/未绑定时记为末访并写入 `attribution_order`；格式非法返回 `422/42215`；格式合法但不存在/已绑定其他用户时忽略并回退当前用户末访触点，无末访则记 `unattributed`，不阻断下单。
+    PaymentBrief:
+      type: object
+      description: 订单支付摘要（C 端；不返回渠道完整交易号/回调报文）。
+      required:
+        - provider
+        - status
+      properties:
+        provider:
+          type: string
+          enum:
+            - wechat
+            - alipay
+        status:
+          type: string
+          enum:
+            - pending
+            - success
+            - failed
+            - closed
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+    Order:
+      type: object
+      description: C 端订单摘要（`order` 表；金额整数分 `amount_cents`）。
+      required:
+        - order_id
+        - order_no
+        - biz_type
+        - biz_id
+        - amount_cents
+        - status
+        - created_at
+        - updated_at
+      properties:
+        order_id:
+          type: integer
+          format: int64
+        order_no:
+          type: string
+          description: 业务订单号（仅展示/查询，不解析前缀）
+        biz_type:
+          $ref: '#/components/schemas/OrderBizType'
+        biz_id:
+          type: integer
+          format: int64
+        biz_title:
+          type: [string, 'null']
+          description: 资源标题或会员计划名称（展示用）
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 订单金额（整数分，禁止浮点）
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+          description: 支付成功时间（未支付为 `null`）
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: 待支付订单预计关闭时间（默认创建后 30 分钟；不作为支付成功依据）
+    OrderDetail:
+      allOf:
+        - $ref: '#/components/schemas/Order'
+        - type: object
+          description: 订单详情（含支付摘要与权益发放状态）。
+          required:
+            - entitlement_granted
+          properties:
+            payment:
+              oneOf:
+                - $ref: '#/components/schemas/PaymentBrief'
+                - type: 'null'
+            entitlement_granted:
+              type: boolean
+              description: 本订单是否已发放权益（`fulfilled` 为 true）
+            entitlement_expire_at:
+              type: [string, 'null']
+              format: date-time
+              description: 本订单发放权益的过期时间（单篇为 `null`；会员为对应到期时间）
+    OrderPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/Order'
+    OrderDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OrderDetail'
+    OrderPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OrderPage'
+    OrderStatusData:
+      type: object
+      description: 轻量订单状态（轮询用）。
+      required:
+        - order_id
+        - order_no
+        - status
+        - entitlement_granted
+        - updated_at
+      properties:
+        order_id:
+          type: integer
+          format: int64
+        order_no:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+        entitlement_granted:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+    OrderStatusResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OrderStatusData'
+    OrderSyncData:
+      type: object
+      description: 主动查单结果（订单最新状态 + 渠道交易状态摘要）。
+      required:
+        - order
+        - provider_trade_state
+        - synced_at
+      properties:
+        order:
+          $ref: '#/components/schemas/OrderDetail'
+        provider_trade_state:
+          type: [string, 'null']
+          enum:
+            - SUCCESS
+            - REFUND
+            - NOTPAY
+            - CLOSED
+            - REVOKED
+            - USERPAYING
+            - PAYERROR
+            - WAIT_BUYER_PAY
+            - TRADE_CLOSED
+            - TRADE_SUCCESS
+            - TRADE_FINISHED
+            - null
+          description: 查单返回的渠道交易状态：微信 `trade_state`（SUCCESS/REFUND/NOTPAY/CLOSED/REVOKED/USERPAYING/PAYERROR）或支付宝 `trade_status`（WAIT_BUYER_PAY/TRADE_CLOSED/TRADE_SUCCESS/TRADE_FINISHED）；未查到/无上游返回为 `null`
+        provider:
+          type: string
+          enum:
+            - wechat
+            - alipay
+          description: 本次查单使用的支付渠道（新增，可选）
+        entitlement_granted:
+          type: boolean
+          description: 查单后订单是否已发放权益
+        synced_at:
+          type: string
+          format: date-time
+    OrderSyncResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OrderSyncData'
+    JsapiPrepayRequest:
+      type: object
+      required:
+        - order_id
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 本人 `created` 状态订单 ID
+    JsapiPayParams:
+      type: object
+      description: |-
+        微信小程序 `wx.requestPayment` 参数（键名与微信官方一致，直接透传；服务端签名，不得由客户端伪造）：
+        `appId`、`timeStamp`、`nonceStr`、`package`（`prepay_id=...`）、`signType`（RSA）、`paySign`。
+      required:
+        - appId
+        - timeStamp
+        - nonceStr
+        - package
+        - signType
+        - paySign
+      properties:
+        appId:
+          type: string
+        timeStamp:
+          type: string
+        nonceStr:
+          type: string
+        package:
+          type: string
+          description: JSAPI 调起支付包 `prepay_id=wx...`
+        signType:
+          type: string
+          enum:
+            - RSA
+          description: API v3 小程序签名类型固定 RSA
+        paySign:
+          type: string
+          description: 服务端使用商户私钥对小程序调起支付字段的签名（不泄露私钥）
+    JsapiPrepayData:
+      type: object
+      required:
+        - order_id
+        - order_no
+        - provider
+        - scene
+        - prepay_id
+        - jsapi_params
+        - expires_at
+      properties:
+        order_id:
+          type: integer
+          format: int64
+        order_no:
+          type: string
+        provider:
+          type: string
+          enum:
+            - wechat
+        scene:
+          type: string
+          enum:
+            - mp_weixin_jsapi
+        prepay_id:
+          type: string
+          description: 微信支付预支付交易会话标识（`wx...`）；仅用于日志排查脱敏，客户端使用 `jsapi_params.package`
+        jsapi_params:
+          $ref: '#/components/schemas/JsapiPayParams'
+        expires_at:
+          type: string
+          format: date-time
+          description: 预支付参数过期时间（微信 `time_expire`，默认订单 30 分钟内）
+        mock:
+          type: boolean
+          readOnly: true
+          default: false
+          description: 是否 mock 模式（缺少支付凭据/本地开发联调时为 `true`，仅表示返回占位参数，不代表真实支付可用；生产必须为 `false`）
+    JsapiPrepayResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/JsapiPrepayData'
+    WechatEncryptedResource:
+      type: object
+      description: 微信支付 API v3 通知加密资源（`resource` 字段）；服务端使用 API v3 Key 做 AES-256-GCM 解密。
+      required:
+        - algorithm
+        - ciphertext
+        - nonce
+        - original_type
+      properties:
+        algorithm:
+          type: string
+          enum:
+            - AEAD_AES_256_GCM
+        ciphertext:
+          type: string
+          description: Base64 密文
+        associated_data:
+          type: string
+          description: 关联数据（`transaction` 等）
+        nonce:
+          type: string
+          description: 随机串
+        original_type:
+          type: string
+          enum:
+            - transaction
+    WechatNotifyRequest:
+      type: object
+      description: 微信支付 API v3 支付结果通知请求体（外部协议；字段以微信官方文档为准）。
+      required:
+        - id
+        - create_time
+        - resource_type
+        - event_type
+        - resource
+      properties:
+        id:
+          type: string
+          description: 通知 ID
+        create_time:
+          type: string
+          description: 通知创建时间
+        resource_type:
+          type: string
+          enum:
+            - encrypt-resource
+        event_type:
+          type: string
+          enum:
+            - TRANSACTION.SUCCESS
+        summary:
+          type: string
+        resource:
+          $ref: '#/components/schemas/WechatEncryptedResource'
+    WechatNotifyAck:
+      type: object
+      description: 微信支付 v3 回调应答（**非统一 Envelope**）：成功 HTTP 200 `{code:"SUCCESS"}`；拒绝/失败返回非 2xx + `{code:"FAIL"}`。
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum:
+            - SUCCESS
+            - FAIL
+        message:
+          type: string
+    ResourceLinkSummary:
+      type: object
+      description: 外链摘要（新增，`ResourceDetail.link` 可选字段；仅 `storage_kind=link_only` 返回；绝不包含真实 `extra.link_url`、提取码或原始 `extra`）。
+      required:
+        - available
+        - status
+      properties:
+        available:
+          type: boolean
+          description: 当前是否可发起签名跳转（`link_status=valid` 且未过 `link_expire_at` 且当前端可见）
+        status:
+          type:
+            - string
+            - "null"
+          enum:
+            - valid
+            - invalid
+            - expired
+            - removed
+            - null
+          description: "`resource.extra.link_status`；未巡检可为 `null`"
+        expires_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 外链有效期 `extra.link_expire_at`（可为 `null`）
+        requires_code:
+          type: boolean
+          description: 是否需要提取码（仅表示存在 `extra.link_code`，不返回提取码本身）
+    SignedLinkRedirect:
+      type: object
+      description: 外链短时签名跳转地址（新增；仅返回不透明签名地址与过期时间，**不返回真实外链 URL 与提取码**）。C 端跳转走 `GET /link/{resource_id}?sig=&exp=`，校验通过后 302。
+      required:
+        - url
+        - resource_id
+        - expires_at
+        - expires_in
+      properties:
+        url:
+          type: string
+          description: 签名跳转相对地址：`/api/link/{resource_id}?sig=<opaque>&exp=<unix_seconds>`；过期或签名错误访问返回 `403/40305`
+        resource_id:
+          type: integer
+          format: int64
+        expires_at:
+          type: string
+          format: date-time
+          description: 签名过期时间（RFC3339，Asia/Shanghai）
+        expires_in:
+          type: integer
+          minimum: 60
+          maximum: 600
+          description: 有效期秒数（草案默认 120，范围 60–600；待 P2-13 拍板）
+    SignedLinkRedirectResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/SignedLinkRedirect"
+    H5OauthAuthorizeData:
+      type: object
+      description: H5 微信网页授权地址（`scope=snsapi_userinfo`；`state` 一次性、默认 600s，绑定当前 H5 应用上下文；不返回 AppSecret）。
+      required:
+        - authorize_url
+        - state
+        - scope
+        - expires_at
+        - expires_in
+      properties:
+        authorize_url:
+          type: string
+          description: 微信官方网页授权 URL（`https://open.weixin.qq.com/connect/oauth2/authorize?...`），客户端直接跳转
+        state:
+          type: string
+          description: 一次性 state（服务端生成/缓存，默认 600s 使用即删；回调必须原样携带）
+        scope:
+          type: string
+          enum:
+            - snsapi_userinfo
+        expires_at:
+          type: string
+          format: date-time
+        expires_in:
+          type: integer
+          minimum: 60
+          maximum: 1800
+          description: state 有效秒数（默认 600，可配）
+    H5OauthAuthorizeResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/H5OauthAuthorizeData"
+    H5OauthCallbackRequest:
+      type: object
+      description: H5 微信网页授权回调换取 JWT 请求。微信回调到前端/中转页后由前端提交 `code + state`；服务端校验 state（一次性、未过期、同应用）、以 code 换 openid/unionid/userinfo，按 unionid 优先、openid 分端 upsert `user` + `user_auth(platform=h5)`，签发与小程序共用的 30 天 JWT。
+      required:
+        - code
+        - state
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: 微信网页授权回调返回的一次性 `code`（不可复用）
+        state:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: "`GET /auth/h5/authorize` 返回的一次性 `state`"
+    OrderQueryRequest:
+      type: object
+      description: 主动查单可选请求体（新增，向后兼容省略）；`provider=wechat`（固定，支付宝用 `/payments/alipay/query`），`scene` 指定微信场景，省略默认 `mp_weixin_jsapi`。
+      properties:
+        scene:
+          type: string
+          enum:
+            - mp_weixin_jsapi
+            - h5_weixin_jsapi
+            - h5_weixin_mweb
+          default: mp_weixin_jsapi
+          description: 微信支付场景（用于选择 `payment_config(provider=wechat, scene)` 与 AppID/openid 校验）
+    WechatH5PrepayRequest:
+      type: object
+      required:
+        - order_id
+        - scene
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 本人 `created` 状态订单 ID
+        scene:
+          type: string
+          enum:
+            - h5_weixin_jsapi
+            - h5_weixin_mweb
+          description: 微信 H5 支付场景：微信内选 `h5_weixin_jsapi`（公众号 JSAPI，需公众号 openid）；微信外选 `h5_weixin_mweb`（MWEB）
+    WechatH5PrepayData:
+      type: object
+      description: 微信 H5 预下单结果；JSAPI 返回 `jsapi_params`（WeixinJSBridge 调起参数），MWEB 返回 `mweb_url`（微信 H5 中间页/跳转 URL）；不返回商户私钥/API v3 Key/证书。
+      required:
+        - order_id
+        - order_no
+        - provider
+        - scene
+        - expires_at
+      properties:
+        order_id:
+          type: integer
+          format: int64
+        order_no:
+          type: string
+        provider:
+          type: string
+          enum:
+            - wechat
+        scene:
+          type: string
+          enum:
+            - h5_weixin_jsapi
+            - h5_weixin_mweb
+        prepay_id:
+          type:
+            - string
+            - "null"
+          description: 微信预支付交易会话标识（可选展示/排查；不返回密钥）
+        jsapi_params:
+          oneOf:
+            - $ref: "#/components/schemas/JsapiPayParams"
+            - type: "null"
+          description: "`h5_weixin_jsapi` 时返回公众号 JSAPI 调起参数（键名同 `JsapiPayParams`，使用服务号 AppID）"
+        mweb_url:
+          type:
+            - string
+            - "null"
+          description: "`h5_weixin_mweb` 时返回 MWEB 跳转 URL（客户端直接跳转）"
+        expires_at:
+          type: string
+          format: date-time
+          description: 预支付参数过期时间（与订单超时一致）
+        mock:
+          type: boolean
+          readOnly: true
+          default: false
+          description: 是否 mock 模式（缺凭据/本地开发为 true；生产必须 false）
+    WechatH5PrepayResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/WechatH5PrepayData"
+    AlipayWapPrepayRequest:
+      type: object
+      required:
+        - order_id
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 本人 `created` 状态订单 ID
+    AlipayWapPrepayData:
+      type: object
+      description: 支付宝手机网站支付（`alipay.trade.wap.pay`，`scene=h5_alipay_wap`）预下单结果；`pay_url` 为服务端签名后的支付跳转地址（GET 跳转/表单提交由平台层处理），**不返回应用私钥/支付宝公钥内容**。
+      required:
+        - order_id
+        - order_no
+        - provider
+        - scene
+        - pay_url
+        - expires_at
+      properties:
+        order_id:
+          type: integer
+          format: int64
+        order_no:
+          type: string
+        provider:
+          type: string
+          enum:
+            - alipay
+        scene:
+          type: string
+          enum:
+            - h5_alipay_wap
+        pay_url:
+          type: string
+          description: 支付宝网关签名支付地址（含签名字符串；不含应用私钥/公钥）
+        expires_at:
+          type: string
+          format: date-time
+          description: 支付地址过期时间（与订单超时一致）
+        mock:
+          type: boolean
+          readOnly: true
+          default: false
+          description: 是否 mock 模式（缺凭据/本地开发为 true；生产必须 false）
+    AlipayWapPrepayResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AlipayWapPrepayData"
+    AlipayNotifyRequest:
+      type: object
+      description: 支付宝异步通知请求体（`application/x-www-form-urlencoded`，外部协议，字段以支付宝官方文档为准；非统一 Envelope）。
+      required:
+        - out_trade_no
+        - trade_no
+        - trade_status
+        - total_amount
+        - app_id
+        - sign
+        - sign_type
+      properties:
+        notify_id:
+          type: string
+        notify_time:
+          type: string
+        notify_type:
+          type: string
+        app_id:
+          type: string
+          description: 支付宝应用 APPID（须与 `payment_config.app_id` 一致）
+        seller_id:
+          type: string
+          description: 卖家支付宝用户 ID（可选校验）
+        out_trade_no:
+          type: string
+          description: 商户订单号（= `order.order_no`）
+        trade_no:
+          type: string
+          description: 支付宝交易号（写入 `payment_record.transaction_id`，唯一幂等）
+        trade_status:
+          type: string
+          enum:
+            - WAIT_BUYER_PAY
+            - TRADE_CLOSED
+            - TRADE_SUCCESS
+            - TRADE_FINISHED
+          description: 仅 TRADE_SUCCESS/TRADE_FINISHED 履约；其他仅记录/返回成功
+        total_amount:
+          type: string
+          description: 支付宝金额字符串（元，如 `12.34`）；服务端转为整数分与订单 `amount_cents` 精确比较，禁止浮点误差
+        receipt_amount:
+          type: string
+        gmt_payment:
+          type: string
+          description: 支付时间（RFC3339/支付宝格式，按官方为准）
+        sign:
+          type: string
+          description: 支付宝 RSA2 签名
+        sign_type:
+          type: string
+          enum:
+            - RSA2
+        charset:
+          type: string
+        version:
+          type: string
+    AlipayNotifyAck:
+      type: string
+      description: 支付宝异步通知应答（**非统一 Envelope**，纯文本）：处理成功 HTTP 200 `success`；验签/金额/状态校验失败或临时异常返回 `fail`（支付宝会重试）。
+      enum:
+        - success
+        - fail
+    WithdrawStatus:
+      type: string
+      description: 提现申请状态：`pending_review` 待审核、`approved` 审核通过待打款、`rejected` 已驳回、`paying` 打款中、`succeeded` 打款成功、`failed` 打款失败。
+      enum:
+        - pending_review
+        - approved
+        - rejected
+        - paying
+        - succeeded
+        - failed
+    WithdrawAccountType:
+      type: string
+      description: 提现收款账户类型。
+      enum:
+        - wechat
+        - alipay
+        - bank
+    WithdrawApplyRequest:
+      type: object
+      required:
+        - amount_cents
+        - account_type
+        - account_no
+        - account_name
+      properties:
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9999999999
+          description: 申请提现金额（整数分）；低于最低提现额或超过可提现余额返回 `422/40001`
+        account_type:
+          $ref: "#/components/schemas/WithdrawAccountType"
+        account_no:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: 收款账号（仅服务端存储，响应与日志掩码，不返回明文）
+        account_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 收款人姓名（仅服务端存储，响应脱敏，不返回明文）
+    WithdrawApply:
+      type: object
+      description: 提现申请记录（`withdraw_apply`）；`account_no`/`account_name` 掩码输出；金额整数分。
+      required:
+        - withdraw_id
+        - withdraw_no
+        - user_id
+        - amount_cents
+        - fee_cents
+        - actual_amount_cents
+        - account_type
+        - account_no
+        - account_name
+        - status
+        - review_note
+        - fail_reason
+        - version
+        - created_at
+        - updated_at
+      properties:
+        withdraw_id:
+          type: integer
+          format: int64
+        withdraw_no:
+          type: string
+          description: 提现单号（仅展示与查询，不解析前缀）
+        user_id:
+          type: integer
+          format: int64
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 申请提现金额（整数分）
+        fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 手续费（整数分）
+        actual_amount_cents:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 实际打款金额（整数分 = `amount_cents - fee_cents`）
+        account_type:
+          $ref: "#/components/schemas/WithdrawAccountType"
+        account_no:
+          type: string
+          description: 收款账号（掩码，不返回明文）
+        account_name:
+          type: string
+          description: 收款人姓名（脱敏，不返回明文）
+        status:
+          $ref: "#/components/schemas/WithdrawStatus"
+        review_note:
+          type: string
+          description: 审核备注或驳回原因
+        reviewed_by:
+          type: [integer, 'null']
+          format: int64
+        reviewed_at:
+          type: [string, 'null']
+          format: date-time
+        paid_by:
+          type: [integer, 'null']
+          format: int64
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+        fail_reason:
+          type: string
+          description: 打款失败原因（脱敏；空串表示无）
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    WithdrawApplyResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/WithdrawApply"
+    WithdrawApplyPage:
+      allOf:
+        - $ref: "#/components/schemas/Page"
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: "#/components/schemas/WithdrawApply"
+    WithdrawApplyPageResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/WithdrawApplyPage"
+    CopyrightClaimType:
+      type: string
+      description: 版权/侵权投诉类型（`takedown_request.claim_type`，待 P3-04 确认）。
+      enum:
+        - copyright
+        - trademark
+        - portrait
+        - other
+    CopyrightComplaintRequest:
+      type: object
+      required:
+        - resource_id
+        - complainant_name
+        - complainant_contact
+        - claim_type
+        - reason
+      properties:
+        resource_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 被投诉资源 ID（须为已发布资源，否则 `404/40401`）
+        complainant_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        complainant_contact:
+          type: string
+          minLength: 3
+          maxLength: 128
+          description: 投诉人联系方式（仅用于处理投诉，不返回给第三方、不写日志明文）
+        claim_type:
+          $ref: "#/components/schemas/CopyrightClaimType"
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: 投诉理由与权属说明
+        evidence_urls:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 512
+          description: 证据链接列表（可选）
+      x-todo: 是否要求勾选真实性声明/验证码/实名信息待 P3-04 与法务确认。
+    CopyrightComplaintData:
+      type: object
+      description: 版权投诉受理结果（公开入口只返回工单号、状态与 SLA 截止时间，不返回内部处理字段）。
+      required:
+        - complaint_no
+        - status
+        - sla_deadline_at
+        - submitted_at
+      properties:
+        complaint_no:
+          type: string
+          description: 投诉工单号（不透明字符串，仅用于查询/沟通）
+        status:
+          type: string
+          enum:
+            - pending
+        sla_deadline_at:
+          type: string
+          format: date-time
+          description: 48 小时临时下架 SLA 截止时间（提交后 48 小时，Asia/Shanghai）
+        submitted_at:
+          type: string
+          format: date-time
+    CopyrightComplaintResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/CopyrightComplaintData"
+    ArticleType:
+      type: string
+      description: 文章类型：`article` 资讯文章、`weekly` 周报。
+      enum:
+        - article
+        - weekly
+    ArticleListItem:
+      type: object
+      description: |-
+        C 端资讯/周报列表项（公开字段子集；仅 `status=published` 可见；不返回 `content_md`/`content_html`/`source_ref`/内部字段）。
+        WEB 出口：新增可选公开 WEB 渲染字段 `content_type`（`article`/`weekly`）、`slug`、`seo`（只读；仅返回生效公开值，不返回 `override`/`seo_version`/`og_image_key`）。
+      required:
+        - article_id
+        - type
+        - title
+        - tags
+      properties:
+        article_id:
+          type: integer
+          format: int64
+          description: 文章/周报 ID（`article.article_id`）
+        content_type:
+          $ref: "#/components/schemas/ContentType"
+          description: 内容类型（WEB 出口，只读；`article` 资讯、`weekly` 周报）
+        slug:
+          type:
+            - string
+            - 'null'
+          description: WEB URL slug（WEB 出口，只读；`content_seo.slug`，全局唯一）
+        type:
+          $ref: "#/components/schemas/ArticleType"
+        issue_no:
+          type:
+            - string
+            - 'null'
+          description: 周报期号（`type=weekly`，如 `2026-W51`；`type=article` 为 `null`）
+        period_start:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: 周报覆盖周期开始日期（`type=weekly`）
+        period_end:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: 周报覆盖周期结束日期（`type=weekly`）
+        title:
+          type: string
+          description: 标题
+        summary:
+          type:
+            - string
+            - 'null'
+          description: 摘要
+        cover_url:
+          type:
+            - string
+            - 'null'
+          description: 封面短时访问 URL（服务端按 COS 私有桶签名/CDN 策略生成；不返回永久存储定位）
+        tags:
+          type: array
+          items:
+            type: string
+          description: 标签数组（`article.tags`）
+        seo:
+          $ref: "#/components/schemas/SeoMeta"
+          description: WEB SEO/GEO 公开元数据（WEB 出口，只读；仅返回生效公开值）
+        published_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: 发布时间
+    ArticlePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/ArticleListItem'
+    ArticleDetail:
+      allOf:
+        - $ref: '#/components/schemas/ArticleListItem'
+        - type: object
+          description: C 端资讯/周报详情（补充服务端渲染的 HTML 正文）。
+          required:
+            - content_html
+          properties:
+            content_html:
+              type:
+                - string
+                - 'null'
+              description: |-
+                服务端由 Markdown 渲染并净化的 HTML 正文（C 端展示用；不返回 Markdown 源文；净化失败按 fail-closed 处理，不输出未净化 HTML）。
+                XSS 净化白名单：允许标签 `p, br, h1, h2, h3, h4, h5, h6, strong, em, del, code, pre, blockquote, ul, ol, li, a, img, hr, table, thead, tbody, tr, th, td, sup, sub`；允许属性仅 `a[href,title,rel,target]`（`href` 仅 `http:`/`https:`/`mailto:` 或站内相对路径，`target` 仅 `_blank` 并强制补 `rel="noopener noreferrer"`）、`img[src,alt,title]`（`src` 仅 `http:`/`https:` 或站内/已签名地址）、`code[class]`（仅 `language-*`）、`th/td[colspan,rowspan,align]`、`ol[start]`；其余标签与属性一律移除。
+                强制移除/转义：<code>&lt;script&gt;</code>/<code>&lt;style&gt;</code>（连同内容）、`<iframe>`/`<object>`/`<embed>`/`<form>`/`<meta>`/`<link>`/`<base>`/`<svg>`/`<math>` 标签；全部 `on*` 事件属性、`style` 属性与 HTML 注释；`javascript:`/`vbscript:`/`data:` 链接（含大小写/空白混淆）一律移除或转义为纯文本，不生成可点击链接。
+            is_favorited:
+              type: boolean
+              readOnly: true
+              description: 当前登录用户是否已收藏该资讯/周报（可选 JWT 时返回，游客/未登录省略或为 `false`）
+    ArticleListResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ArticlePage'
+    ArticleDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ArticleDetail'
+    AttributionChannel:
+      type: string
+      description: 归因渠道：`pc` PC 浏览器、`h5` 移动 H5、`mp` 微信小程序、`app` 原生 App、`web` WEB SEO/GEO 出口；与渠道可见性 `channel` 查询参数（无 `pc`）独立。
+      enum:
+        - pc
+        - h5
+        - mp
+        - app
+        - web
+    AttributionSourceType:
+      type: string
+      description: 归因来源类型：`utm` 显式 UTM、`referrer` referrer 分类、`scene` 小程序 scene、`direct` 直接访问。
+      enum:
+        - utm
+        - referrer
+        - scene
+        - direct
+    AttributionReferrer:
+      type: string
+      description: referrer/scene 来源分类：百度/必应/豆包/DeepSeek/千问/微信/其他/直接。
+      enum:
+        - baidu
+        - bing
+        - doubao
+        - deepseek
+        - qwen
+        - wechat
+        - other
+        - direct
+    AttributionVisitReportRequest:
+      type: object
+      required:
+        - visit_id
+        - channel
+      properties:
+        visit_id:
+          type: string
+          minLength: 16
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]{16,32}$'
+          description: 匿名访问标识（客户端生成并本地持久化；推荐 32 位小写十六进制 UUID，兼容小程序 scene 32 字符上限）
+        channel:
+          $ref: '#/components/schemas/AttributionChannel'
+        utm_source:
+          type: string
+          maxLength: 64
+          description: UTM utm_source（白名单键；服务端归一化为小写并截断，非法字符/超长丢弃不报错）
+        utm_medium:
+          type: string
+          maxLength: 64
+          description: UTM utm_medium（白名单键；服务端归一化为小写并截断，非法字符/超长丢弃不报错）
+        utm_campaign:
+          type: string
+          maxLength: 128
+          description: UTM utm_campaign（白名单键；服务端归一化为小写并截断，非法字符/超长丢弃不报错）
+        referrer_host:
+          type: string
+          maxLength: 128
+          description: 来源 host（仅 hostname，不带 scheme/path/query/userinfo；服务端分类后不落库；WEB/H5 也可由服务端从 Referer 头解析，不持久化原始 URL）
+        scene:
+          type: string
+          maxLength: 64
+          pattern: '^[A-Za-z0-9_-]*$'
+          description: 小程序 scene（仅脱敏 token；跨端 visit_id 传递时客户端可解析为 carried_visit_id）
+        carried_visit_id:
+          type: string
+          minLength: 16
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]{16,32}$'
+          description: 跨端传递的来源 visit_id（来自 URL 查询/scene/深链；未知或已绑定其他用户时忽略）
+    AttributionVisitReportData:
+      type: object
+      required:
+        - visit_id
+        - channel
+        - source_type
+        - source
+        - utm_source
+        - utm_medium
+        - utm_campaign
+        - referrer_source
+        - first_seen_at
+        - last_seen_at
+      properties:
+        visit_id:
+          type: string
+        channel:
+          $ref: '#/components/schemas/AttributionChannel'
+        source_type:
+          $ref: '#/components/schemas/AttributionSourceType'
+        source:
+          type: string
+          description: 归一化来源（utm 时为 utm_source；referrer/scene 时为 AttributionReferrer；direct 时为 direct）
+        utm_source:
+          type: string
+        utm_medium:
+          type: string
+        utm_campaign:
+          type: string
+        referrer_source:
+          $ref: '#/components/schemas/AttributionReferrer'
+        first_seen_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+    AttributionVisitReportResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AttributionVisitReportData'
+    AttributionBindRequest:
+      type: object
+      required:
+        - visit_id
+      properties:
+        visit_id:
+          type: string
+          minLength: 16
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]{16,32}$'
+          description: 当前端匿名 visit_id（须已通过 `POST /attribution/visits` 上报存在）
+        carried_visit_id:
+          type: string
+          minLength: 16
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]{16,32}$'
+          description: 跨端传递的来源 visit_id（可选；仅绑定未绑定的 carried visit，已绑定其他用户时静默忽略）
+    AttributionTouchSnapshot:
+      type: object
+      required:
+        - touch_type
+        - visit_id
+        - channel
+        - source_type
+        - source
+        - utm_source
+        - utm_medium
+        - utm_campaign
+        - referrer_source
+        - occurred_at
+      properties:
+        touch_type:
+          type: string
+          enum:
+            - first
+            - last
+        visit_id:
+          type: string
+        channel:
+          $ref: '#/components/schemas/AttributionChannel'
+        source_type:
+          $ref: '#/components/schemas/AttributionSourceType'
+        source:
+          type: string
+        utm_source:
+          type: string
+        utm_medium:
+          type: string
+        utm_campaign:
+          type: string
+        referrer_source:
+          $ref: '#/components/schemas/AttributionReferrer'
+        occurred_at:
+          type: string
+          format: date-time
+    AttributionBindData:
+      type: object
+      required:
+        - user_id
+        - first_touch
+        - last_touch
+        - bound_at
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        first_touch:
+          $ref: '#/components/schemas/AttributionTouchSnapshot'
+        last_touch:
+          $ref: '#/components/schemas/AttributionTouchSnapshot'
+        bound_at:
+          type: string
+          format: date-time
+    AttributionBindResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AttributionBindData'
+    AdSlotPosition:
+      type: string
+      description: |-
+        广告位位置编码（固定 6 个位置，命名与展示位待 AD-02 确认）：
+        `reward_download` 激励视频·资源下载前；`reward_netdisk` 激励视频·获取网盘链接前；`banner_resource_list` Banner·资源列表；`banner_resource_detail` Banner·资源详情；`interstitial_transition` 插屏·自然跳转节点（如完成下载/返回）；`native_resource_list` 原生模板·资源列表信息流。
+      enum:
+        - reward_download
+        - reward_netdisk
+        - banner_resource_list
+        - banner_resource_detail
+        - interstitial_transition
+        - native_resource_list
+    AdSlotType:
+      type: string
+      description: 广告形态：`reward_video` 激励视频、`banner` Banner、`interstitial` 插屏、`native` 原生模板。
+      enum:
+        - reward_video
+        - banner
+        - interstitial
+        - native
+    AdSlot:
+      type: object
+      description: C 端可渲染的广告位（仅全局 `enabled=true` 且该位置 `enabled=true` 且 `ad_unit_id` 非空时返回；未配置不返回、不渲染、流程直接放行）。
+      required:
+        - slot
+        - ad_type
+        - ad_unit_id
+        - daily_limit_per_user
+        - min_interval_seconds
+      properties:
+        slot:
+          $ref: '#/components/schemas/AdSlotPosition'
+        ad_type:
+          $ref: '#/components/schemas/AdSlotType'
+        ad_unit_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          description: 微信流量主广告位 ID（由后台配置注入、用户提供；非密钥，客户端用于渲染；格式待 AD-01 确认）
+        daily_limit_per_user:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: 每登录用户/匿名设备每日上限（`0` 表示不限制；自然日 `Asia/Shanghai`；服务端以 `ad_event` 统计为准）
+        min_interval_seconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: 同一用户/设备同一广告位两次展示最小间隔秒数（`0` 表示不限制）
+    AdConfigData:
+      type: object
+      description: C 端广告位配置（默认关闭；未配置/全局关闭时 `enabled=false` 且 `slots=[]`）。
+      required:
+        - enabled
+        - slots
+      properties:
+        enabled:
+          type: boolean
+          description: 全局总开关（默认 `false`；`false` 时 `slots` 必为空数组）
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdSlot'
+          description: 已启用且已配置 `ad_unit_id` 的广告位；未配置/全局关闭时为空数组
+    AdConfigResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AdConfigData'
+    AdEventType:
+      type: string
+      description: 广告事件类型（）：`exposure` 曝光（展示类展示/激励视频展示）、`click` 点击（展示类点击；复用既有 `ad_event.event_type VARCHAR(24)` 列，不改 DDL）、`reward_complete` 激励视频完整观看并发奖、`reward_abandon` 激励视频中途退出未发奖、`load_fail` 加载失败/无填充、`fallback` 降级放行（未配置/超频/失败直放）。
+      enum:
+        - exposure
+        - click
+        - reward_complete
+        - reward_abandon
+        - load_fail
+        - fallback
+    AdEventReason:
+      type: string
+      description: 降级/失败原因（仅 `load_fail`/`fallback` 有效；脱敏枚举）：`not_configured` 未配置/未启用、`no_fill` 无填充、`load_fail` 加载失败、`timeout` 超时、`frequency_limit` 达到每日上限/最小间隔、`already_unlocked` 当日已解锁/同一资源重复进入、`content_unavailable` 内容不可用/不可见、`not_supported` 当前端不支持广告组件、`other` 其他。
+      enum:
+        - not_configured
+        - no_fill
+        - load_fail
+        - timeout
+        - frequency_limit
+        - already_unlocked
+        - content_unavailable
+        - not_supported
+        - other
+    AdEventReportRequest:
+      type: object
+      description: 广告事件上报请求（写 `ad_event`）。
+      required:
+        - slot
+        - event_type
+        - channel
+      properties:
+        slot:
+          $ref: '#/components/schemas/AdSlotPosition'
+        event_type:
+          $ref: '#/components/schemas/AdEventType'
+        channel:
+          $ref: '#/components/schemas/AttributionChannel'
+        visit_id:
+          type: string
+          maxLength: 64
+          description: 匿名访问标识（合法为 16–32 位 `[A-Za-z0-9_-]`，推荐 32 位小写十六进制 UUID）；缺失或格式不符时服务端归一化为空串并照常记录（不报错、归入未归因）；不参与 `GET /ads/config` 匹配。
+        device_id:
+          type: string
+          minLength: 16
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]{16,32}$'
+          description: 匿名设备标识（客户端随机生成并本地持久化；非硬件指纹）；未登录时必填（缺失/非法 `422/40001` 字段 `device_id`），登录用户可选（同时上报时与 `user_id` 同时受日上限约束，取更严格者）；不采集 IP/UA/硬件指纹。
+        resource_id:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+          description: 关联资源 ID（`resource.resource_id`；`0` 表示不绑定资源，如列表 Banner/原生模板）；用于同一资源重复进入不重复计。
+        reason:
+          $ref: '#/components/schemas/AdEventReason'
+        client_event_id:
+          type: string
+          minLength: 16
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]{16,32}$'
+          description: 客户端事件幂等 ID（可选；建议 `exposure`/`click`/`reward_abandon`/`load_fail`/`fallback` 携带；`reward_complete` 使用服务端确定性 `dedup_key`，忽略本字段）；同主体同 `event_type` 同 ID 重复上报幂等返回既有事件。
+    AdEventReportData:
+      type: object
+      description: 广告事件上报结果（`event_id=0` 表示未落库，仅发生在计数事件达到每日上限被拒绝计数时；字段含义与 `GET /ads/config` 的 `slot`/`ad_type`/`daily_limit_per_user` 对应）。
+      required:
+        - event_id
+        - slot
+        - ad_type
+        - event_type
+        - deduplicated
+        - counted
+        - limit_exceeded
+        - occurred_at
+        - daily_count
+      properties:
+        event_id:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 写入或幂等命中已有 `ad_event.event_id`；超限未写入为 `0`
+        slot:
+          $ref: '#/components/schemas/AdSlotPosition'
+        ad_type:
+          $ref: '#/components/schemas/AdSlotType'
+        event_type:
+          $ref: '#/components/schemas/AdEventType'
+        deduplicated:
+          type: boolean
+          description: 是否幂等命中既有记录（`true` 时不新增行、不新增计数）
+        counted:
+          type: boolean
+          description: 本次是否计入频控统计（`reward_complete`/计数 `exposure` 新写入且未超限为 `true`；其余事件与幂等/超限为 `false`）
+        limit_exceeded:
+          type: boolean
+          description: 是否达到 `daily_limit_per_user` 每日上限（`true` 时不写本次计数事件，客户端 fail-open 直接放行）
+        occurred_at:
+          type: string
+          format: date-time
+          description: 事件发生时间（服务端接收时间，`Asia/Shanghai`）
+        daily_count:
+          type: integer
+          minimum: 0
+          description: 本次处理后当日该主体该位置计数事件总条数（`reward_complete` 或 `exposure`）
+    AdEventReportResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AdEventReportData'
+    TopicKind:
+      type: string
+      description: 专题合集类型：`topic` 专题、`collection` 合集；专题与合集同表按 `kind` 区分（推荐口径，待 TP-01 确认）。
+      enum:
+        - topic
+        - collection
+    TopicListItem:
+      type: object
+      description: |-
+        C 端专题/合集列表项（公开字段子集；仅 `topic.status=published`；不返回 `cover_key`、`created_by`、审计/内部字段；首版免费聚合，不含付费/订单/权益字段）。
+      required:
+        - topic_id
+        - kind
+        - title
+        - item_count
+      properties:
+        topic_id:
+          type: integer
+          format: int64
+          description: 专题/合集 ID（`topic.topic_id`）
+        kind:
+          $ref: '#/components/schemas/TopicKind'
+        title:
+          type: string
+          description: 标题
+        subtitle:
+          type: [string, 'null']
+          description: 副标题
+        summary:
+          type: [string, 'null']
+          description: 简介/摘要（纯文本）
+        cover_url:
+          type: [string, 'null']
+          description: 封面短时访问 URL（服务端按私有桶签名/CDN 策略生成；不返回 `cover_key` 等永久存储定位）
+        item_count:
+          type: integer
+          minimum: 0
+          description: 当前渠道与请求下可见的关联内容数（已过滤未发布/不可见内容）
+        published_at:
+          type: [string, 'null']
+          format: date-time
+          description: 发布时间
+      x-todo: 排序/条目上限待 TP-03；WEB 专题聚合页 SEO 字段后续再议。
+    TopicDetail:
+      allOf:
+        - $ref: '#/components/schemas/TopicListItem'
+        - type: object
+          description: C 端专题/合集详情（补充说明文本；关联内容走 `GET /topics/{topic_id}/items`）。
+          required:
+            - description
+          properties:
+            description:
+              type: [string, 'null']
+              description: 详细说明（纯文本；首版不返回 HTML/Markdown，富文本需求待 TP-03）
+    TopicPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/TopicListItem'
+    TopicPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/TopicPage'
+    TopicDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/TopicDetail'
+    TopicItem:
+      type: object
+      description: |-
+        专题内关联内容项（仅返回当前端可见且已发布内容）。
+        `content_type=resource` 时 `resource` 为公开 `ResourceListItem`、`article` 为 `null`；`content_type=article|weekly` 时 `article` 为公开 `ArticleListItem`、`resource` 为 `null`。不返回存储定位、外链真实 URL、正文/下载地址或签名 URL。
+      required:
+        - content_type
+        - content_id
+        - sort
+      properties:
+        content_type:
+          $ref: '#/components/schemas/ContentType'
+        content_id:
+          type: integer
+          format: int64
+          description: 内容 ID（`resource.resource_id` 或 `article.article_id`）
+        sort:
+          type: integer
+          description: 专题内排序（升序，越小越靠前）
+        resource:
+          oneOf:
+            - $ref: '#/components/schemas/ResourceListItem'
+            - type: 'null'
+          description: 资源公开摘要（仅 `content_type=resource`）
+        article:
+          oneOf:
+            - $ref: '#/components/schemas/ArticleListItem'
+            - type: 'null'
+          description: 资讯/周报公开摘要（仅 `content_type=article|weekly`）
+    TopicItemPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/TopicItem'
+    TopicItemPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/TopicItemPage'
+    Favorite:
+      type: object
+      description: |-
+        收藏记录（仅本人）。目标内容当前可见时 `available=true` 并内嵌公开内容摘要；内容下架/不可见/删除时记录保留，`available=false`、内嵌对象为 `null`，以 `title_snapshot` 兜底展示。不返回正文/下载地址/签名 URL/外链真实 URL。
+      required:
+        - favorite_id
+        - content_type
+        - content_id
+        - title_snapshot
+        - available
+        - created_at
+      properties:
+        favorite_id:
+          type: integer
+          format: int64
+          description: 收藏记录 ID（`favorite.favorite_id`）
+        content_type:
+          $ref: '#/components/schemas/ContentType'
+        content_id:
+          type: integer
+          format: int64
+          description: 内容 ID（`resource.resource_id` 或 `article.article_id`）
+        title_snapshot:
+          type: string
+          description: 收藏时标题快照（内容不可见时兜底展示）
+        available:
+          type: boolean
+          description: 目标内容当前是否仍对当前端可见（未发布/已下线/不可见/删除为 `false`）
+        resource:
+          oneOf:
+            - $ref: '#/components/schemas/ResourceListItem'
+            - type: 'null'
+          description: 资源公开摘要（`content_type=resource` 且 `available=true`）
+        article:
+          oneOf:
+            - $ref: '#/components/schemas/ArticleListItem'
+            - type: 'null'
+          description: 资讯/周报公开摘要（`content_type=article|weekly` 且 `available=true`）
+        created_at:
+          type: string
+          format: date-time
+          description: 收藏时间
+    FavoritePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/Favorite'
+    FavoritePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/FavoritePage'
+    FavoriteCreateRequest:
+      type: object
+      description: 添加收藏请求；内容类型须为 `resource`/`article`/`weekly`，目标内容须存在且当前端可见。
+      required:
+        - content_type
+        - content_id
+      properties:
+        content_type:
+          $ref: '#/components/schemas/ContentType'
+        content_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 内容 ID（`resource.resource_id` 或 `article.article_id`）
+    FavoriteCreateData:
+      type: object
+      required:
+        - favorite
+        - created
+      properties:
+        favorite:
+          $ref: '#/components/schemas/Favorite'
+        created:
+          type: boolean
+          description: 本次是否新建（重复收藏幂等返回 `false`，待 FV-01 确认）
+    FavoriteCreateResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/FavoriteCreateData'
+    ViewHistory:
+      type: object
+      description: |-
+        浏览历史记录（仅本人、仅登录用户）。目标内容当前可见时 `available=true` 并内嵌公开内容摘要；下架/不可见/删除时保留记录，`available=false`、内嵌对象为 `null`，以 `title_snapshot` 兜底展示。
+      required:
+        - history_id
+        - content_type
+        - content_id
+        - title_snapshot
+        - view_count
+        - viewed_at
+        - available
+      properties:
+        history_id:
+          type: integer
+          format: int64
+          description: 浏览历史 ID（`view_history.history_id`）
+        content_type:
+          $ref: '#/components/schemas/ContentType'
+        content_id:
+          type: integer
+          format: int64
+          description: 内容 ID（`resource.resource_id` 或 `article.article_id`）
+        title_snapshot:
+          type: string
+          description: 最近浏览时标题快照
+        view_count:
+          type: integer
+          minimum: 1
+          description: 累计浏览次数
+        viewed_at:
+          type: string
+          format: date-time
+          description: 最近浏览时间（服务端时间）
+        available:
+          type: boolean
+          description: 目标内容当前是否仍对当前端可见
+        resource:
+          oneOf:
+            - $ref: '#/components/schemas/ResourceListItem'
+            - type: 'null'
+          description: 资源公开摘要（`content_type=resource` 且 `available=true`）
+        article:
+          oneOf:
+            - $ref: '#/components/schemas/ArticleListItem'
+            - type: 'null'
+          description: 资讯/周报公开摘要（`content_type=article|weekly` 且 `available=true`）
+      x-todo: 保留期与清理任务待 VH-02。
+    ViewHistoryPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/ViewHistory'
+    ViewHistoryPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ViewHistoryPage'
+    ViewHistoryCreateRequest:
+      type: object
+      description: 上报/更新浏览历史请求；重复浏览按唯一键刷新 `viewed_at` 并 `view_count+1`。
+      required:
+        - content_type
+        - content_id
+      properties:
+        content_type:
+          $ref: '#/components/schemas/ContentType'
+        content_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 内容 ID（`resource.resource_id` 或 `article.article_id`）
+    ViewHistoryResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ViewHistory'
+    DownloadRecordType:
+      type: string
+      description: 下载记录类型：`download` 文件签名下载（`download-url` 签发）、`link` 外链跳转（`link-url` 签发）。
+      enum:
+        - download
+        - link
+    DownloadRecord:
+      type: object
+      description: |-
+        下载/外链跳转记录（仅本人、仅登录用户）。由 `GET /resources/{resource_id}/download-url` 或 `GET /resources/{resource_id}/link-url` 签发成功时自动写入。
+        不返回签名 URL、`storage_key`、外链真实 URL/提取码、IP/UA；目标资源不可见时 `available=false`、`resource=null`，以 `title_snapshot` 兜底展示。
+      required:
+        - record_id
+        - resource_id
+        - record_type
+        - asset_id
+        - channel
+        - title_snapshot
+        - available
+        - created_at
+      properties:
+        record_id:
+          type: integer
+          format: int64
+          description: 下载记录 ID（`download_record.record_id`）
+        resource_id:
+          type: integer
+          format: int64
+          description: 资源 ID（`resource.resource_id`）
+        record_type:
+          $ref: '#/components/schemas/DownloadRecordType'
+        asset_id:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 下载主文件资产 ID（`download` 类型记录；`link` 类型或未知为 `0`）
+        channel:
+          type: string
+          description: 渠道标识（`pc`/`h5`/`mp`/`app`/`web`，同流量来源归因的 `AttributionChannel`；未知为空串）
+        visit_id:
+          type: string
+          description: 匿名访问标识（可空串；仅用于归因关联）
+        title_snapshot:
+          type: string
+          description: 签发时资源标题快照
+        available:
+          type: boolean
+          description: 目标资源当前是否仍对当前端可见
+        resource:
+          oneOf:
+            - $ref: '#/components/schemas/ResourceListItem'
+            - type: 'null'
+          description: 资源公开摘要（`available=true` 时返回；`false` 为 `null`）
+        created_at:
+          type: string
+          format: date-time
+          description: 记录时间
+      x-todo: 保留期与清理策略待 DL-01；游客是否记录待 DL-02。
+    DownloadRecordPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/DownloadRecord'
+    DownloadRecordPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/DownloadRecordPage'
+    DeleteRecordData:
+      type: object
+      description: 收藏/浏览历史/下载记录的删除或清空结果。
+      required:
+        - deleted_count
+      properties:
+        deleted_count:
+          type: integer
+          minimum: 0
+          description: 本次删除条数（单条删除成功为 `1`；清空无记录为 `0`）
+    DeleteRecordResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/DeleteRecordData'

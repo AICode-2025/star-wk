@@ -1,0 +1,343 @@
+{
+	"pages": [
+		{ "path": "pages/index/index", "style": { "navigationBarBackgroundColor": "#F4F6F3", "navigationBarTitleText": "首页", "enablePullDownRefresh": true, "navigationStyle": "custom" } },
+		{ "path": "pages/sucai/index", "style": { "navigationBarBackgroundColor": "#F4F6F3", "navigationBarTitleText": "素材", "enablePullDownRefresh": true, "navigationStyle": "custom" } },
+		{ "path": "pages/article/index", "style": { "navigationBarBackgroundColor": "#F4F6F3", "navigationBarTitleText": "资讯", "enablePullDownRefresh": true, "navigationStyle": "custom" } },
+		{
+			"path": "pages/topic/index",
+			"style": {
+				"navigationBarTitleText": "专题",
+				"enablePullDownRefresh": false
+				// #ifdef H5
+				// 仅 H5 关闭系统导航栏：宽屏由 pc-shell 顶栏承担导航，避免 44px 标题栏与顶栏叠加；
+				// 移动端返回入口由 pc-shell 的 nav-back 返回栏承担
+				, "navigationStyle": "custom"
+				// #endif
+			}
+		},
+		{ "path": "pages/sign/index", "style": { "navigationBarTitleText": "", "enablePullDownRefresh": false, "navigationStyle": "custom" } },
+		{ "path": "pages/mine/index", "style": { "navigationBarBackgroundColor": "#F4F6F3", "navigationBarTitleText": "我的", "navigationStyle": "custom" } },
+		{
+			"path": "pages/resource/index",
+			"style": {
+				"navigationBarTitleText": "我解锁的",
+				"enablePullDownRefresh": false
+				// #ifdef H5
+				// 同上：H5 宽屏与移动端均由 pc-shell 承担导航
+				, "navigationStyle": "custom"
+				// #endif
+			}
+		},
+		{ "path": "pages/vip/index", "style": { "navigationBarTitleText": "会员", "navigationStyle": "custom" } },
+		{ "path": "pages/member-zone/index", "style": { "navigationBarTitleText": "会员专区", "navigationStyle": "custom" } },
+		{ "path": "pages/sucai/detail", "style": { "navigationBarTitleText": "", "navigationStyle": "custom", "enablePullDownRefresh": false } },
+		{ "path": "pages/topic/detail", "style": { "navigationBarTitleText": "", "navigationStyle": "custom", "enablePullDownRefresh": false } },
+		{ "path": "pages/article/detail", "style": { "navigationBarTitleText": "", "navigationStyle": "custom", "enablePullDownRefresh": false } },
+		{ "path": "pages/weekly/index", "style": { "navigationBarBackgroundColor": "#F4F6F3", "navigationBarTitleText": "周报", "navigationStyle": "custom", "enablePullDownRefresh": true } },
+		{
+			"path": "pages/search/index",
+			"style": {
+				"navigationBarTitleText": "搜索"
+				// #ifdef H5
+				// 仅 H5 关闭系统导航栏：宽屏由 pc-shell 顶栏承担导航，避免 44px 标题栏与顶栏叠加
+				, "navigationStyle": "custom"
+				// #endif
+			}
+		},
+		{
+			"path": "pages/login/index",
+			"style": {
+				"navigationBarTitleText": "登录"
+				// #ifdef H5
+				// 同上：H5 登录页由 pc-shell 顶栏承担，关闭系统导航栏
+				, "navigationStyle": "custom"
+				// #endif
+			}
+		},
+		{
+			"path": "pages/bind/index",
+			"style": {
+				"navigationBarTitleText": "",
+				"enablePullDownRefresh": false
+				// #ifdef H5
+				// H5 由 pc-shell 承担导航（宽屏顶栏 + 移动端 nav-back 返回栏）
+				, "navigationStyle": "custom"
+				// #endif
+			}
+		},
+		{
+			"path": "pages/pay/result",
+			"style": {
+				"navigationBarTitleText": "支付结果"
+				// #ifdef H5
+				, "navigationStyle": "custom"
+				// #endif
+			}
+		},
+		{
+			"path": "pages/intro/index",
+			"style": {
+				"navigationBarTitleText": "",
+				"enablePullDownRefresh": false
+				// #ifdef H5
+				, "navigationStyle": "custom"
+				// #endif
+			}
+		},
+		{
+			"path": "pages/webview/index",
+			"style": {
+				"navigationBarTitleText": ""
+				// #ifdef H5
+				, "navigationStyle": "custom"
+				// #endif
+			}
+		},
+		{
+			"path": "pages/unlock/index",
+			"style": {
+				"navigationBarTitleText": "解锁方式"
+				// #ifdef H5
+				, "navigationStyle": "custom"
+				// #endif
+			}
+		},
+		{ "path": "pages/author/home", "style": { "navigationBarTitleText": "", "enablePullDownRefresh": true, "navigationStyle": "custom" } }
+	],
+	"subPackages": [
+		{
+			"root": "pagesSub/user",
+			"pages": [
+				{
+					"path": "profile",
+					"style": {
+						"navigationBarTitleText": "个人资料",
+						"enablePullDownRefresh": false
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "fav",
+					"style": {
+						"navigationBarTitleText": "收藏",
+						"enablePullDownRefresh": false
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{ "path": "subscribe", "style": { "navigationBarTitleText": "", "enablePullDownRefresh": true, "navigationStyle": "custom" } },
+				{
+					"path": "sign-detail",
+					"style": {
+						"navigationBarTitleText": "积分明细记录"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "spread-apply",
+					"style": {
+						"navigationBarTitleText": "推广申请"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "spread-user",
+					"style": {
+						"navigationBarTitleText": "我的用户",
+						"enablePullDownRefresh": false
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "spread-rebate",
+					"style": {
+						"navigationBarTitleText": "推广收入",
+						"enablePullDownRefresh": false
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "withdraw",
+					"style": {
+						"navigationBarTitleText": "申请提现",
+						"enablePullDownRefresh": false
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "withdraw-record",
+					"style": {
+						"navigationBarTitleText": "提现记录"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "author-apply",
+					"style": {
+						"navigationBarTitleText": "创作者申请"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "report",
+					"style": {
+						"navigationBarTitleText": "举报"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "setting",
+					"style": {
+						"navigationBarTitleText": "设置"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "privacy",
+					"style": {
+						"navigationBarTitleText": "隐私政策"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "agreement",
+					"style": {
+						"navigationBarTitleText": "用户协议"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "refund",
+					"style": {
+						"navigationBarTitleText": "退款说明"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "cancel-account",
+					"style": {
+						"navigationBarTitleText": "账号注销"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				}
+			]
+		},
+		{
+			"root": "pagesSub/author",
+			"pages": [
+				{
+					"path": "center",
+					"style": {
+						"navigationBarTitleText": "创作中心",
+						"enablePullDownRefresh": false
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "write",
+					"style": {
+						"navigationBarTitleText": "开始创作",
+						"enablePullDownRefresh": false,
+						"navigationBarBackgroundColor": "#F4F6F3"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "content",
+					"style": {
+						"navigationBarTitleText": "内容管理",
+						"enablePullDownRefresh": false,
+						"navigationBarBackgroundColor": "#F4F6F3"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "order",
+					"style": {
+						"navigationBarTitleText": "创作订单"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				}
+			]
+		},
+		{
+			"root": "pagesSub/trade",
+			"pages": [
+				{
+					"path": "purchased",
+					"style": {
+						"navigationBarTitleText": "我解锁的"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "order-list",
+					"style": {
+						"navigationBarTitleText": "我的订单"
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				}
+			]
+		}
+	],
+	"tabBar": {
+		"color": "#8b9a91",
+		"selectedColor": "#12604a",
+		"backgroundColor": "#FFFFFF",
+		"borderStyle": "white",
+		"list": [
+			{ "pagePath": "pages/index/index", "text": "首页" },
+			{ "pagePath": "pages/sucai/index", "text": "素材" },
+			{ "pagePath": "pages/article/index", "text": "资讯" },
+			{ "pagePath": "pages/mine/index", "text": "我的" }
+		]
+	},
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "星辰微库",
+		"navigationBarBackgroundColor": "#F4F6F3",
+		"backgroundColor": "#f4f6f3",
+		"backgroundColorContent": "#f4f6f3"
+	}
+}

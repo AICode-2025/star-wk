@@ -1,0 +1,322 @@
+<template>
+	<!-- 资源页（我解锁的）：等价参考源 pages/resource/index.wxml（29 行）+ index.wxss（72 行）
+	     结构：顶部白底搜索块 → 排序条（内容排序 / 最新·热门）→ timeline-list 全量卡片
+	           → u-loadmore → 空态 → 下载进度弹窗 -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="index-page res-page uni-app-x-tokens">
+		<view class="top-block">
+			<view class="search">
+				<ui-search
+					v-model="keyword"
+					placeholder="请输入关键词"
+					:showAction="false"
+					:clearabled="true"
+					customClass="search__input"
+					@search="searchSucai"
+					@clear="refreshSucai"
+				/>
+			</view>
+		</view>
+
+		<view v-if="catList.length > 0" class="sucai-list">
+			<view v-if="currentList.length > 0" class="filter-block">
+				<view class="title">
+					<text class="title__txt">内容排序</text>
+				</view>
+				<view class="sort-type">
+					<view :class="filterType === 'createtime' ? 'active' : 'inactive'" :style="filterType === 'createtime' ? activeStyle : ''" @click="sucaiSort('createtime')">
+						<text :class="filterType === 'createtime' ? 'sort-txt--active' : 'sort-txt'">最新</text>
+					</view>
+					<view :class="filterType === 'view_count' ? 'active' : 'inactive'" :style="filterType === 'view_count' ? activeStyle : 'margin-left:6px;'" @click="sucaiSort('view_count')">
+						<text :class="filterType === 'view_count' ? 'sort-txt--active' : 'sort-txt'">热门</text>
+					</view>
+				</view>
+			</view>
+
+			<timeline-list :sucaiList="currentList" />
+
+			<view v-if="currentList.length > 0" class="loadmore">
+				<ui-loadmore :status="currentStatus" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+			</view>
+			<view v-if="currentList.length === 0">
+				<ui-empty text="还没有解锁的素材，去首页逛逛" />
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiSearch from '../../components/ui-search/ui-search.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import TimelineList from '../../components/timeline-list/timeline-list.uvue'
+	import { useThemeStore } from '../../stores/theme'
+	import { useUserStore } from '../../stores/user'
+	import { findCatList } from '../../api/sucaiCat'
+	import { getMySucaiList } from '../../api/sucai'
+	import { addViewLog } from '../../api/viewLog'
+	import type { SucaiItem } from '../../types/models'
+
+	interface CatBucket {
+		sucai_cat_id: number
+		name: string
+		page: number
+		status: 'loadmore' | 'loading' | 'nomore'
+		sucaiList: SucaiItem[]
+	}
+
+	const theme = useThemeStore()
+	const userStore = useUserStore()
+
+	const LIMIT = 8
+	const keyword = ref<string>('')
+	const filterType = ref<string>('createtime')
+	const catList = ref<CatBucket[]>([])
+	const currentCatIndex = ref<number>(0)
+
+	const currentBucket = computed<CatBucket | null>(() => {
+		const b = catList.value[currentCatIndex.value]
+		return b === undefined ? null : b
+	})
+	const currentList = computed<SucaiItem[]>(() => {
+		const b = currentBucket.value
+		return b === null ? [] : b.sucaiList
+	})
+	const currentStatus = computed<'loadmore' | 'loading' | 'nomore'>(() => {
+		const b = currentBucket.value
+		return b === null ? 'loadmore' : b.status
+	})
+	/** 参考源内联 style：border + color 带 !important，取自 myStyle */
+	const activeStyle = computed<string>(() => {
+		const border = theme.s('c_sort_btn_border_color', '#1a7f62')
+		const color = theme.s('c_sort_btn_text_color', '#1a7f62')
+		return `border:1px solid ${border};color:${color};`
+	})
+
+	function setList(index: number, rows: SucaiItem[], total: number): void {
+		const b = catList.value[index]
+		if (b === undefined) return
+		b.sucaiList = rows
+		if (rows.length >= total) {
+			b.status = 'nomore'
+		} else {
+			b.page = b.page + 1
+		}
+	}
+
+	function appendList(index: number, rows: SucaiItem[], total: number): void {
+		const b = catList.value[index]
+		if (b === undefined) return
+		rows.forEach((r) => b.sucaiList.push(r))
+		if (b.sucaiList.length >= total) {
+			b.status = 'nomore'
+		} else {
+			b.status = 'loadmore'
+			b.page = b.page + 1
+		}
+	}
+
+	function loadFirst(): void {
+		const uid = Number(userStore.userinfo?.user_id || 0)
+		getMySucaiList({ page: 1, limit: LIMIT, sucai_cat_id: 0, user_id: uid, order: filterType.value + ' desc' }).then((r) => {
+			const rows = r.data || []
+			setList(0, rows, Number(r.total || 0))
+		}).catch(() => {})
+	}
+
+	function refreshSucai(): void {
+		keyword.value = ''
+		currentCatIndex.value = 0
+		const b = catList.value[0]
+		if (b !== undefined) {
+			b.page = 1
+			b.sucaiList = []
+			b.status = 'loadmore'
+		}
+		loadMore()
+	}
+
+	function sucaiSort(type: string): void {
+		filterType.value = type
+		const b = catList.value[currentCatIndex.value]
+		if (b === undefined) return
+		b.page = 1
+		b.status = 'loadmore'
+		const uid = Number(userStore.userinfo?.user_id || 0)
+		getMySucaiList({
+			page: 1,
+			limit: LIMIT,
+			sucai_cat_id: b.sucai_cat_id,
+			user_id: uid,
+			order: filterType.value + ' desc',
+			sucai_content: keyword.value
+		}).then((r) => {
+			setList(currentCatIndex.value, r.data || [], Number(r.total || 0))
+		}).catch(() => {})
+	}
+
+	function searchSucai(): void {
+		sucaiSort(filterType.value)
+	}
+
+	function loadMore(): void {
+		const index = currentCatIndex.value
+		const b = catList.value[index]
+		if (b === undefined || b.status !== 'loadmore') return
+		b.status = 'loading'
+		const uid = Number(userStore.userinfo?.user_id || 0)
+		getMySucaiList({
+			page: b.page,
+			limit: LIMIT,
+			sucai_cat_id: b.sucai_cat_id,
+			user_id: uid,
+			order: filterType.value + ' desc',
+			sucai_content: keyword.value
+		}).then((r) => {
+			appendList(index, r.data || [], Number(r.total || 0))
+		}).catch(() => {
+			b.status = 'loadmore'
+		})
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		theme.load()
+		// 参考源资源页 init() 首行即此埋点（wxapp/pages/resource/index.js:164）
+		addViewLog({ view_page: '我的解锁页' }).catch(() => {})
+		findCatList({ limit: 100, sucai_cat_status: 1 }).then((r) => {
+			const raw = r.data || []
+			const buckets: CatBucket[] = raw.map((c) => {
+				return {
+					sucai_cat_id: Number(c.sucai_cat_id || 0),
+					name: String(c.sucai_cat_name || ''),
+					page: 1,
+					status: 'loadmore' as const,
+					sucaiList: [] as SucaiItem[]
+				}
+			})
+			catList.value = [
+				{ sucai_cat_id: 0, name: '全部', page: 1, status: 'loadmore' as const, sucaiList: [] as SucaiItem[] }
+			].concat(buckets)
+			loadFirst()
+		}).catch(() => {
+			catList.value = [
+				{ sucai_cat_id: 0, name: '全部', page: 1, status: 'loadmore' as const, sucaiList: [] as SucaiItem[] }
+			]
+			loadFirst()
+		})
+	})
+
+	onShow(() => {
+		userStore.hydrate()
+	})
+
+	onReachBottom(() => {
+		loadMore()
+	})
+</script>
+
+<style>
+	.index-page {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+	}
+	.top-block {
+		padding: 2px 6px;
+		background-color: #ffffff;
+	}
+	.search {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin: 6px 0;
+	}
+	.sucai-list {
+		flex-direction: column;
+	}
+	.filter-block {
+		padding: 0 12px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		height: 40px;
+	}
+	.title {
+		flex-direction: row;
+	}
+	.title__txt {
+		color: #d4d4d4;
+		font-size: 14px;
+	}
+	.sort-type {
+		width: 80%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-end;
+	}
+	.active {
+		border-radius: 15px;
+		width: 40px;
+		height: 25px;
+		font-size: 12px;
+		padding: 0 12px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.sort-txt--active {
+		font-size: 12px;
+		color: #1a7f62;
+	}
+	.inactive {
+		border-width: 1px;
+		border-style: solid;
+		border-color: #b5b5b5;
+		border-radius: 15px;
+		width: 40px;
+		height: 25px;
+		font-size: 12px;
+		padding: 0 12px;
+		margin-left: 6px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.sort-txt {
+		font-size: 12px;
+		color: #b5b5b5;
+	}
+	.loadmore {
+		flex-direction: row;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.res-page.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.index-page.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

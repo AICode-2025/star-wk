@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星辰微库 · 内容中台（中性内容中台）</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="shell">
+    <header class="topbar">
+      <div class="crumb"><span>星辰微库</span><span class="sep">/</span><b id="crumbCurrent">仪表盘</b></div>
+      <div class="cmdbar">
+        <span id="cmdIcon"></span>
+        <input id="globalSearch" type="search" placeholder="搜索资源、会员、订单编号" autocomplete="off">
+        <kbd>⌘K</kbd>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="bellBtn" type="button" title="通知"></button>
+        <button class="icon-btn" id="helpBtn" type="button" title="帮助"></button>
+        <span class="avatar">林</span>
+        <div class="top-user"><b>林知夏</b><span>内容运营 · 管理员</span></div>
+      </div>
+    </header>
+    <main class="view" id="view"></main>
+        <footer class="statusbar" id="statusbar">
+      <span class="dot-live"></span> 数据源：演示快照
+      <span>最后同步 12-16 10:02</span>
+      <span class="spacer"></span>
+      <span>视图：紧凑</span>
+      <span>v2.4.0</span>
+    </footer>
+  </div>
+</div>
+
+<div class="drawer-mask" id="drawerMask" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="资源详情"></aside>
+
+<div class="modal-mask" id="modalMask" hidden>
+  <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

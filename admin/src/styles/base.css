@@ -1,0 +1,44 @@
+/* 全局基础样式：对齐后台 V2 原型的重置规则（styles.css:25-31） */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--font-size-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+::selection {
+  background: var(--selection-bg);
+}
+
+/* 等宽数字工具类，供后续表格/编号使用 */
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}

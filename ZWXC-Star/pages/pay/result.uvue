@@ -1,0 +1,316 @@
+<template>
+	<!-- 支付结果页：参考源无独立结果页，按整体设计语言自建
+	     数据口径：GET /orders/{order_id}/status 轻量轮询 + GET /orders/{order_id} 订单详情
+	     （openapi.yaml；状态按 OrderStatus 枚举，金额 amount_cents 整数分） -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page pay-page uni-app-x-tokens">
+		<view class="result">
+			<text class="icon" :class="iconClass">{{ iconText }}</text>
+			<text class="title">{{ titleText }}</text>
+			<text class="desc">{{ msg }}</text>
+			<text v-if="detail !== ''" class="detail">{{ detail }}</text>
+			<text v-if="expireText !== ''" class="expire">{{ expireText }}</text>
+		</view>
+
+		<view class="actions">
+			<!-- 轮询已停手且未成功：给重试入口（超时 / 用户从收银台返回后手动再查） -->
+			<view v-if="!paid && hasOrder && failed" class="btn" @click="retryQuery">
+				<text class="btn-txt">重新查询</text>
+			</view>
+			<view v-if="paid" class="btn" @click="goPurchased">
+				<text class="btn-txt">查看已购内容</text>
+			</view>
+			<view class="btn2" @click="goHome">
+				<text class="btn2-txt">返回首页</text>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onUnload } from '@dcloudio/uni-app'
+	import { getOrder, getOrderStatus, listMyOrders } from '../../api/orders'
+	import type { OrderDetail, OrderStatus, OrderStatusData } from '../../types/trade'
+	import { refreshUserInfo } from '../../api/user'
+	import { useUserStore } from '../../stores/user'
+	import { formatCents, formatDate } from '../../common/format'
+	import { ApiError } from '../../common/request'
+	import { apiErrorMessage } from '../../common/errorMap'
+
+	/** 轮询节奏：首次立即查，之后每 2s 一次，最多 15 次（约 30s）。
+	 *  H5 MWEB 收银台回跳、小程序/App 支付回调落库都有秒级延迟，过早判失败会误伤。 */
+	const POLL_INTERVAL = 2000
+	const POLL_MAX = 15
+	/** 旧链路只有 order_no 时：分页扫描本人订单匹配 order_id（仅 /orders 列表可用） */
+	const ORDER_NO_SCAN_PAGE_SIZE = 50
+	const ORDER_NO_SCAN_MAX_PAGES = 10
+
+	const userStore = useUserStore()
+
+	const orderId = ref<number>(0)
+	const pendingOrderNo = ref<string>('')
+	const paid = ref<boolean>(false)
+	const failed = ref<boolean>(false)
+	const msg = ref<string>('订单状态确认中')
+	const detail = ref<string>('')
+	const expireText = ref<string>('')
+	const orderType = ref<string>('')
+
+	let timer: number | null = null
+	let polls = 0
+	let destroyed = false
+	let lastStatus: OrderStatus | '' = ''
+
+	const hasOrder = computed((): boolean => {
+		return orderId.value > 0 || pendingOrderNo.value !== ''
+	})
+
+	const iconText = computed((): string => {
+		if (paid.value) return '✓'
+		if (failed.value) return '!'
+		return '…'
+	})
+
+	const iconClass = computed((): string => {
+		if (paid.value) return 'icon-success'
+		if (failed.value) return 'icon-fail'
+		return 'icon-wait'
+	})
+
+	const titleText = computed((): string => {
+		if (paid.value) return '支付成功'
+		if (failed.value) return '支付未完成'
+		return '支付处理中'
+	})
+
+	function stopPoll(): void {
+		if (timer !== null) {
+			clearTimeout(timer)
+			timer = null
+		}
+	}
+
+	function queryErrorMessage(e: unknown): string {
+		if (e instanceof ApiError && (e.code === 40401 || e.httpStatus === 404)) return '订单不存在或无权查看'
+		return apiErrorMessage(e, '订单状态查询失败')
+	}
+
+	/** 详情读取失败不推翻已确认的支付结果；标题/金额/有效期以 GET /orders/{order_id} 为准 */
+	function applyDetail(d: OrderDetail): void {
+		orderType.value = d.biz_type
+		const t = String(d.biz_title ?? '')
+		const p = formatCents(d.amount_cents)
+		detail.value = t !== '' ? `${t}　￥${p}` : `￥${p}`
+		if (d.biz_type === 'vip') {
+			msg.value = '会员已开通'
+			const exp = formatDate(d.entitlement_expire_at)
+			expireText.value = exp !== '' ? `有效期至 ${exp}` : ''
+			refreshUserInfo().then((r) => {
+				if (r.info) userStore.setLogin(r.token || userStore.token, r.info)
+			}).catch(() => {})
+		} else {
+			msg.value = '内容已解锁'
+		}
+	}
+
+	/** 已支付：会员单同步刷新用户态（is_vip / 会员有效期以后端为准），其余端仅展示 */
+	function onPaid(): void {
+		paid.value = true
+		failed.value = false
+		msg.value = '支付已确认'
+		detail.value = ''
+		expireText.value = ''
+		const id = orderId.value
+		if (id <= 0) return
+		getOrder(id, { toastError: false }).then((d: OrderDetail) => {
+			if (destroyed) return
+			applyDetail(d)
+		}).catch(() => {
+			if (destroyed) return
+			msg.value = '支付成功'
+		})
+	}
+
+	function poll(): void {
+		if (destroyed) return
+		if (orderId.value <= 0) return
+		polls = polls + 1
+		getOrderStatus(orderId.value, { toastError: false }).then((s: OrderStatusData) => {
+			if (destroyed) return
+			lastStatus = s.status
+			if (s.status === 'fulfilled' || s.entitlement_granted) {
+				stopPoll()
+				onPaid()
+				return
+			}
+			if (s.status === 'closed' || s.status === 'refunded' || s.status === 'refunding') {
+				stopPoll()
+				failed.value = true
+				if (s.status === 'closed') {
+					msg.value = '订单已关闭'
+					detail.value = '订单未完成支付，请到「我的订单」查看'
+				} else if (s.status === 'refunded') {
+					msg.value = '订单已退款'
+					detail.value = '退款结果请到「我的订单」查看'
+				} else {
+					msg.value = '退款处理中'
+					detail.value = '退款结果请稍后在「我的订单」查看'
+				}
+				return
+			}
+			// created / paid 未履约：还在回调/履约窗口内继续等，超次数后停手并给出可重试入口
+			if (polls >= POLL_MAX) {
+				stopPoll()
+				failed.value = true
+				if (lastStatus === 'paid') {
+					msg.value = '支付处理中'
+					detail.value = '支付已确认，权益发放处理中，请稍后在「我的订单」查看'
+				} else {
+					msg.value = '暂未查到支付结果'
+					detail.value = '若已扣款请稍后在「我的订单」查看，或点击下方按钮重新查询'
+				}
+				return
+			}
+			msg.value = `订单状态确认中（${polls}/${POLL_MAX}）`
+			timer = setTimeout(poll, POLL_INTERVAL) as unknown as number
+		}).catch((e: unknown) => {
+			if (destroyed) return
+			// 订单不存在/无权查看（40401）、限流（42901）等确定性错误：立即停手，不空转
+			stopPoll()
+			failed.value = true
+			msg.value = queryErrorMessage(e)
+			detail.value = ''
+		})
+	}
+
+	/** 旧调用方只传 order_no：用 GET /orders 分页匹配订单号换算 order_id；查不到给出可读提示 */
+	function resolveOrderIdByNo(orderNo: string): void {
+		if (orderNo === '') return
+		failed.value = false
+		msg.value = '正在查询订单'
+		detail.value = ''
+		expireText.value = ''
+		let page = 1
+		const step = (): void => {
+			if (destroyed) return
+			listMyOrders({ page: page, page_size: ORDER_NO_SCAN_PAGE_SIZE }, { toastError: false }).then((r) => {
+				if (destroyed) return
+				const rows = r.list || []
+				for (let i = 0; i < rows.length; i++) {
+					if (rows[i].order_no === orderNo) {
+						orderId.value = rows[i].order_id
+						pendingOrderNo.value = ''
+						polls = 0
+						lastStatus = ''
+						failed.value = false
+						msg.value = '订单状态确认中'
+						poll()
+						return
+					}
+				}
+				const total = Number(r.total ?? 0)
+				if (page * ORDER_NO_SCAN_PAGE_SIZE >= total || page >= ORDER_NO_SCAN_MAX_PAGES) {
+					failed.value = true
+					msg.value = '暂不支持按订单号查询'
+					detail.value = '请到「我的订单」查看支付结果；专题订单请返回专题页查看解锁状态'
+					return
+				}
+				page = page + 1
+				step()
+			}).catch((e: unknown) => {
+				if (destroyed) return
+				failed.value = true
+				msg.value = queryErrorMessage(e)
+				detail.value = ''
+			})
+		}
+		step()
+	}
+
+	function retryQuery(): void {
+		if (orderId.value <= 0 && pendingOrderNo.value === '') return
+		stopPoll()
+		polls = 0
+		lastStatus = ''
+		failed.value = false
+		detail.value = ''
+		expireText.value = ''
+		if (orderId.value > 0) {
+			msg.value = '订单状态确认中'
+			poll()
+			return
+		}
+		resolveOrderIdByNo(pendingOrderNo.value)
+	}
+
+	function goPurchased(): void {
+		if (orderType.value === 'vip') {
+			uni.navigateTo({ url: '/pages/vip/index' })
+			return
+		}
+		uni.navigateTo({ url: '/pagesSub/trade/purchased' })
+	}
+
+	function goHome(): void {
+		uni.switchTab({ url: '/pages/index/index' })
+	}
+
+	onLoad((opts) => {
+		userStore.hydrate()
+		const raw = opts && opts.order_id !== undefined && opts.order_id !== null ? String(opts.order_id) : ''
+		const parsed = Number(raw)
+		orderId.value = isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 0
+		const orderNo = opts && opts.order_no !== undefined && opts.order_no !== null ? String(opts.order_no) : ''
+		if (orderId.value <= 0) {
+			if (orderNo !== '') {
+				pendingOrderNo.value = orderNo
+				resolveOrderIdByNo(orderNo)
+				return
+			}
+			failed.value = true
+			msg.value = '缺少订单信息'
+			detail.value = '请到「我的订单」查看支付结果'
+			return
+		}
+		poll()
+	})
+
+	onUnload(() => {
+		destroyed = true
+		stopPoll()
+	})
+</script>
+
+<style>
+	.page { flex-direction: column; height: 100%; background-color: var(--color-bg-page); }
+	.result { flex-direction: column; align-items: center; padding: 72px var(--gap-lg) 0 var(--gap-lg); }
+	.icon { font-size: 56px; font-weight: bold; }
+	.icon-success { color: var(--color-success); }
+	.icon-fail { color: var(--color-warning); }
+	.icon-wait { color: var(--color-brand); }
+	.title { font-size: var(--font-xl); color: var(--color-text-main); font-weight: bold; margin-top: var(--gap-lg); }
+	.desc { font-size: var(--font-base); color: var(--color-text-content); margin-top: var(--gap-sm); }
+	.detail { font-size: var(--font-sm); color: var(--color-text-tips); margin-top: var(--gap-sm); text-align: center; }
+	.expire { font-size: var(--font-sm); color: var(--color-text-tips); margin-top: var(--gap-xs); }
+	.actions { flex-direction: column; padding: 40px var(--gap-xl) 0 var(--gap-xl); }
+	.btn { flex-direction: row; align-items: center; justify-content: center; background-color: var(--color-brand); border-radius: var(--radius-pill); height: 44px; }
+	.btn-txt { font-size: var(--font-base); color: var(--color-text-main); font-weight: bold; }
+	.btn2 { flex-direction: row; align-items: center; justify-content: center; border-radius: var(--radius-pill); height: 44px; margin-top: var(--gap-md); }
+	.btn2-txt { font-size: var(--font-base); color: var(--color-text-content); }
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.pay-page.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

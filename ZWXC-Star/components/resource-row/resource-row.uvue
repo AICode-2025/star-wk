@@ -1,0 +1,168 @@
+<template>
+	<view class="v2-row" @click="onTap">
+		<text class="v2-row-idx">{{ indexText }}</text>
+		<view class="v2-thumb" :class="thumbClass">
+			<ui-icon :name="iconName" :size="18" color="#FFFFFF" />
+		</view>
+		<view class="v2-row-main">
+			<text class="v2-row-title">{{ item.title }}</text>
+			<text v-if="summaryText !== ''" class="v2-row-summary">{{ summaryText }}</text>
+			<text class="v2-row-meta">{{ metaText }}</text>
+		</view>
+		<view class="v2-row-side">
+			<view class="v2-rr-tier" :class="tierClassValue">
+				<text class="v2-rr-tier-txt">{{ tierLabel }}</text>
+			</view>
+			<text v-if="dateText !== ''" class="v2-row-date">{{ dateText }}</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+	import type { ResourceListItem } from '../../types/resource'
+	import {
+		RESOURCE_SUBTYPE_LABELS,
+		formatDateOnly,
+		resourceTypeLabel,
+		tierKey,
+		tierText as tierTextOf,
+		typeIconName,
+		typeThumbClass
+	} from '../../common/resourceMeta'
+
+	/** 效率索引紧凑行：列表页与搜索页共用，字段仅取 openapi 公开字段 */
+	const props = defineProps<{
+		item: ResourceListItem
+		index?: number
+	}>()
+
+	const emit = defineEmits<{ (e: 'tap'): void }>()
+
+	const indexText = computed<string>(() => {
+		const n = (props.index === undefined ? 0 : props.index) + 1
+		return n < 10 ? '0' + String(n) : String(n)
+	})
+	const thumbClass = computed<string>(() => typeThumbClass(props.item.type))
+	const iconName = computed<string>(() => typeIconName(props.item.type))
+	const summaryText = computed<string>(() => {
+		const s = props.item.summary || props.item.subtitle || ''
+		return String(s).replace(/\s+/g, ' ').trim()
+	})
+	const metaText = computed<string>(() => {
+		const parts: string[] = [resourceTypeLabel(props.item.type)]
+		if (props.item.subtype) {
+			const sub = RESOURCE_SUBTYPE_LABELS[props.item.subtype]
+			if (sub !== undefined && sub !== '') parts.push(sub)
+		}
+		if (props.item.format) parts.push(String(props.item.format).toUpperCase())
+		return parts.join(' · ')
+	})
+	const tierLabel = computed<string>(() => tierTextOf(props.item))
+	const tierClassValue = computed<string>(() => 'v2-rr-tier--' + tierKey(props.item))
+	const dateText = computed<string>(() => formatDateOnly(props.item.updated_at || props.item.created_at))
+
+	function onTap(): void {
+		emit('tap')
+	}
+</script>
+
+<style>
+	.v2-row {
+		flex-direction: row;
+		align-items: center;
+		padding: var(--v2-space-5) var(--v2-space-6);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v2-line-2);
+		background-color: var(--v2-panel);
+	}
+	.v2-row-idx {
+		width: 20px;
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-faint);
+		text-align: right;
+	}
+	.v2-thumb {
+		width: 44px;
+		height: 44px;
+		margin-left: var(--v2-space-3);
+		border-radius: var(--v2-radius-md);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.v2-thumb--doc {
+		background-image: linear-gradient(140deg, var(--v2-thumb-doc-a), var(--v2-thumb-doc-b));
+	}
+	.v2-thumb--code {
+		background-image: linear-gradient(140deg, var(--v2-thumb-code-a), var(--v2-thumb-code-b));
+	}
+	.v2-thumb--media {
+		background-image: linear-gradient(140deg, var(--v2-thumb-media-a), var(--v2-thumb-media-b));
+	}
+	.v2-thumb--link {
+		background-image: linear-gradient(140deg, var(--v2-thumb-link-a), var(--v2-thumb-link-b));
+	}
+	.v2-row-main {
+		flex: 1;
+		flex-direction: column;
+		margin-left: var(--v2-space-4);
+		min-width: 0;
+	}
+	.v2-row-title {
+		font-size: var(--v2-font-base);
+		font-weight: bold;
+		color: var(--v2-ink);
+		line-height: 19px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.v2-row-summary {
+		margin-top: var(--v2-space-1);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.v2-row-meta {
+		margin-top: var(--v2-space-1);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-faint);
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.v2-row-side {
+		flex-direction: column;
+		align-items: flex-end;
+		margin-left: var(--v2-space-4);
+	}
+	.v2-rr-tier {
+		padding: var(--v2-space-1) var(--v2-space-3);
+		border-radius: var(--v2-radius-sm);
+		flex-direction: row;
+		align-items: center;
+	}
+	.v2-rr-tier--free {
+		background-color: var(--v2-free-bg);
+	}
+	.v2-rr-tier--member {
+		background-color: var(--v2-member-bg);
+	}
+	.v2-rr-tier--single {
+		background-color: var(--v2-single-bg);
+	}
+	.v2-rr-tier-txt {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-ink-2);
+	}
+	.v2-row-date {
+		margin-top: var(--v2-space-2);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-faint);
+	}
+</style>

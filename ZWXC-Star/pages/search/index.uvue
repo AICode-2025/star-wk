@@ -1,0 +1,275 @@
+<template>
+	<pc-shell :nav-back="true">
+	<view class="v2-search-page v2-tokens" :class="isPc ? 'v2-search-page--pc' : ''">
+		<view class="v2-search-top">
+			<view class="v2-search-box" :class="isPc ? 'v2-search-box--pc' : ''">
+				<ui-search
+					v-model="keyword"
+					placeholder="搜索标题、摘要或关键词"
+					:showAction="true"
+					actionText="搜索"
+					:clearabled="true"
+					:height="38"
+					bgColor="#f6f9fc"
+					:searchIconSize="18"
+					@search="onSearch"
+					@custom="onSearch"
+					@clear="onClear"
+				/>
+			</view>
+		</view>
+
+		<view class="v2-content" :class="isPc ? 'v2-content--pc' : ''">
+			<view v-if="searched" class="v2-stat-row">
+				<text class="v2-stat-txt">关键词「{{ activeKeyword }}」 · 共 {{ total }} 条结果</text>
+			</view>
+
+			<view class="v2-panel">
+				<view v-if="loading && list.length === 0" class="v2-state-wrap">
+					<ui-skeleton :rows="6" />
+				</view>
+				<view v-else-if="errorText !== '' && list.length === 0" class="v2-state-wrap">
+					<ui-error :text="errorText" @retry="retrySearch" />
+				</view>
+				<view v-else-if="!searched" class="v2-state-wrap">
+					<ui-empty mode="search" text="输入关键词，搜索免费资料" />
+				</view>
+				<view v-else-if="list.length === 0" class="v2-state-wrap">
+					<ui-empty mode="search" text="没有找到相关资源，换个关键词试试" />
+				</view>
+				<view v-else class="v2-rows">
+					<resource-row
+						v-for="(item, index) in list"
+						:key="item.resource_id"
+						:item="item"
+						:index="(page - 1) * PAGE_SIZE + index"
+						@tap="goDetail(item.resource_id)"
+					/>
+				</view>
+				<view v-if="searched && list.length > 0" class="v2-loadmore">
+					<ui-loadmore
+						:status="loadStatus"
+						:icon="true"
+						:line="true"
+						loadmoreText="加载更多"
+						loadingText="加载中..."
+						nomoreText="没有更多了"
+						@loadmore="loadMore"
+					/>
+				</view>
+			</view>
+		</view>
+	</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** C 端搜索页（V2 效率索引）
+	 *  数据源：GET /search（keyword 必填、去空白后非空）
+	 */
+	import { ref } from 'vue'
+	import { onLoad, onReachBottom } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiSearch from '../../components/ui-search/ui-search.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import ResourceRow from '../../components/resource-row/resource-row.uvue'
+	import { searchResources } from '../../api/resource'
+	import { usePc } from '../../common/usePc'
+	import type { ResourceListItem, ResourceSort } from '../../types/resource'
+
+	const { isPc } = usePc()
+	const PAGE_SIZE = 20
+	const DEFAULT_SORT: ResourceSort = 'created_at:desc'
+
+	const keyword = ref<string>('')
+	const activeKeyword = ref<string>('')
+	const list = ref<ResourceListItem[]>([])
+	const total = ref<number>(0)
+	const page = ref<number>(1)
+	const searched = ref<boolean>(false)
+	const loading = ref<boolean>(false)
+	const loadStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const errorText = ref<string>('')
+
+	let requestSeq = 0
+
+	function loadList(reset: boolean): void {
+		if (activeKeyword.value === '') return
+		if (!reset && (loading.value || loadStatus.value === 'nomore')) return
+		const seq = reset ? ++requestSeq : requestSeq
+		if (reset) {
+			page.value = 1
+			list.value = []
+			total.value = 0
+			errorText.value = ''
+		}
+		loading.value = true
+		loadStatus.value = 'loading'
+		searchResources({
+			keyword: activeKeyword.value,
+			page: page.value,
+			page_size: PAGE_SIZE,
+			sort: DEFAULT_SORT
+		})
+			.then((res) => {
+				if (seq !== requestSeq) return
+				if (reset) list.value = res.list
+				else list.value = list.value.concat(res.list)
+				total.value = res.total
+				const loaded = list.value.length
+				if (res.list.length < PAGE_SIZE || loaded >= res.total) {
+					loadStatus.value = 'nomore'
+				} else {
+					loadStatus.value = 'loadmore'
+					page.value = res.page + 1
+				}
+				errorText.value = ''
+			})
+			.catch((err: unknown) => {
+				if (seq !== requestSeq) return
+				if (reset) list.value = []
+				errorText.value = err instanceof Error ? err.message : '搜索失败'
+				loadStatus.value = 'loadmore'
+			})
+			.finally(() => {
+				if (seq !== requestSeq) return
+				loading.value = false
+			})
+	}
+
+	function doSearch(input?: string): void {
+		const raw = input === undefined ? keyword.value : input
+		const kw = raw.trim()
+		keyword.value = kw
+		if (kw === '') {
+			uni.showToast({ title: '请输入关键词', icon: 'none' })
+			searched.value = false
+			list.value = []
+			total.value = 0
+			errorText.value = ''
+			activeKeyword.value = ''
+			requestSeq++
+			return
+		}
+		activeKeyword.value = kw
+		searched.value = true
+		loadList(true)
+	}
+
+	function onSearch(value: string): void {
+		doSearch(value)
+	}
+
+	function onClear(): void {
+		keyword.value = ''
+		activeKeyword.value = ''
+		searched.value = false
+		list.value = []
+		total.value = 0
+		errorText.value = ''
+		loadStatus.value = 'loadmore'
+		requestSeq++
+	}
+
+	function retrySearch(): void {
+		if (activeKeyword.value !== '') loadList(true)
+	}
+
+	function loadMore(): void {
+		if (!searched.value || loading.value || loadStatus.value === 'nomore') return
+		loadList(false)
+	}
+
+	function goDetail(resourceId: number): void {
+		if (!resourceId) return
+		uni.navigateTo({ url: '/pages/sucai/detail?id=' + resourceId })
+	}
+
+	onLoad((opts) => {
+		const query = (opts || {}) as Record<string, string>
+		const kw = query.keyword !== undefined ? String(query.keyword) : ''
+		if (kw.trim() !== '') {
+			keyword.value = kw
+			doSearch(kw)
+		}
+	})
+
+	onReachBottom(() => {
+		loadMore()
+	})
+</script>
+
+<style>
+	.v2-search-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v2-bg);
+	}
+	.v2-search-page--pc {
+		align-items: center;
+	}
+	.v2-search-top {
+		width: 100%;
+		flex-direction: column;
+		background-color: var(--v2-panel);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v2-line);
+		padding: var(--v2-space-5) var(--v2-space-8);
+	}
+	.v2-search-box {
+		width: 100%;
+		flex-direction: column;
+	}
+	.v2-search-box--pc {
+		max-width: 720px;
+		align-self: center;
+	}
+	.v2-content {
+		flex: 1;
+		flex-direction: column;
+		padding: var(--v2-space-5) var(--v2-space-8) var(--v2-space-14) var(--v2-space-8);
+	}
+	.v2-content--pc {
+		width: 100%;
+		max-width: 720px;
+		align-self: center;
+	}
+	.v2-stat-row {
+		flex-direction: row;
+		align-items: center;
+		padding: var(--v2-space-2) 0 var(--v2-space-5) 0;
+	}
+	.v2-stat-txt {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+	}
+	.v2-panel {
+		width: 100%;
+		flex-direction: column;
+		background-color: var(--v2-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-xl);
+		overflow: hidden;
+	}
+	.v2-state-wrap {
+		flex-direction: column;
+		align-items: center;
+		padding: var(--v2-space-13) var(--v2-space-9);
+	}
+	.v2-rows {
+		width: 100%;
+		flex-direction: column;
+	}
+	.v2-loadmore {
+		height: 40px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+</style>

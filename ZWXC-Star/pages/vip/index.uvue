@@ -1,0 +1,943 @@
+<template>
+	<pc-shell>
+	<view class="v2-page v2-tokens" :class="isPc ? 'v2-page--pc' : ''">
+		<view v-if="!isPc" class="v2-detail-nav" :style="'padding-top:' + statusBarHeight + 'px;'">
+			<view class="v2-detail-nav-inner">
+				<view class="v2-nav-btn" @click="goBack">
+					<ui-icon name="arrow-left" :size="20" color="#3d4f61" />
+				</view>
+				<text class="v2-detail-nav-title">MEMBERSHIP</text>
+				<view class="v2-nav-btn" @click="goHome">
+					<ui-icon name="home" :size="19" color="#3d4f61" />
+				</view>
+			</view>
+		</view>
+		<view v-if="!isPc" class="v2-nav-holder" :style="'height:' + (44 + statusBarHeight) + 'px;'"></view>
+
+		<view class="v2-detail-wrap" :class="isPc ? 'v2-detail-wrap--pc' : ''">
+			<view class="v2-hero">
+				<text class="v2-kicker">MEMBERSHIP / 会员计划</text>
+				<text class="v2-hero-title">开通会员</text>
+				<text class="v2-hero-state">{{ memberStatusText }}</text>
+				<text v-if="memberExpireText !== ''" class="v2-hero-expire">{{ memberExpireText }}</text>
+				<view class="v2-hero-tags">
+					<view v-if="discountBadgeText !== ''" class="v2-hero-tag">
+						<text class="v2-hero-tag-txt">{{ discountBadgeText }}</text>
+					</view>
+					<view class="v2-hero-tag v2-hero-tag--plain">
+						<text class="v2-hero-tag-txt v2-hero-tag-txt--plain">无免费试用</text>
+					</view>
+					<view class="v2-hero-tag v2-hero-tag--plain">
+						<text class="v2-hero-tag-txt v2-hero-tag-txt--plain">到期不自动续费</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 免费额度：仅在接口返回 monthly_free_quota > 0 时展示，缺失不伪造 -->
+			<view v-if="quotaVisible" class="v2-quota">
+				<view class="v2-quota-head">
+					<text class="v2-quota-title">会员每月免费额度</text>
+					<text class="v2-quota-total">{{ quotaTotalText }}</text>
+				</view>
+				<view v-if="quotaUsedText !== '' || quotaRemainingText !== ''" class="v2-quota-grid">
+					<view v-if="quotaUsedText !== ''" class="v2-quota-item">
+						<text class="v2-quota-num">{{ quotaUsedText }}</text>
+						<text class="v2-quota-label">本月已用</text>
+					</view>
+					<view v-if="quotaRemainingText !== ''" class="v2-quota-item">
+						<text class="v2-quota-num">{{ quotaRemainingText }}</text>
+						<text class="v2-quota-label">本月剩余</text>
+					</view>
+				</view>
+				<text v-if="quotaResetText !== ''" class="v2-quota-reset">{{ quotaResetText }}</text>
+			</view>
+
+			<!-- 会员专区入口 -->
+			<view class="v2-zone-entry" @click="goMemberZone">
+				<view class="v2-zone-main">
+					<text class="v2-zone-kicker">MEMBER ZONE</text>
+					<text class="v2-zone-title">会员专区</text>
+					<text class="v2-zone-desc">会员期内可查看会员专享内容</text>
+				</view>
+				<view class="v2-zone-side">
+					<text class="v2-zone-link">进入专区</text>
+					<ui-icon name="arrow-right" :size="14" color="#1e5fbf" />
+				</view>
+			</view>
+
+			<view v-if="!purchaseVisible && hiddenReasonText !== ''" class="v2-notice">
+				<view class="v2-notice-head">
+					<ui-icon name="info" :size="16" color="#8a5a10" />
+					<text class="v2-notice-title">购买入口暂不可用</text>
+				</view>
+				<text class="v2-notice-txt">{{ hiddenReasonText }}</text>
+			</view>
+
+			<view v-if="actionErrorText !== ''" class="v2-action-error">
+				<text class="v2-action-error-txt">{{ actionErrorText }}</text>
+			</view>
+
+			<view class="v2-list-head">
+				<text class="v2-list-title">可选计划</text>
+				<text class="v2-list-count">共 {{ total }} 个</text>
+			</view>
+
+			<view v-if="purchaseVisible && paymentMethods.length > 0" class="v2-pay-box">
+				<text class="v2-pay-title">支付方式</text>
+				<view class="v2-pay-methods">
+					<view
+						v-for="m in paymentMethods"
+						:key="m.channel"
+						class="v2-pay-method"
+						:class="activeChannel === m.channel ? 'v2-pay-method--on' : ''"
+						@click="selectedChannel = m.channel"
+					>
+						<text class="v2-pay-method-txt" :class="activeChannel === m.channel ? 'v2-pay-method-txt--on' : ''">{{ m.label }}</text>
+					</view>
+				</view>
+				<text v-if="paymentNoteText !== ''" class="v2-pay-note">{{ paymentNoteText }}</text>
+			</view>
+
+			<view v-if="loading && plans.length === 0" class="v2-state-wrap">
+				<ui-skeleton :rows="5" />
+			</view>
+
+			<view v-else-if="errorText !== '' && plans.length === 0" class="v2-state-wrap">
+				<ui-error :text="errorText" @retry="onRetry" />
+			</view>
+
+			<view v-else-if="plans.length === 0" class="v2-state-wrap">
+				<ui-empty text="暂无可购买会员计划" />
+			</view>
+
+			<view v-else class="v2-plans">
+				<view v-for="plan in plans" :key="plan.plan_id" class="v2-plan">
+					<view class="v2-plan-main">
+						<view class="v2-plan-head">
+							<text class="v2-plan-name">{{ plan.name }}</text>
+							<view class="v2-plan-period">
+								<text class="v2-plan-period-txt">{{ periodTag(plan) }}</text>
+							</view>
+						</view>
+						<text v-if="periodDetail(plan) !== ''" class="v2-plan-cycle">{{ periodDetail(plan) }}</text>
+						<text v-if="benefitsText(plan) !== ''" class="v2-plan-benefits">{{ benefitsText(plan) }}</text>
+						<text v-if="discountBadgeText !== ''" class="v2-plan-discount">{{ discountBadgeText }}</text>
+					</view>
+					<view class="v2-plan-side">
+						<view class="v2-plan-price">
+							<text class="v2-plan-price-symbol">¥</text>
+							<text class="v2-plan-price-value">{{ priceText(plan) }}</text>
+						</view>
+						<view
+							v-if="purchaseVisible"
+							:class="'v2-buy-btn' + (payingPlanId === plan.plan_id ? ' v2-buy-btn--busy' : '')"
+							@click="onBuy(plan)"
+						>
+							<text class="v2-buy-btn-txt">{{ buyBtnText(plan) }}</text>
+						</view>
+						<text v-else class="v2-plan-hidden">暂不可购买</text>
+					</view>
+				</view>
+
+				<view v-if="plans.length > 0 && plans.length < total" class="v2-loadmore">
+					<ui-loadmore
+						:status="loadStatus"
+						:icon="true"
+						:line="true"
+						loadmoreText="加载更多"
+						loadingText="加载中..."
+						nomoreText="没有更多了"
+						@loadmore="loadMore"
+					/>
+				</view>
+			</view>
+
+			<view class="v2-foot">
+				<text class="v2-foot-txt">购买前请确认登录态与支付环境；支付结果以服务端订单状态为准。</text>
+				<text class="v2-foot-txt">微信小程序仅支持微信支付；H5 支持微信支付与支付宝；App 端购买后续开放；iOS 微信小程序不展示购买入口。</text>
+				<text class="v2-foot-txt">无免费试用，到期不自动续费；会员单篇折扣不与活动价叠加。</text>
+			</view>
+		</view>
+	</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** 会员计划页（V2 效率索引，沿用现有布局与视觉）
+	 *  数据源：GET /membership-plans（公开；金额整数分 price_cents 转元展示）
+	 *  套餐周期：duration_value / duration_unit / is_lifetime（缺失回退 duration_days）
+	 *  购买：沿用现有下单入口 POST /orders → POST /payments/jsapi/prepay → platform/pay.ts 调起支付
+	 *        → GET /orders/{id}/status 轮询 → 刷新 GET /auth/me 会员摘要。
+	 *  iOS 微信小程序按 PurchaseGuidance 隐藏购买入口（页面不写端判断）；
+	 *  H5 展示微信 + 支付宝可用方式，真实 H5 支付通道待后续接入，不发起真实扣款。
+	 */
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import { listMembershipPlans } from '../../api/membership'
+	import { ApiError } from '../../common/request'
+	import { apiErrorMessage, isAuthError } from '../../common/errorMap'
+	import { formatPriceCents, formatDateOnly } from '../../common/resourceMeta'
+	import {
+		memberDiscountLabel,
+		resolveFreeQuota,
+		resolveMemberDiscountPercent,
+		resolveMembershipPeriod,
+		type FreeQuotaView
+	} from '../../common/membership'
+	import { purchaseOrder } from '../../common/orderFlow'
+	import { usePc } from '../../common/usePc'
+	import { useUserStore } from '../../stores/user'
+	import {
+		availablePurchaseChannels,
+		canPurchase,
+		purchaseChannelLabel,
+		purchaseHiddenText as purchaseHiddenTextOf,
+		resolvePurchaseGuidance
+	} from '../../platform/pay'
+	import type { PayChannel, PurchaseGuidance } from '../../types/auth'
+	import type { MembershipPlan, MembershipPlanListData } from '../../types/trade'
+
+	interface PaymentMethodOption {
+		channel: PayChannel
+		label: string
+	}
+
+	const PAGE_SIZE = 50
+	const { isPc } = usePc()
+	const userStore = useUserStore()
+
+	const statusBarHeight = ref<number>(0)
+	const loading = ref<boolean>(true)
+	const plans = ref<MembershipPlan[]>([])
+	const total = ref<number>(0)
+	const page = ref<number>(1)
+	const loadStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const errorText = ref<string>('')
+	const plansPurchase = ref<PurchaseGuidance | null>(null)
+	const plansData = ref<MembershipPlanListData | null>(null)
+	const selectedChannel = ref<PayChannel | null>(null)
+	const paying = ref<boolean>(false)
+	const payingPlanId = ref<number>(0)
+	const actionErrorText = ref<string>('')
+	let firstShow = true
+	let requestSeq = 0
+
+	const isLogin = computed<boolean>(() => userStore.isLogin)
+	const membership = computed(() => userStore.membership)
+	const purchaseGuidance = computed<PurchaseGuidance>(() =>
+		resolvePurchaseGuidance(plansPurchase.value !== null ? plansPurchase.value : userStore.purchase)
+	)
+	const purchaseVisible = computed<boolean>(() => canPurchase(purchaseGuidance.value))
+	const hiddenReasonText = computed<string>(() => purchaseHiddenTextOf(purchaseGuidance.value))
+	const paymentMethods = computed<PaymentMethodOption[]>(() => {
+		const channels = availablePurchaseChannels(purchaseGuidance.value)
+		const out: PaymentMethodOption[] = []
+		for (let i = 0; i < channels.length; i++) {
+			const channel = channels[i]
+			out.push({ channel, label: purchaseChannelLabel(channel) })
+		}
+		return out
+	})
+	const activeChannel = computed<PayChannel | null>(() => {
+		const methods = paymentMethods.value
+		if (methods.length === 0) return null
+		if (selectedChannel.value !== null) {
+			for (let i = 0; i < methods.length; i++) {
+				if (methods[i].channel === selectedChannel.value) return selectedChannel.value
+			}
+		}
+		return methods[0].channel
+	})
+	const paymentNoteText = computed<string>(() => {
+		if (!purchaseVisible.value) return ''
+		if (activeChannel.value !== 'wechat_jsapi') return 'H5 支付通道接入中，当前仅展示可用方式，暂不发起真实扣款。'
+		return ''
+	})
+	const discountPercent = computed<number>(() =>
+		resolveMemberDiscountPercent(plans.value, plansData.value, membership.value)
+	)
+	const discountBadgeText = computed<string>(() => memberDiscountLabel(discountPercent.value))
+	const freeQuota = computed<FreeQuotaView | null>(() =>
+		resolveFreeQuota(membership.value, plansData.value)
+	)
+	const quotaVisible = computed<boolean>(() => freeQuota.value !== null)
+	const quotaTotalText = computed<string>(() => {
+		const q = freeQuota.value
+		return q !== null ? String(q.monthly_free_quota) + ' 篇 / 月' : ''
+	})
+	const quotaUsedText = computed<string>(() => {
+		const q = freeQuota.value
+		return q !== null && q.free_quota_used !== null ? String(q.free_quota_used) : ''
+	})
+	const quotaRemainingText = computed<string>(() => {
+		const q = freeQuota.value
+		return q !== null && q.free_quota_remaining !== null ? String(q.free_quota_remaining) : ''
+	})
+	const quotaResetText = computed<string>(() => {
+		const q = freeQuota.value
+		if (q === null || q.free_quota_reset_at === '') return ''
+		return '额度将于 ' + q.free_quota_reset_at + ' 重置'
+	})
+	const memberStatusText = computed<string>(() => {
+		if (membership.value !== null && membership.value.is_member) {
+			const name = membership.value.plan_name
+			return name !== null && name !== undefined && name !== '' ? '当前会员：' + name : '当前已是会员'
+		}
+		if (isLogin.value) return '尚未开通会员，选择下方计划开通'
+		return '登录后选择会员计划开通'
+	})
+	const memberExpireText = computed<string>(() => {
+		const m = membership.value
+		if (m === null || !m.is_member) return ''
+		if (m.expire_at === null || m.expire_at === undefined || m.expire_at === '') return '长期有效'
+		const dateText = formatDateOnly(m.expire_at)
+		return dateText !== '' ? '有效期至 ' + dateText : ''
+	})
+
+	function priceText(plan: MembershipPlan): string {
+		const value = formatPriceCents(plan.price_cents)
+		return value !== '' ? value : '0.00'
+	}
+
+	function periodTag(plan: MembershipPlan): string {
+		return resolveMembershipPeriod(plan).tag
+	}
+
+	function periodDetail(plan: MembershipPlan): string {
+		return resolveMembershipPeriod(plan).detail
+	}
+
+	function benefitsText(plan: MembershipPlan): string {
+		const raw = plan.benefits
+		if (raw === null || raw === undefined) return ''
+		return String(raw).replace(/\r\n/g, '\n').trim()
+	}
+
+	function buyBtnText(plan: MembershipPlan): string {
+		if (payingPlanId.value === plan.plan_id) return '处理中…'
+		return isLogin.value ? '立即购买' : '登录后购买'
+	}
+
+	function loadPlans(reset: boolean): void {
+		if (!reset && (loading.value || loadStatus.value === 'nomore')) return
+		const targetPage = reset ? 1 : page.value
+		const seq = reset ? ++requestSeq : requestSeq
+		if (reset) {
+			loading.value = true
+			errorText.value = ''
+			plans.value = []
+			page.value = 1
+			loadStatus.value = 'loadmore'
+		} else {
+			loading.value = true
+			loadStatus.value = 'loading'
+		}
+		listMembershipPlans(
+			{ page: targetPage, page_size: PAGE_SIZE },
+			{ toastError: false }
+		).then((res) => {
+			if (reset && seq !== requestSeq) return
+			plansPurchase.value = res.purchase !== undefined && res.purchase !== null ? res.purchase : null
+			plansData.value = res
+			total.value = Number(res.total || 0)
+			const rows = res.list || []
+			if (reset) {
+				plans.value = rows
+			} else {
+				plans.value = plans.value.concat(rows)
+			}
+			page.value = targetPage + 1
+			loading.value = false
+			loadStatus.value = plans.value.length >= total.value ? 'nomore' : 'loadmore'
+		}).catch((err: unknown) => {
+			if (reset && seq !== requestSeq) return
+			loading.value = false
+			loadStatus.value = 'loadmore'
+			if (isAuthError(err)) return
+			errorText.value = apiErrorMessage(err, '会员计划加载失败')
+		})
+	}
+
+	function onRetry(): void {
+		loadPlans(true)
+	}
+
+	function loadMore(): void {
+		if (loading.value || loadStatus.value === 'nomore') return
+		loadPlans(false)
+	}
+
+	function refreshMe(): void {
+		if (!userStore.isLogin) return
+		userStore.refreshMe({ toastError: false })
+	}
+
+	function goLogin(): void {
+		uni.navigateTo({
+			url: '/pages/login/index',
+			fail: () => {
+				uni.reLaunch({ url: '/pages/login/index' })
+			}
+		})
+	}
+
+	function onBuy(plan: MembershipPlan): void {
+		if (paying.value) return
+		if (!purchaseVisible.value) {
+			const message = hiddenReasonText.value !== '' ? hiddenReasonText.value : '当前端暂不支持购买'
+			uni.showToast({ title: message, icon: 'none' })
+			return
+		}
+		if (!userStore.isLogin) {
+			goLogin()
+			return
+		}
+		const channel = activeChannel.value
+		if (channel !== 'wechat_jsapi') {
+			uni.showToast({ title: 'H5 支付通道接入中，暂不支持发起支付', icon: 'none' })
+			return
+		}
+		paying.value = true
+		payingPlanId.value = plan.plan_id
+		actionErrorText.value = ''
+		purchaseOrder('vip', plan.plan_id).then((res) => {
+			if (!res.paid) {
+				if (res.cancelled) {
+					paying.value = false
+					payingPlanId.value = 0
+					uni.showToast({ title: res.message !== '' ? res.message : '已取消支付', icon: 'none' })
+					return
+				}
+				paying.value = false
+				payingPlanId.value = 0
+				actionErrorText.value = res.message
+				uni.showToast({ title: res.message !== '' ? res.message : '支付未完成', icon: 'none' })
+				if (res.message.indexOf('确认中') >= 0) loadPlans(true)
+				return
+			}
+			return userStore.refreshMe({ toastError: false }).then(() => {
+				paying.value = false
+				payingPlanId.value = 0
+				uni.showToast({ title: '会员开通成功', icon: 'success' })
+				loadPlans(true)
+			})
+		}).catch((err: unknown) => {
+			paying.value = false
+			payingPlanId.value = 0
+			if (isAuthError(err)) return
+			const message = apiErrorMessage(err, '购买失败，请稍后重试')
+			actionErrorText.value = message
+			uni.showToast({ title: message, icon: 'none' })
+			if (err instanceof ApiError && (err.code === 42205 || err.code === 42207 || err.code === 42209)) {
+				if (err.code === 42207) refreshMe()
+				loadPlans(true)
+			}
+		})
+	}
+
+	function goMemberZone(): void {
+		uni.navigateTo({ url: '/pages/member-zone/index' })
+	}
+
+	function goBack(): void {
+		const pages = getCurrentPages()
+		if (pages.length > 1) {
+			uni.navigateBack({ delta: 1 })
+			return
+		}
+		uni.switchTab({ url: '/pages/index/index' })
+	}
+
+	function goHome(): void {
+		uni.switchTab({ url: '/pages/index/index' })
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		try {
+			const info = uni.getWindowInfo()
+			statusBarHeight.value = Number(info.statusBarHeight || 0)
+		} catch (e) {
+			statusBarHeight.value = 0
+		}
+		loadPlans(true)
+		if (userStore.isLogin) refreshMe()
+	})
+
+	onShow(() => {
+		if (firstShow) {
+			firstShow = false
+			return
+		}
+		userStore.hydrate()
+		if (userStore.isLogin) refreshMe()
+		loadPlans(true)
+	})
+
+	onReachBottom(() => {
+		loadMore()
+	})
+</script>
+
+<style>
+	.v2-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v2-bg);
+	}
+	.v2-page--pc {
+		align-items: center;
+	}
+	.v2-detail-nav {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		z-index: var(--v2-z-sticky);
+		width: 100%;
+		background-color: var(--v2-panel);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v2-line);
+	}
+	.v2-detail-nav-inner {
+		width: 100%;
+		height: 44px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 var(--v2-space-5);
+	}
+	.v2-nav-btn {
+		width: 36px;
+		height: 36px;
+		border-radius: var(--v2-radius-lg);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		background-color: var(--v2-panel);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.v2-detail-nav-title {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		letter-spacing: 1px;
+	}
+	.v2-nav-holder {
+		width: 100%;
+	}
+	.v2-detail-wrap {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 var(--v2-space-8) var(--v2-space-12) var(--v2-space-8);
+	}
+	.v2-detail-wrap--pc {
+		max-width: 840px;
+		align-self: center;
+		padding: 0 var(--v2-space-11) var(--v2-space-14) var(--v2-space-11);
+	}
+	.v2-hero {
+		width: 100%;
+		flex-direction: column;
+		margin-top: var(--v2-space-8);
+		padding: var(--v2-space-9) var(--v2-space-8);
+		background-color: var(--v2-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-xl);
+	}
+	.v2-kicker {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		letter-spacing: 1px;
+	}
+	.v2-hero-title {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-3xl);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-hero-state {
+		margin-top: var(--v2-space-5);
+		font-size: var(--v2-font-base);
+		color: var(--v2-ink-2);
+		line-height: 20px;
+	}
+	.v2-hero-expire {
+		margin-top: var(--v2-space-2);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-muted);
+	}
+	.v2-hero-tags {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		margin-top: var(--v2-space-4);
+	}
+	.v2-hero-tag {
+		margin-right: var(--v2-space-3);
+		margin-top: var(--v2-space-2);
+		padding: var(--v2-space-1) var(--v2-space-4);
+		border-radius: var(--v2-radius-pill);
+		background-color: var(--v2-member-bg);
+	}
+	.v2-hero-tag--plain {
+		background-color: var(--v2-panel-2);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+	}
+	.v2-hero-tag-txt {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-member);
+		font-weight: bold;
+	}
+	.v2-hero-tag-txt--plain {
+		color: var(--v2-muted);
+		font-weight: normal;
+	}
+	.v2-notice {
+		width: 100%;
+		flex-direction: column;
+		margin-top: var(--v2-space-7);
+		padding: var(--v2-space-7);
+		background-color: var(--v2-warn-bg);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-warn-border);
+		border-radius: var(--v2-radius-lg);
+	}
+	.v2-notice-head {
+		flex-direction: row;
+		align-items: center;
+	}
+	.v2-notice-title {
+		margin-left: var(--v2-space-3);
+		font-size: var(--v2-font-base);
+		color: var(--v2-member);
+		font-weight: bold;
+	}
+	.v2-notice-txt {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-ink-2);
+		line-height: 19px;
+	}
+	.v2-action-error {
+		width: 100%;
+		margin-top: var(--v2-space-6);
+		padding: var(--v2-space-5) var(--v2-space-6);
+		background-color: var(--v2-single-bg);
+		border-radius: var(--v2-radius-md);
+	}
+	.v2-action-error-txt {
+		font-size: var(--v2-font-xs);
+		color: var(--v2-single);
+		line-height: 18px;
+	}
+	.v2-quota {
+		width: 100%;
+		flex-direction: column;
+		margin-top: var(--v2-space-7);
+		padding: var(--v2-space-7);
+		background-color: var(--v2-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-lg);
+	}
+	.v2-quota-head {
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.v2-quota-title {
+		font-size: var(--v2-font-base);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-quota-total {
+		font-size: var(--v2-font-base);
+		color: var(--v2-member);
+		font-weight: bold;
+	}
+	.v2-quota-grid {
+		flex-direction: row;
+		align-items: center;
+		margin-top: var(--v2-space-5);
+	}
+	.v2-quota-item {
+		flex: 1;
+		flex-direction: column;
+		align-items: flex-start;
+		padding: var(--v2-space-4) var(--v2-space-5);
+		margin-right: var(--v2-space-4);
+		background-color: var(--v2-panel-2);
+		border-radius: var(--v2-radius-md);
+	}
+	.v2-quota-num {
+		font-size: var(--v2-font-xl);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-quota-label {
+		margin-top: var(--v2-space-1);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+	}
+	.v2-quota-reset {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+	}
+	.v2-zone-entry {
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: var(--v2-space-7);
+		padding: var(--v2-space-7);
+		background-color: var(--v2-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-lg);
+	}
+	.v2-zone-main {
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.v2-zone-kicker {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		letter-spacing: 1px;
+	}
+	.v2-zone-title {
+		margin-top: var(--v2-space-2);
+		font-size: var(--v2-font-lg);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-zone-desc {
+		margin-top: var(--v2-space-2);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-muted);
+	}
+	.v2-zone-side {
+		flex-direction: row;
+		align-items: center;
+		margin-left: var(--v2-space-5);
+	}
+	.v2-zone-link {
+		margin-right: var(--v2-space-2);
+		font-size: var(--v2-font-sm);
+		color: var(--v2-accent);
+		font-weight: bold;
+	}
+	.v2-pay-box {
+		width: 100%;
+		flex-direction: column;
+		margin-bottom: var(--v2-space-5);
+		padding: var(--v2-space-6);
+		background-color: var(--v2-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-lg);
+	}
+	.v2-pay-title {
+		font-size: var(--v2-font-sm);
+		color: var(--v2-ink-2);
+		font-weight: bold;
+	}
+	.v2-pay-methods {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		margin-top: var(--v2-space-3);
+	}
+	.v2-pay-method {
+		margin-right: var(--v2-space-4);
+		margin-top: var(--v2-space-2);
+		padding: var(--v2-space-3) var(--v2-space-6);
+		background-color: var(--v2-panel-2);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-pill);
+	}
+	.v2-pay-method--on {
+		background-color: var(--v2-accent-soft);
+		border-color: var(--v2-accent);
+	}
+	.v2-pay-method-txt {
+		font-size: var(--v2-font-sm);
+		color: var(--v2-ink-2);
+	}
+	.v2-pay-method-txt--on {
+		color: var(--v2-accent-ink);
+		font-weight: bold;
+	}
+	.v2-pay-note {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		line-height: 17px;
+	}
+	.v2-list-head {
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: var(--v2-space-10);
+		margin-bottom: var(--v2-space-5);
+	}
+	.v2-list-title {
+		font-size: var(--v2-font-lg);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-list-count {
+		font-size: var(--v2-font-xs);
+		color: var(--v2-muted);
+	}
+	.v2-state-wrap {
+		width: 100%;
+		padding: var(--v2-space-10) 0;
+		flex-direction: column;
+		align-items: center;
+	}
+	.v2-plans {
+		width: 100%;
+		flex-direction: column;
+	}
+	.v2-plan {
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: var(--v2-space-7) var(--v2-space-7);
+		margin-bottom: var(--v2-space-5);
+		background-color: var(--v2-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-lg);
+	}
+	.v2-plan-main {
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.v2-plan-head {
+		flex-direction: row;
+		align-items: center;
+	}
+	.v2-plan-name {
+		font-size: var(--v2-font-lg);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-plan-period {
+		margin-left: var(--v2-space-4);
+		padding: var(--v2-space-1) var(--v2-space-4);
+		background-color: var(--v2-accent-soft);
+		border-radius: var(--v2-radius-sm);
+	}
+	.v2-plan-period-txt {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-accent-ink);
+		font-weight: bold;
+	}
+	.v2-plan-cycle {
+		margin-top: var(--v2-space-2);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-ink-2);
+	}
+	.v2-plan-discount {
+		margin-top: var(--v2-space-2);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-member);
+	}
+	.v2-plan-benefits {
+		margin-top: var(--v2-space-3);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-ink-2);
+		line-height: 18px;
+	}
+	.v2-plan-days {
+		margin-top: var(--v2-space-3);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+	}
+	.v2-plan-side {
+		flex-direction: column;
+		align-items: flex-end;
+		margin-left: var(--v2-space-5);
+	}
+	.v2-plan-price {
+		flex-direction: row;
+		align-items: baseline;
+	}
+	.v2-plan-price-symbol {
+		font-size: var(--v2-font-sm);
+		color: var(--v2-single);
+		font-weight: bold;
+	}
+	.v2-plan-price-value {
+		margin-left: var(--v2-space-1);
+		font-size: var(--v2-font-2xl);
+		color: var(--v2-single);
+		font-weight: bold;
+	}
+	.v2-buy-btn {
+		margin-top: var(--v2-space-4);
+		padding: var(--v2-space-3) var(--v2-space-6);
+		background-color: var(--v2-accent);
+		border-radius: var(--v2-radius-pill);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.v2-buy-btn--busy {
+		background-color: var(--v2-accent-ink);
+	}
+	.v2-buy-btn-txt {
+		font-size: var(--v2-font-sm);
+		color: var(--v2-white);
+		font-weight: bold;
+	}
+	.v2-plan-hidden {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-faint);
+	}
+	.v2-loadmore {
+		width: 100%;
+		padding: var(--v2-space-5) 0;
+	}
+	.v2-foot {
+		width: 100%;
+		flex-direction: column;
+		margin-top: var(--v2-space-10);
+		padding: var(--v2-space-6);
+		background-color: var(--v2-panel-2);
+		border-radius: var(--v2-radius-md);
+	}
+	.v2-foot-txt {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		line-height: 18px;
+	}
+</style>

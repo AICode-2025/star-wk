@@ -1,0 +1,180 @@
+<template>
+	<!-- 举报页（参考源无独立页面，按整体设计语言自建）
+	     结构：举报类型白卡列表（选中态右侧 checkmark #1a7f62）→ 补充说明 textarea 白卡
+	           → 280px 黄色药丸提交按钮 -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="report uni-app-x-tokens">
+		<view class="section">
+			<text class="section__title">请选择举报理由</text>
+		</view>
+
+		<view v-if="types.length > 0" class="type-list">
+			<view v-for="item in types" :key="item.sucai_report_type_id" class="type-item" @click="selectType(item.sucai_report_type_id)">
+				<text class="type-item__name">{{ item.sucai_report_type_name }}</text>
+				<ui-icon v-if="selectedTypeId === item.sucai_report_type_id" name="checkmark" :size="18" color="#1a7f62" />
+			</view>
+		</view>
+		<view v-else-if="!loadingTypes">
+			<ui-empty text="暂时没有可选的举报理由" />
+		</view>
+
+		<view class="section">
+			<text class="section__title">补充说明</text>
+		</view>
+
+		<view class="reason">
+			<textarea class="reason__input" v-model="reason" :maxlength="200" placeholder="请补充举报理由（选填）" placeholder-style="color:#C0C4CC" />
+			<text class="reason__count">{{ reason.length }}/200</text>
+		</view>
+
+		<view class="overlay-wrap__btn">
+			<view class="submit-btn" @click="submit">
+				<text class="submit-btn__txt">{{ submitting ? '提交中...' : '提交举报' }}</text>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref } from 'vue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import { findAllReportType } from '../../api/sucaiReportType'
+	import { addSucaiReport } from '../../api/sucaiReport'
+	import type { ReportTypeItem } from '../../api/sucaiReportType'
+
+	const sucaiId = ref<number>(0)
+	const types = ref<ReportTypeItem[]>([])
+	const selectedTypeId = ref<number>(0)
+	const reason = ref<string>('')
+	const loadingTypes = ref<boolean>(true)
+	const submitting = ref<boolean>(false)
+
+	function loadTypes(): void {
+		loadingTypes.value = true
+		findAllReportType().then((r) => {
+			types.value = r || []
+			loadingTypes.value = false
+		}).catch(() => {
+			types.value = []
+			loadingTypes.value = false
+		})
+	}
+
+	function selectType(id: number): void {
+		selectedTypeId.value = id
+	}
+
+	function submit(): void {
+		if (submitting.value) return
+		if (sucaiId.value === 0) { uni.showToast({ title: '素材参数缺失', icon: 'none' }); return }
+		if (selectedTypeId.value === 0) { uni.showToast({ title: '请选择举报理由', icon: 'none' }); return }
+		submitting.value = true
+		addSucaiReport({
+			sucai_id: sucaiId.value,
+			sucai_report_type_id: selectedTypeId.value,
+			reason: reason.value.trim()
+		}).then(() => {
+			submitting.value = false
+			uni.showToast({ title: '举报已提交', icon: 'none' })
+			uni.navigateBack()
+		}).catch(() => {
+			submitting.value = false
+		})
+	}
+
+	/** sucai_id 兼容 query 的 sucai_id 与 id 两种键（页面入口既有详情页也有旧链接） */
+	onLoad((opts) => {
+		const o = (opts || {}) as Record<string, string>
+		sucaiId.value = Number(o.sucai_id || o.id || 0)
+		loadTypes()
+	})
+</script>
+
+<style>
+	.report {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+		padding-bottom: 24px;
+	}
+	.section {
+		flex-direction: row;
+		padding: 12px 12px 8px 12px;
+	}
+	.section__title {
+		font-size: 14px;
+		color: #333333;
+		font-weight: bold;
+	}
+	.type-list {
+		flex-direction: column;
+	}
+	.type-item {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		height: 48px;
+		padding: 0 12px;
+		margin: 0 12px 8px 12px;
+		border-radius: 10px;
+		background-color: #ffffff;
+	}
+	.type-item__name {
+		font-size: 14px;
+		color: #333333;
+	}
+	.reason {
+		flex-direction: column;
+		margin: 0 12px;
+		padding: 12px;
+		border-radius: 10px;
+		background-color: #ffffff;
+	}
+	.reason__input {
+		width: 100%;
+		height: 110px;
+		font-size: 14px;
+		color: #333333;
+	}
+	.reason__count {
+		margin-top: 6px;
+		font-size: 12px;
+		color: #b5b5b5;
+		text-align: right;
+	}
+	.overlay-wrap__btn {
+		margin-top: 24px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.submit-btn {
+		width: 280px;
+		height: 44px;
+		border-radius: 25px;
+		background-color: #1a7f62;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.submit-btn__txt {
+		font-size: 16px;
+		color: #333333;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.report.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

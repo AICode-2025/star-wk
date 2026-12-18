@@ -1,0 +1,125 @@
+<template>
+	<!-- 等价 uview-ui u-loadmore（uni_modules/uview-ui/components/u-loadmore）：
+	     status=loadmore/loading/nomore；两侧 70px(=140rpx) 细线 #E6E8EB；
+	     loading 态显示 17px 旋转图标 #b7b7b7；文字 14px #606266；
+	     loadmore 态点击文案触发 loadmore 事件（参照 loadMore 方法） -->
+	<view class="ui-loadmore" :style="wrapStyle">
+		<view v-if="line" class="ui-loadmore-line"></view>
+		<view class="ui-loadmore-content">
+			<view v-if="status === 'loading' && icon" class="ui-loadmore-icon-wrap">
+				<view class="ui-loadmore-spinner" :style="spinnerStyle"></view>
+			</view>
+			<text
+				class="ui-loadmore-text"
+				:class="status === 'nomore' && isDot ? 'is-dot' : ''"
+				:style="textStyle"
+				@click="onTap"
+			>{{ showText }}</text>
+		</view>
+		<view v-if="line" class="ui-loadmore-line"></view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+
+	/** props 对齐 uview-ui u-loadmore（vendor.js:12290-12349 + 全局默认 15432-15448）
+	 *  marginTop/marginBottom 默认取 0（参照默认 10px）：H5 各调用点外层 .loadmore 容器
+	 *  已自带 30px 行高（参照侧同样在调用点传 height="30"），避免重复留白导致溢出。 */
+	const props = defineProps<{
+		status?: 'loadmore' | 'loading' | 'nomore'
+		bgColor?: string
+		icon?: boolean
+		fontSize?: number | string
+		color?: string
+		loadingIcon?: string
+		loadmoreText?: string
+		loadingText?: string
+		nomoreText?: string
+		isDot?: boolean
+		iconColor?: string
+		marginTop?: number | string
+		marginBottom?: number | string
+		height?: number | string
+		line?: boolean
+		dotText?: string
+	}>()
+
+	const emit = defineEmits<{
+		/** 参考源 loadMore：仅 loadmore 态可点 */
+		(e: 'loadmore'): void
+	}>()
+
+	const status = computed(() => props.status || 'loadmore')
+	const isDot = computed(() => props.isDot === true)
+	const showText = computed(() => {
+		if (status.value === 'loadmore') return props.loadmoreText || '加载更多'
+		if (status.value === 'loading') return props.loadingText || '正在加载...'
+		if (status.value === 'nomore' && isDot.value) return props.dotText || '●'
+		return props.nomoreText || '没有更多了'
+	})
+
+	function unit(v: number | string | undefined, fallback: number): string {
+		if (v === undefined || v === null || v === '') return fallback + 'px'
+		return typeof v === 'number' ? v + 'px' : String(v)
+	}
+
+	const wrapStyle = computed<string>(() => {
+		const bg = props.bgColor || 'transparent'
+		const h = props.height === undefined || props.height === 'auto' ? 'auto' : unit(props.height, 0)
+		return `background-color:${bg};margin-top:${unit(props.marginTop, 0)};margin-bottom:${unit(props.marginBottom, 0)};height:${h};`
+	})
+	const textStyle = computed<string>(() => {
+		const size = unit(props.fontSize, 14)
+		return `color:${props.color || '#606266'};font-size:${size};line-height:${size};`
+	})
+	const spinnerStyle = computed<string>(() => {
+		const c = props.iconColor || '#b7b7b7'
+		return `border-color:${c} ${c} ${c} transparent;`
+	})
+
+	/** 参考源 loadMore：status==='loadmore' 时才触发 loadmore */
+	function onTap(): void {
+		if (status.value === 'loadmore') emit('loadmore')
+	}
+</script>
+
+<style>
+	.ui-loadmore {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		flex: 1;
+	}
+	.ui-loadmore-line {
+		width: 70px;
+		height: 1px;
+		background-color: #e6e8eb;
+	}
+	.ui-loadmore-content {
+		margin: 0 15px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.ui-loadmore-icon-wrap {
+		margin-right: 8px;
+	}
+	.ui-loadmore-spinner {
+		width: 17px;
+		height: 17px;
+		border-radius: 9px;
+		border-width: 2px;
+		border-style: solid;
+		border-color: #b7b7b7 #b7b7b7 #b7b7b7 transparent;
+	}
+	.ui-loadmore-text {
+		font-size: 14px;
+		color: var(--color-text-content);
+	}
+	.ui-loadmore-text.is-dot {
+		font-size: 15px;
+		color: var(--color-text-tips);
+	}
+</style>

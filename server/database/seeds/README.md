@@ -1,0 +1,21 @@
+# 种子数据说明
+
+- 执行入口：`cd server && php think db:seed`（需先执行 `php think db:migrate`）。
+- 幂等、可重复执行（只补缺不覆盖）：
+  - `setting`：逐键写入会员设置 `membership_discount_percent=80`（`type=int`）、`membership_monthly_free_quota=0`（`type=int`）、`membership_free_quota_enabled=false`（`type=bool`），`version=1`；已存在的键跳过，不覆盖当前值/版本。
+  - `admin_user`：创建超管账号占位 `SEED_ADMIN_USERNAME`（默认 `admin`），`status=1`，密码使用 `password_hash` 哈希存储；账号已存在则跳过，不重置密码。
+- 超管初始密码：
+  - 配置 `SEED_ADMIN_PASSWORD` 时使用该值（命令不打印密码）；
+  - 未配置时首次运行随机生成，**仅在首次创建时打印一次**，不落库明文、不写日志、不写入种子文件。
+- 重复执行验证：两次 `db:seed` 后 `setting` 与 `admin_user` 行数不变，`admin_user.password_hash` 不变，第二次输出均为 `[skip]`。
+- 1A RBAC 种子（`AdminSeedData`，按契约 `0.6.0-stage3` 与 D-022）：
+  - `permission`：23 个权限码（含 `resource.view`、`entitlement.manage`、`setting.payment`、`admin.manage`、`role.manage`、`audit.view` 等；D-022 已移除 `resource.review`）；
+  - `role`：内置 `超管`（all）/`运营`（all，D-022 合并原内容编辑/审核员），已存在则跳过、不覆盖手工调整；
+  - `role_permission`：角色首次创建时写入默认绑定；内置角色仅对默认权限做只补缺回填（支持新增权限码，不移除人工追加权限）；
+  - `user_role`：种子超管账号无角色绑定时绑定 `超管`（避免覆盖人工调整）；
+  - `admin_profile`：为种子超管补建扩展资料行。
+- 1A 分类/标签最小种子（`ResourceSeedData`，按 `slug` 只补缺不覆盖）：
+  - `resource_category`：4 条（信息差/项目拆解/源码资源及其子分类前端源码）；
+  - `resource_tag`：3 条（AI/副业/效率工具）。
+- 说明：核心 12 表未改动；RBAC 四表与 `admin_session` 等见迁移 `20261216_0004_create_rbac_auth_tables.sql`。
+- 重置本地种子：删除对应行后重跑，或删除并重建空库；生产禁止未经确认的数据清理。

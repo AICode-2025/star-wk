@@ -1,0 +1,135 @@
+/* 星辰微库设计令牌
+ * 来源：A=PDF 截图 page-01/02/03/05（品牌黄/灰底/白卡）；
+ *       B=参考源码/梦想贩卖机…/前端/wxapp/app.wxss:277-330（uView 文本/语义色）。
+ * 规则：颜色/字号/间距/圆角/层级统一在此声明，页面禁止硬编码（AGENTS.md 4.2-9）。
+ * 作用域：page。styleIsolationVersion=2 起 H5 会把 App.uvue 的样式一并加 data-v 作用域，
+ *   挂在 class 上的令牌只有「类 + App 作用域」的元素能命中，pc-shell 等组件的内部节点命不中；
+ *   page 选择器由页面节点（H5 编译为 uni-page-body）持有令牌，整页（含组件内部）靠 CSS 变量继承生效。
+ */
+page {
+	/* 品牌 */
+	--color-brand: #1a7f62;
+	--color-brand-dark: #12604a;
+	--color-brand-light: #e8f4ef;
+	/* 背景：页面底色 #FAF6ED 唯一出处（原型 临时文件/原型/现状微调/styles.css:14）。
+	   卡片内元素颜色不跟随此值；页面根容器统一用 var(--color-bg-page)。 */
+	--color-bg-page: #f4f6f3;
+	--color-bg-card: #FFFFFF;
+	--color-bg-hover: #f8faf8;
+	/* 文本（B 源 app.wxss:316-330） */
+	--color-text-main: #17231d;
+	--color-text-content: #56665d;
+	--color-text-tips: #8b9a91;
+	--color-text-light: #C0C4CC;
+	--color-text-inverse: #FFFFFF;
+	/* 语义（基色，B 源 app.wxss:276-294） */
+	--color-primary: #1a7f62;
+	--color-success: #5AC725;
+	--color-warning: #F9AE3D;
+	--color-error: #F56C6C;
+	--color-info: #909399;
+	/* uView 语义色阶：浅色/深色/禁用态（B 源 app.wxss:176-274）
+	   light 用于浅底提示，dark 用于 hover/强调，disabled 用于禁用态；组件勿再硬编码这些值 */
+	--color-primary-light: #e8f4ef;
+	--color-warning-light: #FDF6EC;
+	--color-success-light: #F5FFF0;
+	--color-error-light: #FEF0F0;
+	--color-info-light: #F4F4F5;
+	--color-primary-dark: #12604a;
+	--color-warning-dark: #F1A532;
+	--color-success-dark: #53C21D;
+	--color-error-dark: #E45656;
+	--color-info-dark: #767A82;
+	--color-primary-disabled: #9ACAFC;
+	--color-warning-disabled: #F9D39B;
+	--color-success-disabled: #A9E08F;
+	--color-error-disabled: #F7B2B2;
+	--color-info-disabled: #C4C6C9;
+	/* 边框/分割 */
+	--color-border: #e4ebe6;
+	--color-divider: #eef3ef;
+	/* 细边框宽度：B 源 app.wxss:122-158 的 .u-border 系列统一 .5px */
+	--border-width-hairline: 0.5px;
+	/* 参考源精确色阶（wxapp 各 wxss 实测值，还原时必须逐值对齐：
+	   卡片标题 #333、信息流正文 #474747、副标题分 #a0a0a0/#b5b5b5/#939393、专题描述 #7c7c7c） */
+	--color-text-333: #333333;
+	--color-text-474747: #474747;
+	--color-text-a0: #A0A0A0;
+	--color-text-b5: #B5B5B5;
+	--color-text-939393: #939393;
+	--color-text-7c: #7C7C7C;
+	--color-text-afafaf: #AFAFAF;
+	--color-text-888: #888888;
+	--color-block-f1: #F1F1F1;
+	--color-block-ef: #EFEFEF;
+	--color-block-fa: #FAFAFA;
+	--color-border-ef: #EFEFEF;
+	--color-border-e4: #E4E4E4;
+	--color-sort-active: #1a7f62;
+	--color-mask-30: rgba(0, 0, 0, 0.3);
+	--color-mask-50: rgba(0, 0, 0, 0.5);
+	/* 参考源专用色（A=PDF page-01/10/14/15/16：深色卡、米色会员卡、浅绿/浅橙 tab） */
+	--color-dark-card: #2B2B2B;
+	--color-video-bg: #1A1A1A;
+	--color-gold-user: #E8C89A;
+	--color-gold-cover: #C9A227;
+	--color-plan-on: #f7f1e4;
+	--color-tab-green: #e8f4ef;
+	--color-tab-orange: #f7f1e4;
+	/* 字号 */
+	--font-xs: 11px;
+	--font-sm: 12px;
+	--font-base: 14px;
+	--font-md: 16px;
+	--font-lg: 18px;
+	--font-xl: 22px;
+	--font-xxl: 28px;
+	/* 间距 */
+	--gap-xs: 4px;
+	--gap-sm: 8px;
+	--gap-md: 12px;
+	--gap-lg: 16px;
+	--gap-xl: 24px;
+	/* 圆角 */
+	--radius-sm: 4px;
+	--radius-md: 8px;
+	--radius-lg: 12px;
+	--radius-pill: 999px;
+	/* tabBar（参考源 myStyle.c_nav_selected_color / c_nav_text_color 的默认值，
+	   见 wxapp/pages/index/index.wxml:129 u-tabbar activeColor/inactiveColor） */
+	--color-tab-active: #12604a;
+	--color-tab-inactive: #8b9a91;
+	/* 层级 */
+	--z-base: 0;
+	--z-sticky: 10;
+	--z-popup: 100;
+	--z-mask: 99;
+	/* 安全区/布局 */
+	--page-pad: 12px;
+	--card-pad: 12px;
+	/* PC 宽屏适配（H5 端生效，App/小程序 vapor 忽略 @media 时走 .is-pc 兜底） */
+	--pc-max-width: 480px;
+	/* H5 宽屏外壳（html/body/#app）底色：html 上拿不到 --color-bg-page 的类作用域，
+	   这里给同值别名；改页面底色时此值需同步为 --color-bg-page 的值 */
+	--pc-bg-color: #f4f6f3;
+	/* PC 品牌金色系（首页 pc-topbar/pc-hero/pc-member 等共用） */
+	--pc-gold-light: #2f9d7c;
+	--pc-gold: #1a7f62;
+	--pc-gold-dark: #12604a;
+	/* PC Hero 深色渐变 */
+	--pc-hero-a: #12604a;
+	--pc-hero-b: #1a7f62;
+	--pc-hero-c: #b08a3e;
+	/* PC Member 深色渐变 */
+	--pc-member-a: #1B1D21;
+	--pc-member-b: #2C2519;
+	--pc-member-c: #4A3A18;
+	/* PC 阴影 */
+	--pc-shadow-card: rgba(24, 28, 35, 0.05);
+	--pc-shadow-panel: rgba(24, 28, 35, 0.10);
+	/* 占位文本色（search placeholder、输入框 placeholder 等） */
+	--color-text-place: #B0B0B0;
+	/* 图标字体：参考源 uview-ui 的 uicon-iconfont（wxapp/common/vendor.js 952 行给出码位），
+	   字形文件已随项目放在 static/font/uicon.ttf，离线可用 */
+	--font-icon-family: 'uicon-iconfont';
+}

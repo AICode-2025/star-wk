@@ -1,0 +1,185 @@
+<template>
+	<!-- 专题页（保留，不再作为资讯 tab；资讯 tab 为 pages/article/index）：等价参考源 pages/index/topic.wxml（27 行）+ topic.wxss（62 行）
+	     结构：内容流卡列表（封面 widthFix + 白底内容区，圆角 10px 上/下拼接）→ loadmore → 空态
+	           → 客服浮标 → 登录弹窗 → tabBar -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page-topic uni-app-x-tokens">
+		<view class="topic-list">
+			<view v-for="(item, index) in topicList" :key="index" class="topic-item" @click="gotoSucaiList(item)">
+				<view class="topic-item__image">
+					<image class="topic-cover" :src="item._cover" mode="widthFix" />
+				</view>
+				<view class="topic-item__content">
+					<view class="topic-title-wrap">
+						<text class="topic-title">{{ item._title }}</text>
+					</view>
+					<text class="topic-desc">{{ item._desc }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="topicList.length > 0" class="loadmore">
+			<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+		</view>
+		<view v-if="topicList.length === 0">
+			<ui-empty text="暂无专题内容" />
+		</view>
+
+		<app-tabbar v-if="!isPc" :active="2" :placeholder="true" />
+		<customer-service v-if="theme.loaded" />
+		<userlogin v-model:show="showLoginModal" />
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import { hideNativeTabbar } from '../../common/tabbar'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import AppTabbar from '../../components/app-tabbar/app-tabbar.uvue'
+	import CustomerService from '../../components/customer-service/customer-service.uvue'
+	import Userlogin from '../../components/userlogin/userlogin.uvue'
+	import { useThemeStore, assetUrl } from '../../stores/theme'
+	import { useUserStore } from '../../stores/user'
+	import { findTopicList } from '../../api/sucaiTopic'
+	import { addViewLog } from '../../api/viewLog'
+	import type { TopicItem } from '../../types/models'
+
+	interface TopicRow extends TopicItem {
+		_cover: string
+		_title: string
+		_desc: string
+	}
+
+	const theme = useThemeStore()
+	const userStore = useUserStore()
+
+	const LIMIT = 10
+	const topicList = ref<TopicRow[]>([])
+	const page = ref<number>(1)
+	const total = ref<number>(0)
+	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const showLoginModal = ref<boolean>(false)
+
+	function mapRow(raw: TopicItem): TopicRow {
+		return {
+			...raw,
+			_cover: assetUrl(String(raw.sucai_topic_cover || raw.cover || '')),
+			_title: String(raw.sucai_topic_title || raw.title || ''),
+			_desc: String(raw.sucai_topic_desc || raw.desc || '')
+		}
+	}
+
+	function getTopicList(): void {
+		status.value = 'loading'
+		findTopicList({ limit: LIMIT, page: page.value, sucai_topic_status: 1 }).then((r) => {
+			total.value = Number(r.total || 0)
+			const rows = r.data || []
+			if (rows.length > 0) {
+				rows.forEach((raw) => topicList.value.push(mapRow(raw)))
+				if (topicList.value.length >= total.value) {
+					status.value = 'nomore'
+				} else {
+					status.value = 'loadmore'
+					page.value = page.value + 1
+				}
+			} else {
+				status.value = 'nomore'
+			}
+		}).catch(() => {
+			status.value = 'nomore'
+		})
+	}
+
+	function gotoSucaiList(item: TopicRow): void {
+		uni.navigateTo({ url: '/pages/topic/detail?id=' + item.sucai_topic_id })
+	}
+
+	onLoad(() => {
+		// 参考源 topic.js:65 addViewLog({view_page:"专题页"})
+		addViewLog({ view_page: '专题页' }).catch(() => {})
+		userStore.hydrate()
+		theme.load()
+		getTopicList()
+	})
+
+	onShow(() => {
+		hideNativeTabbar()
+		userStore.hydrate()
+	})
+
+	onReachBottom(() => {
+		if (status.value === 'loadmore') getTopicList()
+	})
+</script>
+
+<style>
+	.page-topic {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+	}
+	.topic-list {
+		width: 100%;
+		margin: 12px 0;
+		flex-direction: column;
+	}
+	.topic-item {
+		margin-bottom: 12px;
+		padding: 0 12px;
+		flex-direction: column;
+	}
+	.topic-item__image {
+		flex-direction: column;
+	}
+	.topic-cover {
+		width: 100%;
+		border-top-left-radius: 10px;
+		border-top-right-radius: 10px;
+	}
+	.topic-item__content {
+		min-height: 80px;
+		margin-top: -5px;
+		background-color: #ffffff;
+		padding: 0 12px;
+		border-bottom-left-radius: 10px;
+		border-bottom-right-radius: 10px;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+		flex-direction: column;
+	}
+	.topic-title-wrap {
+		padding: 12px 0 6px 0;
+		width: 100%;
+		flex-direction: row;
+	}
+	.topic-title {
+		font-size: 16px;
+		font-weight: 700;
+		color: #333333;
+	}
+	.topic-desc {
+		width: 100%;
+		font-size: 12px;
+		color: #7c7c7c;
+		line-height: 25px;
+	}
+	.loadmore {
+		flex-direction: row;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-topic.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

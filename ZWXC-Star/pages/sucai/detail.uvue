@@ -1,0 +1,1084 @@
+<template>
+	<pc-shell>
+	<view class="v2-page v2-tokens" :class="isPc ? 'v2-page--pc' : ''">
+		<!-- 顶部返回栏（详情页 pages.json 为自定义导航）；PC 端由 pc-shell 顶栏承担 -->
+		<view v-if="!isPc" class="v2-detail-nav" :style="'padding-top:' + statusBarHeight + 'px;'">
+			<view class="v2-detail-nav-inner">
+				<view class="v2-nav-btn" @click="goBack">
+					<ui-icon name="arrow-left" :size="20" color="#3d4f61" />
+				</view>
+				<text class="v2-detail-nav-title">DOC / #{{ resourceIdText }}</text>
+				<view class="v2-nav-btn" @click="goHome">
+					<ui-icon name="home" :size="19" color="#3d4f61" />
+				</view>
+			</view>
+		</view>
+		<view v-if="!isPc" class="v2-nav-holder" :style="'height:' + (44 + statusBarHeight) + 'px;'"></view>
+
+		<view v-if="loading" class="v2-detail-wrap" :class="isPc ? 'v2-detail-wrap--pc' : ''">
+			<ui-skeleton :rows="10" />
+		</view>
+
+		<view v-else-if="notFound" class="v2-detail-wrap" :class="isPc ? 'v2-detail-wrap--pc' : ''">
+			<view class="v2-empty-box">
+				<ui-empty text="资源不存在或已下架" />
+				<view class="v2-empty-btn" @click="goBack">
+					<text class="v2-empty-btn-txt">返回上一页</text>
+				</view>
+			</view>
+		</view>
+
+		<view v-else-if="item === null" class="v2-detail-wrap" :class="isPc ? 'v2-detail-wrap--pc' : ''">
+			<ui-error :text="errorText !== '' ? errorText : '加载失败'" @retry="loadDetail" />
+		</view>
+
+		<view v-else class="v2-detail-wrap" :class="isPc ? 'v2-detail-wrap--pc' : ''">
+			<!-- 标题区 -->
+			<view class="v2-doc-head">
+				<view class="v2-doc-badges">
+					<view class="v2-detail-tier" :class="tierClassValue">
+						<text class="v2-detail-tier-txt">{{ tierLabel }}</text>
+					</view>
+					<view class="v2-kind-badge">
+						<text class="v2-kind-badge-txt">{{ storageLabel }}</text>
+					</view>
+					<text class="v2-doc-cat">{{ typeLabel }}</text>
+				</view>
+				<text class="v2-doc-title">{{ titleText }}</text>
+				<text v-if="subtitleText !== ''" class="v2-doc-subtitle">{{ subtitleText }}</text>
+				<view class="v2-doc-sub-row">
+					<text class="v2-doc-sub-txt">{{ creatorText }}</text>
+					<text class="v2-doc-sub-sep">/</text>
+					<text class="v2-doc-sub-txt">更新 {{ updatedText }}</text>
+					<text v-if="storageKindText !== ''" class="v2-doc-sub-sep">/</text>
+					<text v-if="storageKindText !== ''" class="v2-doc-sub-txt">{{ storageKindText }}</text>
+				</view>
+			</view>
+
+			<view v-if="summaryText !== ''" class="v2-summary-box">
+				<text class="v2-summary-txt">{{ summaryText }}</text>
+			</view>
+
+			<view v-if="tagList.length > 0" class="v2-tag-row">
+				<view v-for="tag in tagList" :key="tag.tag_id" class="v2-tag">
+					<text class="v2-tag-txt">#{{ tag.name }}</text>
+				</view>
+			</view>
+
+			<!-- 01 公开信息 -->
+			<view class="v2-block">
+				<view class="v2-block-head">
+					<text class="v2-block-idx">01</text>
+					<text class="v2-block-title">公开信息</text>
+				</view>
+				<view class="v2-meta-table">
+					<view v-for="row in metaRows" :key="row.label" class="v2-meta-row">
+						<text class="v2-meta-label">{{ row.label }}</text>
+						<text class="v2-meta-value">{{ row.value }}</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 02 元数据（后端可选返回，仅展示标量值） -->
+			<view v-if="metadataRows.length > 0" class="v2-block">
+				<view class="v2-block-head">
+					<text class="v2-block-idx">02</text>
+					<text class="v2-block-title">元数据</text>
+				</view>
+				<view class="v2-meta-table">
+					<view v-for="row in metadataRows" :key="row.key" class="v2-meta-row">
+						<text class="v2-meta-label">{{ row.key }}</text>
+						<text class="v2-meta-value">{{ row.value }}</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 访问说明：付费受限区 / 外链声明 / 免费说明 -->
+			<view class="v2-block">
+				<view class="v2-block-head">
+					<text class="v2-block-idx">03</text>
+					<text class="v2-block-title">访问说明</text>
+				</view>
+
+				<view v-if="requiresEntitlement" class="v2-restricted">
+					<view class="v2-restricted-head">
+						<ui-icon name="lock" :size="16" color="#8a5a10" />
+						<text class="v2-restricted-head-txt">正文与下载受权限保护 · {{ accessLabel }}</text>
+					</view>
+					<view class="v2-restricted-lines">
+						<view class="v2-restricted-line v2-restricted-line--1"></view>
+						<view class="v2-restricted-line v2-restricted-line--2"></view>
+						<view class="v2-restricted-line v2-restricted-line--3"></view>
+						<view class="v2-restricted-line v2-restricted-line--4"></view>
+						<view class="v2-restricted-line v2-restricted-line--5"></view>
+					</view>
+					<view class="v2-unlock-box">
+						<view class="v2-unlock-price">
+							<text class="v2-unlock-kicker">{{ accessKicker }}</text>
+							<text class="v2-unlock-strong">{{ unlockHeadline }}</text>
+							<text v-if="priceText !== ''" class="v2-unlock-desc">单篇价格 {{ priceText }}</text>
+							<text v-if="showMemberHint" class="v2-unlock-desc">开通会员可解锁本资源</text>
+						</view>
+						<view v-if="purchaseEntryVisible" class="v2-unlock-actions">
+							<view
+								v-if="canBuySingle"
+								:class="'v2-unlock-btn' + (buying ? ' v2-unlock-btn--busy' : '')"
+								@click="onBuyResource"
+							>
+								<text class="v2-unlock-btn-txt">{{ buying ? '正在处理…' : singleBuyText }}</text>
+							</view>
+							<view
+								v-if="canBuyVip"
+								class="v2-unlock-btn v2-unlock-btn--vip"
+								@click="onOpenVip"
+							>
+								<text class="v2-unlock-btn-txt">{{ vipBuyText }}</text>
+							</view>
+							<text v-if="!isLogin" class="v2-unlock-note">请先登录后购买或开通会员</text>
+						</view>
+						<view v-else class="v2-unlock-hidden">
+							<text class="v2-unlock-note">{{ hiddenReasonText }}</text>
+						</view>
+						<text v-if="buyErrorText !== ''" class="v2-download-msg">{{ buyErrorText }}</text>
+						<text v-if="isLinkOnly" class="v2-unlock-note">该资源为仅外链资源，本站不存储该文件，不提供站内下载。</text>
+					</view>
+				</view>
+
+				<view v-else-if="isLinkOnly && !linkOnlySupported" class="v2-notice">
+					<view class="v2-notice-head">
+						<ui-icon name="info" :size="16" color="#8a5a10" />
+						<text class="v2-notice-title">当前端暂不支持外链资源</text>
+					</view>
+					<text class="v2-notice-txt">该资源为仅外链资源（本站不存储该文件），微信小程序端不提供外链展示，请在 H5 或 App 查看。</text>
+				</view>
+
+				<view v-else class="v2-access-card">
+					<view class="v2-access-head">
+						<text class="v2-access-title">{{ accessCardTitle }}</text>
+						<text class="v2-access-badge">{{ storageLabel }}</text>
+					</view>
+					<text v-if="isLinkOnly" class="v2-access-note">该资源为仅外链资源（本站不存储该文件），不提供站内下载。</text>
+					<text v-else class="v2-access-note">{{ accessCardNote }}</text>
+					<view v-if="!isLinkOnly" class="v2-download-box">
+						<view
+							v-if="canShowDownload"
+							:class="'v2-download-btn' + (downloading ? ' v2-download-btn--busy' : '')"
+							@click="onDownload"
+						>
+							<ui-icon name="download" :size="16" color="#ffffff" />
+							<text class="v2-download-btn-txt">{{ downloading ? '正在准备下载…' : '下载资源' }}</text>
+						</view>
+						<text v-if="downloadErrorText !== ''" class="v2-download-msg">{{ downloadErrorText }}</text>
+					</view>
+				</view>
+			</view>
+
+			<text class="v2-detail-foot">星辰微库 · 资料由作者授权整理</text>
+			<view class="v2-detail-bottom-holder"></view>
+		</view>
+	</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** C 端资源详情页（V2 效率索引）
+	 *  数据源：GET /resources/{resource_id}（携带 JWT，返回 requires_entitlement/has_entitlement/purchase）；
+	 *  免费与已解锁的 hosted 资源经 GET /resources/{resource_id}/download-url 获取短时签名下载地址；
+	 *  付费未解锁：未登录先登录，已登录按 PurchaseGuidance 展示购买/开通会员入口（iOS 微信小程序隐藏入口）。
+	 *  hosted/link_only 按端差异由 platform/env 判定，下载端差异由 platform/download 收口，购买入口由 platform/pay 判定。
+	 */
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import { getResource, getResourceDownloadUrl } from '../../api/resource'
+	import { ApiError } from '../../common/request'
+	import { apiErrorMessage, isAuthError } from '../../common/errorMap'
+	import { purchaseOrder } from '../../common/orderFlow'
+	import { supportsLinkOnly } from '../../platform/env'
+	import { openDownloadUrl } from '../../platform/download'
+	import {
+		canPurchase,
+		canUseWechatJsapi,
+		purchaseHiddenText as purchaseHiddenTextOf,
+		resolvePurchaseGuidance
+	} from '../../platform/pay'
+	import { usePc } from '../../common/usePc'
+	import { useUserStore } from '../../stores/user'
+	import {
+		RESOURCE_SUBTYPE_LABELS,
+		accessModeLabel,
+		formatDateOnly,
+		formatPriceCents,
+		formatSizeBytes,
+		resourceTypeLabel,
+		storageKindLabel,
+		tierKey,
+		tierText as tierTextOf
+	} from '../../common/resourceMeta'
+	import type { ResourceDetail, TagBrief } from '../../types/resource'
+	import type { PurchaseGuidance } from '../../types/auth'
+
+	interface MetaRow {
+		label: string
+		value: string
+	}
+
+	interface MetadataRow {
+		key: string
+		value: string
+	}
+
+	const { isPc } = usePc()
+	const linkOnlySupported = supportsLinkOnly()
+	const userStore = useUserStore()
+
+	const resourceId = ref<number>(0)
+	const statusBarHeight = ref<number>(0)
+	const item = ref<ResourceDetail | null>(null)
+	const loading = ref<boolean>(true)
+	const notFound = ref<boolean>(false)
+	const errorText = ref<string>('')
+	const downloading = ref<boolean>(false)
+	const downloadBlocked = ref<boolean>(false)
+	const downloadErrorText = ref<string>('')
+	const buying = ref<boolean>(false)
+	const buyErrorText = ref<string>('')
+	let firstShow = true
+
+	const resourceIdText = computed<string>(() => (resourceId.value > 0 ? String(resourceId.value) : '—'))
+	const titleText = computed<string>(() => (item.value ? item.value.title : ''))
+	const subtitleText = computed<string>(() => {
+		const it = item.value
+		if (!it || !it.subtitle) return ''
+		return String(it.subtitle).trim()
+	})
+	const summaryText = computed<string>(() => {
+		const it = item.value
+		if (!it || !it.summary) return ''
+		return String(it.summary).trim()
+	})
+	const typeLabel = computed<string>(() => {
+		const it = item.value
+		if (!it) return ''
+		let label = resourceTypeLabel(it.type)
+		if (it.subtype) {
+			const sub = RESOURCE_SUBTYPE_LABELS[it.subtype]
+			if (sub !== undefined && sub !== '') label = label + ' · ' + sub
+		}
+		return label
+	})
+	const storageLabel = computed<string>(() => (item.value ? storageKindLabel(item.value.storage_kind) : ''))
+	const storageKindText = computed<string>(() => {
+		const it = item.value
+		if (!it || !it.storage_kind) return ''
+		return it.storage_kind === 'hosted' ? '站内托管' : '仅外链'
+	})
+	const accessLabel = computed<string>(() => (item.value ? accessModeLabel(item.value.access_mode) : ''))
+	const accessKicker = computed<string>(() => {
+		const it = item.value
+		if (!it) return ''
+		if (it.access_mode === 'single_purchase') return 'SINGLE PURCHASE'
+		if (it.access_mode === 'membership') return 'MEMBERSHIP'
+		if (it.access_mode === 'both') return 'MEMBER / SINGLE'
+		return 'ACCESS'
+	})
+	const tierLabel = computed<string>(() => (item.value ? tierTextOf(item.value) : ''))
+	const tierClassValue = computed<string>(() => 'v2-detail-tier--' + (item.value ? tierKey(item.value) : 'free'))
+	const priceText = computed<string>(() => {
+		const it = item.value
+		if (!it) return ''
+		const p = formatPriceCents(it.price_cents)
+		return p === '' ? '' : '¥' + p
+	})
+	const unlockHeadline = computed<string>(() => {
+		const it = item.value
+		if (!it) return ''
+		if (it.price_cents !== null && it.price_cents !== undefined && it.price_cents > 0) {
+			return '¥' + formatPriceCents(it.price_cents)
+		}
+		if (it.access_mode === 'membership') return '会员专享'
+		if (it.access_mode === 'single_purchase') return '单篇购买'
+		if (it.access_mode === 'both') return '会员 / 单篇'
+		return '需解锁'
+	})
+	const isLogin = computed<boolean>(() => userStore.isLogin)
+	const purchaseGuidance = computed<PurchaseGuidance>(() =>
+		resolvePurchaseGuidance(item.value !== null && item.value.purchase !== undefined ? item.value.purchase : userStore.purchase)
+	)
+	const purchaseEntryVisible = computed<boolean>(() => canPurchase(purchaseGuidance.value))
+	const hiddenReasonText = computed<string>(() => purchaseHiddenTextOf(purchaseGuidance.value))
+	const hasEntitlement = computed<boolean>(() => {
+		const it = item.value
+		if (it === null) return false
+		return it.has_entitlement === true || it.requires_entitlement === false
+	})
+	const requiresEntitlement = computed<boolean>(() => {
+		const it = item.value
+		if (it === null) return false
+		if (it.access_mode === 'free') return false
+		if (it.has_entitlement === true) return false
+		return it.requires_entitlement
+	})
+	const isLinkOnly = computed<boolean>(() => item.value !== null && item.value.storage_kind === 'link_only')
+	const showMemberHint = computed<boolean>(() => {
+		const it = item.value
+		if (it === null) return false
+		return it.access_mode === 'membership' || it.access_mode === 'both'
+	})
+	const canBuySingle = computed<boolean>(() => {
+		const it = item.value
+		if (it === null) return false
+		if (!purchaseEntryVisible.value) return false
+		return it.access_mode === 'single_purchase' || it.access_mode === 'both'
+	})
+	const canBuyVip = computed<boolean>(() => {
+		const it = item.value
+		if (it === null) return false
+		if (!purchaseEntryVisible.value) return false
+		return it.access_mode === 'membership' || it.access_mode === 'both'
+	})
+	const singleBuyText = computed<string>(() => {
+		if (!isLogin.value) return '登录后购买'
+		const p = priceText.value
+		return p !== '' ? '购买 ' + p : '购买解锁'
+	})
+	const vipBuyText = computed<string>(() => (isLogin.value ? '开通会员' : '登录后开通会员'))
+	/** 免费或已持有有效权益的 hosted 资源展示下载入口；外链 42202 不提供下载 */
+	const canShowDownload = computed<boolean>(() => {
+		const it = item.value
+		if (it === null) return false
+		if (it.storage_kind !== 'hosted') return false
+		if (!hasEntitlement.value) return false
+		return !downloadBlocked.value
+	})
+	const accessCardTitle = computed<string>(() => {
+		const it = item.value
+		if (it === null) return ''
+		if (it.storage_kind === 'link_only') return '外链资源'
+		return it.access_mode === 'free' ? '免费资源' : '已解锁资源'
+	})
+	const accessCardNote = computed<string>(() => {
+		const it = item.value
+		if (it === null) return ''
+		if (it.access_mode === 'free') {
+			return '该资源为免费站内托管资源，可获取短时签名下载地址；链接有效期约 5 分钟，请及时下载或打开。'
+		}
+		return '您已拥有该资源的有效权益，可获取短时签名下载地址；链接有效期约 5 分钟，请及时下载或打开。'
+	})
+	const creatorText = computed<string>(() => {
+		const it = item.value
+		if (!it || !it.creator_display_name || it.creator_display_name === '') return '—'
+		return it.creator_display_name
+	})
+	const categoriesText = computed<string>(() => {
+		const it = item.value
+		if (!it || !it.categories || it.categories.length === 0) return '—'
+		return it.categories.map((c) => c.name).join('、')
+	})
+	const tagsText = computed<string>(() => {
+		const it = item.value
+		if (!it || !it.tags || it.tags.length === 0) return '—'
+		return it.tags.map((t) => t.name).join('、')
+	})
+	const tagList = computed<TagBrief[]>(() => {
+		const it = item.value
+		if (!it || !it.tags) return []
+		return it.tags
+	})
+	const formatText = computed<string>(() => {
+		const it = item.value
+		if (!it || !it.format) return '—'
+		return String(it.format).toUpperCase()
+	})
+	const sizeText = computed<string>(() => {
+		const it = item.value
+		if (!it) return '—'
+		const s = formatSizeBytes(it.size_bytes)
+		return s !== '' ? s : '—'
+	})
+	const createdText = computed<string>(() => {
+		const it = item.value
+		if (!it) return '—'
+		const d = formatDateOnly(it.created_at)
+		return d !== '' ? d : '—'
+	})
+	const updatedText = computed<string>(() => {
+		const it = item.value
+		if (!it) return '—'
+		const d = formatDateOnly(it.updated_at)
+		return d !== '' ? d : '—'
+	})
+	const metaRows = computed<MetaRow[]>(() => {
+		const it = item.value
+		if (!it) return []
+		const rows: MetaRow[] = [
+			{ label: '分类', value: categoriesText.value },
+			{ label: '标签', value: tagsText.value },
+			{ label: '资源类型', value: typeLabel.value },
+			{ label: '交付形态', value: storageLabel.value },
+			{ label: '格式', value: formatText.value },
+			{ label: '创建者', value: creatorText.value },
+			{ label: '创建时间', value: createdText.value },
+			{ label: '更新时间', value: updatedText.value },
+			{ label: '权限', value: accessLabel.value },
+			{
+				label: '访问要求',
+				value: requiresEntitlement.value
+					? '需有效权益'
+					: (it.access_mode === 'free' ? '免费' : '已解锁')
+			}
+		]
+		if (sizeText.value !== '—') rows.push({ label: '文件大小', value: sizeText.value })
+		return rows
+	})
+	const metadataRows = computed<MetadataRow[]>(() => {
+		const it = item.value
+		const meta = it ? it.metadata : null
+		const rows: MetadataRow[] = []
+		if (!meta) return rows
+		for (const key in meta) {
+			const value = meta[key]
+			if (value === null || value === undefined) continue
+			if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+				rows.push({ key: key, value: String(value) })
+			}
+		}
+		return rows
+	})
+
+	function loadDetail(): void {
+		if (!resourceId.value || resourceId.value <= 0) {
+			loading.value = false
+			notFound.value = true
+			return
+		}
+		loading.value = true
+		notFound.value = false
+		errorText.value = ''
+		downloading.value = false
+		downloadBlocked.value = false
+		downloadErrorText.value = ''
+		buyErrorText.value = ''
+		getResource(resourceId.value, { toastError: false })
+			.then((res) => {
+				item.value = res
+				loading.value = false
+			})
+			.catch((err: unknown) => {
+				loading.value = false
+				if (err instanceof ApiError && (err.code === 40401 || err.httpStatus === 404)) {
+					notFound.value = true
+					return
+				}
+				errorText.value = err instanceof Error ? err.message : '加载失败'
+			})
+	}
+
+	function downloadErrorMessage(err: unknown): string {
+		if (err instanceof ApiError) {
+			if (isAuthError(err)) return '请先登录后下载。'
+			if (err.code === 42201) return '该资源为付费资源，请先购买或开通会员解锁后再下载。'
+			if (err.code === 42202) return '该资源为仅外链资源，不提供站内下载。'
+			if (err.code === 40902) return '资源文件尚未就绪，请稍后再试。'
+			if (err.code === 40401 || err.httpStatus === 404) return '资源不存在、已下架或当前端不可见。'
+			if (err.code === 40304) return '下载链接已失效或已过期，请重新点击下载。'
+			return err.message !== '' ? err.message : '获取下载地址失败，请稍后重试。'
+		}
+		if (err instanceof Error && err.message !== '') return err.message
+		return '下载失败，请稍后重试。'
+	}
+
+	function isBlockingDownloadError(err: unknown): boolean {
+		if (!(err instanceof ApiError)) return false
+		if (err.code === 42201 || err.code === 42202 || err.code === 40902 || err.code === 40401) return true
+		return err.httpStatus === 404
+	}
+
+	function onDownload(): void {
+		if (!canShowDownload.value || downloading.value || resourceId.value <= 0) return
+		downloading.value = true
+		downloadErrorText.value = ''
+		getResourceDownloadUrl(resourceId.value, { toastError: false })
+			.then((res) => {
+				const url: string = res && typeof res.url === 'string' ? res.url : ''
+				if (url === '') throw new Error('下载地址无效，请稍后重试')
+				return openDownloadUrl(url)
+			})
+			.then(() => {
+				downloading.value = false
+			})
+			.catch((err: unknown) => {
+				downloading.value = false
+				const message = downloadErrorMessage(err)
+				downloadErrorText.value = message
+				if (isBlockingDownloadError(err)) downloadBlocked.value = true
+				uni.showToast({ title: message, icon: 'none' })
+			})
+	}
+
+	function goLogin(): void {
+		uni.navigateTo({
+			url: '/pages/login/index',
+			fail: () => {
+				uni.reLaunch({ url: '/pages/login/index' })
+			}
+		})
+	}
+
+	function refreshAfterPurchase(): Promise<void> {
+		return userStore.refreshMe({ toastError: false }).then(() => {
+			loadDetail()
+		})
+	}
+
+	function onBuyResource(): void {
+		if (buying.value) return
+		const it = item.value
+		if (it === null) return
+		if (!isLogin.value) {
+			goLogin()
+			return
+		}
+		if (!canBuySingle.value) return
+		if (!canUseWechatJsapi(purchaseGuidance.value)) {
+			uni.showToast({ title: 'H5 支付通道接入中，暂不支持发起支付', icon: 'none' })
+			return
+		}
+		buying.value = true
+		buyErrorText.value = ''
+		purchaseOrder('resource', it.resource_id).then((res) => {
+			if (!res.paid) {
+				buying.value = false
+				if (res.cancelled) {
+					uni.showToast({ title: res.message !== '' ? res.message : '已取消支付', icon: 'none' })
+					return
+				}
+				buyErrorText.value = res.message
+				uni.showToast({ title: res.message !== '' ? res.message : '支付未完成', icon: 'none' })
+				if (res.message.indexOf('确认中') >= 0) {
+					refreshAfterPurchase()
+				}
+				return
+			}
+			return userStore.refreshMe({ toastError: false }).then(() => {
+				buying.value = false
+				uni.showToast({ title: '购买成功，正在刷新权益', icon: 'none' })
+				loadDetail()
+			})
+		}).catch((err: unknown) => {
+			buying.value = false
+			if (isAuthError(err)) return
+			const message = apiErrorMessage(err, '购买失败，请稍后重试')
+			buyErrorText.value = message
+			uni.showToast({ title: message, icon: 'none' })
+			if (err instanceof ApiError && err.code === 40902) {
+				refreshAfterPurchase()
+			} else if (err instanceof ApiError && err.code === 42207) {
+				loadDetail()
+			}
+		})
+	}
+
+	function onOpenVip(): void {
+		if (!isLogin.value) {
+			goLogin()
+			return
+		}
+		uni.navigateTo({ url: '/pages/vip/index' })
+	}
+
+	function goBack(): void {
+		const pages = getCurrentPages()
+		if (pages.length > 1) {
+			uni.navigateBack({ delta: 1 })
+			return
+		}
+		uni.switchTab({ url: '/pages/index/index' })
+	}
+
+	function goHome(): void {
+		uni.switchTab({ url: '/pages/index/index' })
+	}
+
+	onLoad((opts) => {
+		const query = (opts || {}) as Record<string, string>
+		resourceId.value = Number(query.id || query.resource_id || 0)
+		userStore.hydrate()
+		try {
+			const info = uni.getWindowInfo()
+			statusBarHeight.value = Number(info.statusBarHeight || 0)
+		} catch (e) {
+			statusBarHeight.value = 0
+		}
+		loadDetail()
+	})
+
+	onShow(() => {
+		if (firstShow) {
+			firstShow = false
+			return
+		}
+		userStore.hydrate()
+		if (userStore.isLogin) userStore.refreshMe({ toastError: false })
+		loadDetail()
+	})
+</script>
+
+<style>
+	.v2-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v2-bg);
+	}
+	.v2-page--pc {
+		align-items: center;
+	}
+	.v2-detail-nav {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		z-index: var(--v2-z-sticky);
+		width: 100%;
+		background-color: var(--v2-panel);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v2-line);
+	}
+	.v2-detail-nav-inner {
+		width: 100%;
+		height: 44px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 var(--v2-space-5);
+	}
+	.v2-nav-btn {
+		width: 36px;
+		height: 36px;
+		border-radius: var(--v2-radius-lg);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		background-color: var(--v2-panel);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.v2-detail-nav-title {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		letter-spacing: 1px;
+	}
+	.v2-nav-holder {
+		width: 100%;
+	}
+	.v2-detail-wrap {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 var(--v2-space-8) var(--v2-space-12) var(--v2-space-8);
+	}
+	.v2-detail-wrap--pc {
+		max-width: 840px;
+		align-self: center;
+		padding: 0 var(--v2-space-11) var(--v2-space-14) var(--v2-space-11);
+	}
+	.v2-empty-box {
+		flex-direction: column;
+		align-items: center;
+		padding-top: var(--v2-space-14);
+	}
+	.v2-empty-btn {
+		margin-top: var(--v2-space-6);
+		padding: var(--v2-space-3) var(--v2-space-9);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-md);
+		background-color: var(--v2-panel);
+	}
+	.v2-empty-btn-txt {
+		font-size: var(--v2-font-sm);
+		color: var(--v2-ink-2);
+	}
+	.v2-doc-head {
+		width: 100%;
+		flex-direction: column;
+		padding: var(--v2-space-9) 0 var(--v2-space-7) 0;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v2-line);
+	}
+	.v2-doc-badges {
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+		margin-bottom: var(--v2-space-4);
+	}
+	.v2-detail-tier {
+		padding: var(--v2-space-1) var(--v2-space-3);
+		border-radius: var(--v2-radius-sm);
+		flex-direction: row;
+		align-items: center;
+		margin-right: var(--v2-space-4);
+	}
+	.v2-detail-tier--free {
+		background-color: var(--v2-free-bg);
+	}
+	.v2-detail-tier--member {
+		background-color: var(--v2-member-bg);
+	}
+	.v2-detail-tier--single {
+		background-color: var(--v2-single-bg);
+	}
+	.v2-detail-tier-txt {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-ink-2);
+	}
+	.v2-kind-badge {
+		padding: var(--v2-space-1) var(--v2-space-3);
+		border-radius: var(--v2-radius-sm);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		background-color: var(--v2-panel-2);
+		margin-right: var(--v2-space-4);
+	}
+	.v2-kind-badge-txt {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-ink-2);
+	}
+	.v2-doc-cat {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-ink-2);
+		padding-left: var(--v2-space-4);
+		border-left-width: 1px;
+		border-left-style: solid;
+		border-left-color: var(--v2-line);
+	}
+	.v2-doc-title {
+		font-size: var(--v2-font-3xl);
+		color: var(--v2-ink);
+		font-weight: bold;
+		line-height: 32px;
+	}
+	.v2-doc-subtitle {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-base);
+		color: var(--v2-ink-2);
+		line-height: 20px;
+	}
+	.v2-doc-sub-row {
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+		margin-top: var(--v2-space-5);
+	}
+	.v2-doc-sub-txt {
+		font-size: var(--v2-font-xs);
+		color: var(--v2-muted);
+	}
+	.v2-doc-sub-sep {
+		margin: 0 var(--v2-space-3);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-faint);
+	}
+	.v2-summary-box {
+		margin-top: var(--v2-space-7);
+		padding: var(--v2-space-6) var(--v2-space-7);
+		background-color: var(--v2-panel-2);
+		border-left-width: 3px;
+		border-left-style: solid;
+		border-left-color: var(--v2-accent);
+		border-radius: 0 var(--v2-radius-lg) var(--v2-radius-lg) 0;
+	}
+	.v2-summary-txt {
+		font-size: var(--v2-font-base);
+		color: var(--v2-ink-2);
+		line-height: 23px;
+	}
+	.v2-tag-row {
+		flex-direction: row;
+		flex-wrap: wrap;
+		margin-top: var(--v2-space-6);
+	}
+	.v2-tag {
+		margin: 0 var(--v2-space-3) var(--v2-space-3) 0;
+		padding: var(--v2-space-1) var(--v2-space-3);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-sm);
+		background-color: var(--v2-panel);
+	}
+	.v2-tag-txt {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+	}
+	.v2-block {
+		width: 100%;
+		flex-direction: column;
+		margin-top: var(--v2-space-11);
+	}
+	.v2-block-head {
+		flex-direction: row;
+		align-items: center;
+		padding-bottom: var(--v2-space-4);
+		margin-bottom: var(--v2-space-6);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v2-line);
+	}
+	.v2-block-idx {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-accent);
+		letter-spacing: 1px;
+		margin-right: var(--v2-space-4);
+	}
+	.v2-block-title {
+		font-size: var(--v2-font-md);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-meta-table {
+		width: 100%;
+		flex-direction: column;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-lg);
+		overflow: hidden;
+		background-color: var(--v2-panel);
+	}
+	.v2-meta-row {
+		width: 100%;
+		flex-direction: row;
+		align-items: flex-start;
+		justify-content: space-between;
+		padding: var(--v2-space-4) var(--v2-space-6);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v2-line-2);
+	}
+	.v2-meta-label {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-faint);
+		margin-right: var(--v2-space-5);
+	}
+	.v2-meta-value {
+		flex: 1;
+		font-size: var(--v2-font-xs);
+		color: var(--v2-ink-2);
+		text-align: right;
+	}
+	.v2-restricted {
+		width: 100%;
+		flex-direction: column;
+		border-width: 1px;
+		border-style: dashed;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-xl);
+		background-color: var(--v2-panel);
+		overflow: hidden;
+	}
+	.v2-restricted-head {
+		flex-direction: row;
+		align-items: center;
+		padding: var(--v2-space-5) var(--v2-space-7);
+		background-color: var(--v2-panel-2);
+		border-bottom-width: 1px;
+		border-bottom-style: dashed;
+		border-bottom-color: var(--v2-line);
+	}
+	.v2-restricted-head-txt {
+		margin-left: var(--v2-space-3);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-ink-2);
+	}
+	.v2-restricted-lines {
+		flex-direction: column;
+		padding: var(--v2-space-9) var(--v2-space-8) var(--v2-space-2) var(--v2-space-8);
+	}
+	.v2-restricted-line {
+		height: 9px;
+		margin-bottom: var(--v2-space-4);
+		border-radius: var(--v2-radius-xs);
+		background-color: var(--v2-line-2);
+	}
+	.v2-restricted-line--1 { width: 92%; }
+	.v2-restricted-line--2 { width: 84%; }
+	.v2-restricted-line--3 { width: 96%; }
+	.v2-restricted-line--4 { width: 70%; }
+	.v2-restricted-line--5 { width: 88%; }
+	.v2-unlock-box {
+		margin: var(--v2-space-6);
+		padding: var(--v2-space-7);
+		flex-direction: column;
+		background-color: var(--v2-panel-2);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-lg);
+	}
+	.v2-unlock-price {
+		flex-direction: column;
+	}
+	.v2-unlock-kicker {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-accent);
+		letter-spacing: 1px;
+	}
+	.v2-unlock-strong {
+		margin-top: var(--v2-space-2);
+		font-size: var(--v2-font-2xl);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-unlock-desc {
+		margin-top: var(--v2-space-2);
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+	}
+	.v2-unlock-note {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-muted);
+		line-height: 18px;
+	}
+	.v2-notice {
+		width: 100%;
+		flex-direction: column;
+		padding: var(--v2-space-7);
+		background-color: var(--v2-warn-bg);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-warn-border);
+		border-radius: var(--v2-radius-lg);
+	}
+	.v2-notice-head {
+		flex-direction: row;
+		align-items: center;
+	}
+	.v2-notice-title {
+		margin-left: var(--v2-space-3);
+		font-size: var(--v2-font-base);
+		color: var(--v2-member);
+		font-weight: bold;
+	}
+	.v2-notice-txt {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-ink-2);
+		line-height: 19px;
+	}
+	.v2-access-card {
+		width: 100%;
+		flex-direction: column;
+		padding: var(--v2-space-7);
+		background-color: var(--v2-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-lg);
+	}
+	.v2-access-head {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.v2-access-title {
+		font-size: var(--v2-font-md);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-access-badge {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-ink-2);
+		padding: var(--v2-space-1) var(--v2-space-3);
+		background-color: var(--v2-panel-2);
+		border-radius: var(--v2-radius-sm);
+	}
+	.v2-access-note {
+		margin-top: var(--v2-space-5);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-muted);
+		line-height: 19px;
+	}
+	.v2-download-box {
+		width: 100%;
+		flex-direction: column;
+		margin-top: var(--v2-space-6);
+	}
+	.v2-download-btn {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 40px;
+		padding: 0 var(--v2-space-8);
+		background-color: var(--v2-accent);
+		border-radius: var(--v2-radius-md);
+	}
+	.v2-download-btn--busy {
+		background-color: var(--v2-accent-ink);
+	}
+	.v2-download-btn-txt {
+		margin-left: var(--v2-space-3);
+		font-size: var(--v2-font-md);
+		color: var(--v2-white);
+		font-weight: bold;
+	}
+	.v2-download-msg {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-single);
+		line-height: 18px;
+	}
+	.v2-detail-foot {
+		margin-top: var(--v2-space-11);
+		margin-bottom: var(--v2-space-6);
+		text-align: center;
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-faint);
+		letter-spacing: 1px;
+	}
+	.v2-detail-bottom-holder {
+		height: 40px;
+	}
+	.v2-unlock-actions {
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+		margin-top: var(--v2-space-6);
+	}
+	.v2-unlock-btn {
+		padding: var(--v2-space-3) var(--v2-space-8);
+		background-color: var(--v2-accent);
+		border-radius: var(--v2-radius-pill);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		margin-right: var(--v2-space-5);
+		margin-bottom: var(--v2-space-3);
+	}
+	.v2-unlock-btn--vip {
+		background-color: var(--v2-member);
+	}
+	.v2-unlock-btn--busy {
+		background-color: var(--v2-accent-ink);
+	}
+	.v2-unlock-btn-txt {
+		font-size: var(--v2-font-sm);
+		color: var(--v2-white);
+		font-weight: bold;
+	}
+	.v2-unlock-hidden {
+		width: 100%;
+		flex-direction: column;
+		margin-top: var(--v2-space-4);
+	}
+</style>

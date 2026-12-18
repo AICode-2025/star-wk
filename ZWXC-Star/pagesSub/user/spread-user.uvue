@@ -1,0 +1,352 @@
+<template>
+	<!-- 我的推广用户：1:1 复刻参考源 pages/my/spreadUser.wxml(58) + spreadUser.wxss(69) + spreadUser.js
+	     结构：u-alert 说明条 → u-subsection 直推/被动 → 空态 300px 或列表(头像 50 + 昵称 16px + 时间 12px) → u-loadmore -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page-spread-user uni-app-x-tokens">
+		<view v-if="alertVisible" class="alert">
+			<view class="alert__content">
+				<text class="alert__text">说明:邀请好友登录,即可锁定成为你的用户</text>
+			</view>
+			<view class="alert__close" @click="closeAlert">
+				<ui-icon name="close" :size="14" color="#C0C4CC" />
+			</view>
+		</view>
+
+		<view class="subsection">
+			<view class="subsection__bar" :class="current === 0 ? 'subsection__bar--first' : 'subsection__bar--last'" :style="barStyle"></view>
+			<view class="subsection__item subsection__item--first" @click="changeSection(0)">
+				<text :class="current === 0 ? 'subsection__txt--on' : 'subsection__txt'">{{ firstTabText }}</text>
+			</view>
+			<view class="subsection__item subsection__item--last" @click="changeSection(1)">
+				<text :class="current === 1 ? 'subsection__txt--on' : 'subsection__txt'">{{ secondTabText }}</text>
+			</view>
+		</view>
+
+		<view class="level-block">
+			<view v-if="currentList.length === 0" class="empty-wrap">
+				<ui-empty :text="emptyText" />
+			</view>
+			<view v-else class="list-block">
+				<view class="spread-user" v-for="row in currentList" :key="row.userId">
+					<view class="spread-user__item">
+						<view class="left-block">
+							<view class="headimg">
+								<image class="headimg__img" :src="row.headimg" mode="widthFix" />
+							</view>
+							<view class="content">
+								<text class="nickname">{{ row.nickname }}</text>
+							</view>
+						</view>
+						<view class="right-block">
+							<text class="rebate-time">{{ row.timeText }}</text>
+						</view>
+					</view>
+				</view>
+			</view>
+			<view v-if="currentList.length !== 0" class="loadmore">
+				<ui-loadmore :status="currentStatus" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onReachBottom } from '@dcloudio/uni-app'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import { findSpreadUserList } from '../../api/user'
+	import type { SpreadUserItem } from '../../api/user'
+	import { formatDate } from '../../common/format'
+	import { assetUrl } from '../../stores/theme'
+
+	interface SpreadRow {
+		userId: number
+		nickname: string
+		headimg: string
+		timeText: string
+	}
+
+	interface SpreadBucket {
+		userType: number
+		page: number
+		total: number
+		status: 'loadmore' | 'loading' | 'nomore'
+		rows: SpreadRow[]
+	}
+
+	const LIMIT = 10
+	const current = ref<number>(0)
+	const alertVisible = ref<boolean>(true)
+	/** 参考源 list: ['直推','被动']，首屏后被接口返回的计数改写为「直推(N人)」 */
+	const firstTabText = ref<string>('直推')
+	const secondTabText = ref<string>('被动')
+	const buckets = ref<SpreadBucket[]>([
+		{ userType: 1, page: 1, total: 0, status: 'loadmore', rows: [] },
+		{ userType: 2, page: 1, total: 0, status: 'loadmore', rows: [] }
+	])
+
+	const currentBucket = computed<SpreadBucket | null>(() => {
+		const b = buckets.value[current.value]
+		return b === undefined ? null : b
+	})
+	const currentList = computed<SpreadRow[]>(() => {
+		const b = currentBucket.value
+		return b === null ? [] : b.rows
+	})
+	const currentStatus = computed<'loadmore' | 'loading' | 'nomore'>(() => {
+		const b = currentBucket.value
+		return b === null ? 'loadmore' : b.status
+	})
+	const emptyText = computed<string>(() => (current.value === 0 ? '您暂时没有直推用户哦' : '您暂时没有被动用户哦'))
+	/** u-subsection 滑块：宽 50%（两项），位移 current*100% */
+	const barStyle = computed<string>(() => 'transform:translateX(' + String(current.value * 100) + '%);')
+
+	function toRows(rows: SpreadUserItem[]): SpreadRow[] {
+		const out: SpreadRow[] = []
+		rows.forEach((item) => {
+			const nickname = item.nickname
+			const headimg = item.headimg
+			out.push({
+				userId: Number(item.user_id || 0),
+				nickname: nickname === undefined || nickname === null ? '' : String(nickname),
+				headimg: headimg === undefined || headimg === null ? '' : assetUrl(String(headimg)),
+				timeText: formatDate(item.create_time)
+			})
+		})
+		return out
+	}
+
+	function loadPage(index: number, reset: boolean): void {
+		const b = buckets.value[index]
+		if (b === undefined) return
+		if (b.status === 'loading') return
+		if (reset) {
+			b.page = 1
+			b.rows = []
+			b.status = 'loadmore'
+		}
+		if (b.status === 'nomore') return
+		b.status = 'loading'
+		findSpreadUserList({ page: b.page, limit: LIMIT, user_type: b.userType }).then((res) => {
+			const raw = res as unknown as Record<string, unknown>
+			const rows = res.data || []
+			const total = Number(res.total || 0)
+			b.total = total
+			toRows(rows).forEach((row) => b.rows.push(row))
+			/** 参考源：直推取 childTotal、被动取 grandsonTotal（后端 User.php:581 无 grandsonTotal → 回落 total） */
+			if (index === 0) {
+				const c = raw['childTotal']
+				const n = c === undefined || c === null ? total : Number(c)
+				firstTabText.value = '直推(' + String(n) + '人)'
+			} else {
+				const g = raw['grandsonTotal']
+				const n = g === undefined || g === null ? total : Number(g)
+				secondTabText.value = '被动(' + String(n) + '人)'
+			}
+			if (b.rows.length >= total || rows.length === 0) {
+				b.status = 'nomore'
+			} else {
+				b.status = 'loadmore'
+				b.page = b.page + 1
+			}
+		}).catch(() => {
+			b.status = 'loadmore'
+		})
+	}
+
+	function changeSection(index: number): void {
+		if (current.value === index) return
+		current.value = index
+		const b = buckets.value[index]
+		if (b !== undefined && b.rows.length === 0 && b.status !== 'loading') loadPage(index, true)
+	}
+
+	function closeAlert(): void {
+		alertVisible.value = false
+	}
+
+	onLoad(() => {
+		loadPage(0, true)
+		loadPage(1, true)
+	})
+
+	onReachBottom(() => {
+		loadPage(current.value, false)
+	})
+</script>
+
+<style>
+	.page-spread-user {
+		flex-direction: column;
+		flex: 1;
+		background-color: var(--color-bg-page);
+	}
+	/* u-alert type=warning effect=light closable：padding 8px 10px；radius 4px；#fdf6ec；文字 14px #f9ae3d */
+	.alert {
+		position: relative;
+		flex-direction: row;
+		align-items: center;
+		padding: 8px 10px;
+		border-radius: 4px;
+		background-color: #fdf6ec;
+	}
+	.alert__content {
+		flex-direction: column;
+		flex: 1;
+		padding-right: 20px;
+	}
+	.alert__text {
+		font-size: 14px;
+		color: #f9ae3d;
+	}
+	.alert__close {
+		position: absolute;
+		top: 11px;
+		right: 10px;
+		flex-direction: row;
+		align-items: center;
+	}
+	/* u-subsection mode=subsection activeColor=#1a7f62：容器 30px，item flex 1，文字 12px */
+	.subsection {
+		position: relative;
+		flex-direction: row;
+		width: 100%;
+		height: 30px;
+		overflow: hidden;
+	}
+	.subsection__bar {
+		position: absolute;
+		flex-direction: row;
+		top: 0;
+		left: 0;
+		width: 50%;
+		height: 30px;
+		background-color: #1a7f62;
+		transition: transform 0.3s;
+	}
+	.subsection__bar--first {
+		border-top-left-radius: 3px;
+		border-bottom-left-radius: 3px;
+	}
+	.subsection__bar--last {
+		border-top-right-radius: 3px;
+		border-bottom-right-radius: 3px;
+	}
+	.subsection__item {
+		position: relative;
+		z-index: 1;
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 30px;
+		border: 1px solid #1a7f62;
+	}
+	.subsection__item--first {
+		border-right-width: 0;
+		border-top-left-radius: 3px;
+		border-bottom-left-radius: 3px;
+	}
+	.subsection__item--last {
+		border-top-right-radius: 3px;
+		border-bottom-right-radius: 3px;
+	}
+	.subsection__txt {
+		font-size: 12px;
+		line-height: 12px;
+		color: #303133;
+	}
+	.subsection__txt--on {
+		font-size: 12px;
+		line-height: 12px;
+		color: #ffffff;
+		font-weight: bold;
+	}
+	.level-block {
+		flex-direction: column;
+		width: 100%;
+	}
+	.empty-wrap {
+		flex-direction: column;
+		height: 300px;
+	}
+	.list-block {
+		flex-direction: column;
+		width: 100%;
+	}
+	.spread-user {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 80px;
+		margin-top: 8px;
+	}
+	.spread-user__item {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 95%;
+		height: 100%;
+		border-radius: 5px;
+		background-color: #ffffff;
+	}
+	.left-block {
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-start;
+		margin-left: 8px;
+	}
+	.headimg {
+		flex-direction: column;
+	}
+	.headimg__img {
+		width: 50px;
+		height: 50px;
+		border-radius: 3px;
+	}
+	.content {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: flex-start;
+		margin-left: 8px;
+	}
+	.nickname {
+		font-size: 16px;
+		font-weight: 900;
+		font-family: 'Microsoft YaHei';
+	}
+	.rebate-time {
+		margin-top: 6px;
+		font-size: 12px;
+		color: #e2e2e2;
+	}
+	.right-block {
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		margin-right: 8px;
+	}
+	.loadmore {
+		flex-direction: column;
+		width: 100%;
+		margin-top: 8px;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-spread-user.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

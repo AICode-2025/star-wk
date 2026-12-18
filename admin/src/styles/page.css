@@ -1,0 +1,222 @@
+/* 管理后台页面通用骨架样式（墨绿 + 香槟金令牌） */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.page-title h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-page);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: -0.2px;
+}
+
+.page-title .sub {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 11px var(--space-6);
+  border-bottom: 1px solid var(--line-2);
+}
+
+.card-head h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: var(--font-weight-strong);
+}
+
+.card-head .hint {
+  color: var(--muted);
+  font-size: var(--font-size-2xs);
+}
+
+.card-head .right {
+  margin-left: auto;
+}
+
+.card-body {
+  padding: var(--space-6);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--line-2);
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+.filter-label {
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--line-2);
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.tab-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tab-link {
+  padding: 5px 12px;
+  color: var(--text-2);
+  font-size: var(--font-size-sm);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-btn);
+  cursor: pointer;
+}
+
+.tab-link:hover {
+  color: var(--ink);
+  background: var(--nav-hover-bg);
+}
+
+.tab-link.active {
+  color: var(--primary-deep);
+  font-weight: var(--font-weight-semibold);
+  background: var(--primary-soft);
+  border-color: var(--line);
+  box-shadow: inset 0 -2px 0 var(--gold);
+}
+
+/* 顶栏/卡片通用输入焦点 */
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--primary) inset, var(--shadow-focus);
+}
+
+/* 表格圆角与表头对齐新视觉 */
+.el-table {
+  --el-table-border-color: var(--line-2);
+  border-radius: var(--radius-md);
+}
+
+.el-button {
+  border-radius: var(--radius-btn);
+}
+
+.el-dialog,
+.el-drawer {
+  --el-dialog-border-radius: var(--radius);
+}
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.empty-hint {
+  padding: var(--space-8);
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Element Plus 表格/表单局部对齐 V2 中性风格 */
+.el-table {
+  --el-table-header-bg-color: var(--panel-2);
+  --el-table-header-text-color: var(--text-2);
+  --el-table-row-hover-bg-color: var(--panel-2);
+  --el-table-border-color: var(--line-2);
+  font-size: var(--font-size-sm);
+}
+
+.el-table th.el-table__cell {
+  font-weight: var(--font-weight-semibold);
+}
+
+.el-form-item__label {
+  color: var(--text-2);
+  font-size: var(--font-size-xs);
+}
+
+.el-form-item .el-select,
+.el-form-item .el-date-editor.el-input,
+.el-form-item .el-date-editor.el-input__wrapper {
+  width: 100%;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-7);
+}
+
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 var(--space-7);
+}
+
+.form-hint {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: var(--font-size-2xs);
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .form-grid,
+  .form-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

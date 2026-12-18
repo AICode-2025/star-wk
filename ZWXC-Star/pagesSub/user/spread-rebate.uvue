@@ -1,0 +1,394 @@
+<template>
+	<!-- 推广收入：1:1 复刻参考源 pages/my/spreadMoney.wxml(64) + spreadMoney.wxss + spreadMoney.js
+	     结构：u-alert 说明条 → u-subsection 直推/被动（文案带累计收入）→ 空态 300px 或列表
+	           （头像 50 + 昵称 16px + 分润项 14px + 金额 20px #ffab23 + 时间 12px）→ u-loadmore -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page-spread-money uni-app-x-tokens">
+		<view v-if="alertVisible" class="alert">
+			<view class="alert__content">
+				<text class="alert__text">说明:你的用户付费后,你可获得对应佣金</text>
+			</view>
+			<view class="alert__close" @click="closeAlert">
+				<ui-icon name="close" :size="14" color="#C0C4CC" />
+			</view>
+		</view>
+
+		<view class="subsection">
+			<view class="subsection__bar" :class="current === 0 ? 'subsection__bar--first' : 'subsection__bar--last'" :style="barStyle"></view>
+			<view class="subsection__item subsection__item--first" @click="changeSection(0)">
+				<text :class="current === 0 ? 'subsection__txt--on' : 'subsection__txt'">{{ firstTabText }}</text>
+			</view>
+			<view class="subsection__item subsection__item--last" @click="changeSection(1)">
+				<text :class="current === 1 ? 'subsection__txt--on' : 'subsection__txt'">{{ secondTabText }}</text>
+			</view>
+		</view>
+
+		<view class="level-block">
+			<view v-if="currentList.length === 0" class="empty-wrap">
+				<ui-empty :text="emptyText" />
+			</view>
+			<view v-else class="list-block">
+				<view class="rebate-record" v-for="row in currentList" :key="row.id">
+					<view class="rebate-record__item">
+						<view class="left-block">
+							<view class="headimg">
+								<image class="headimg__img" :src="row.headimg" mode="widthFix" />
+							</view>
+							<view class="content">
+								<text class="nickname">{{ row.nickname }}</text>
+								<text class="rebate-item">{{ row.itemText }}</text>
+							</view>
+						</view>
+						<view class="right-block">
+							<view class="rebate-money">
+								<text class="rebate-money__unit">￥</text>
+								<text class="rebate-money__num">{{ row.moneyText }}</text>
+							</view>
+							<text class="rebate-time">{{ row.timeText }}</text>
+						</view>
+					</view>
+				</view>
+			</view>
+			<view v-if="currentList.length !== 0" class="loadmore">
+				<ui-loadmore :status="currentStatus" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onReachBottom } from '@dcloudio/uni-app'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import { findRebateRecordList } from '../../api/rebateRecord'
+	import { formatDate, formatMoney } from '../../common/format'
+	import { assetUrl } from '../../stores/theme'
+
+	interface RebateRow {
+		id: number
+		nickname: string
+		headimg: string
+		itemText: string
+		moneyText: string
+		timeText: string
+	}
+
+	interface RebateBucket {
+		rebateType: number
+		page: number
+		status: 'loadmore' | 'loading' | 'nomore'
+		rows: RebateRow[]
+	}
+
+	const LIMIT = 10
+	const current = ref<number>(0)
+	const alertVisible = ref<boolean>(true)
+	/** 首屏后被接口改写为「直推(￥X)」「被动(￥X)」 */
+	const firstTabText = ref<string>('直推')
+	const secondTabText = ref<string>('被动')
+	const buckets = ref<RebateBucket[]>([
+		{ rebateType: 1, page: 1, status: 'loadmore', rows: [] },
+		{ rebateType: 2, page: 1, status: 'loadmore', rows: [] }
+	])
+
+	const currentBucket = computed<RebateBucket | null>(() => {
+		const b = buckets.value[current.value]
+		return b === undefined ? null : b
+	})
+	const currentList = computed<RebateRow[]>(() => {
+		const b = currentBucket.value
+		return b === null ? [] : b.rows
+	})
+	const currentStatus = computed<'loadmore' | 'loading' | 'nomore'>(() => {
+		const b = currentBucket.value
+		return b === null ? 'loadmore' : b.status
+	})
+	const emptyText = computed<string>(() => (current.value === 0 ? '您暂时没有直推收入哦' : '您暂时没有被动收入哦'))
+	const barStyle = computed<string>(() => 'transform:translateX(' + String(current.value * 100) + '%);')
+
+	/** 参考源 filters.substr：>10 截前 10 字 + '...'（用 slice 等价替代已废弃的 substr） */
+	function subText(v: string): string {
+		return v.length > 10 ? v.slice(0, 10) + '...' : v
+	}
+
+	/** 参考源 $u.timeFormat(rebate_time,'mm-dd h:M')：无年份，等价于 formatDate 去掉 'YYYY-' */
+	function shortTime(ts: number | string | undefined): string {
+		const full = formatDate(ts)
+		return full.length > 10 ? full.slice(5) : full
+	}
+
+	function toRows(rows: Array<Record<string, unknown>>): RebateRow[] {
+		const out: RebateRow[] = []
+		rows.forEach((item) => {
+			const user = item['user'] as Record<string, unknown> | undefined
+			const nickname = user === undefined || user === null ? undefined : user['nickname']
+			const headimg = user === undefined || user === null ? undefined : user['headimg']
+			const itemRaw = item['rebate_item']
+			const timeRaw = item['rebate_time'] !== undefined && item['rebate_time'] !== null ? item['rebate_time'] : item['create_time']
+			out.push({
+				id: Number(item['rebate_record_id'] || 0),
+				nickname: nickname === undefined || nickname === null ? '未知' : String(nickname),
+				headimg: headimg === undefined || headimg === null ? '' : assetUrl(String(headimg)),
+				itemText: itemRaw === undefined || itemRaw === null ? '' : subText(String(itemRaw)),
+				/** §3.5 金额双路径之一：单条用 rebate_money 的两位小数字符串 */
+				moneyText: formatMoney(item['rebate_money'] as number | string | undefined),
+				timeText: shortTime(timeRaw as number | string | undefined)
+			})
+		})
+		return out
+	}
+
+	function loadPage(index: number, reset: boolean): void {
+		const b = buckets.value[index]
+		if (b === undefined) return
+		if (b.status === 'loading') return
+		if (reset) {
+			b.page = 1
+			b.rows = []
+			b.status = 'loadmore'
+		}
+		if (b.status === 'nomore') return
+		/** 参考源 loadmore() 先置 'loading' 再拉 */
+		b.status = 'loading'
+		findRebateRecordList({ page: b.page, limit: LIMIT, rebate_type: b.rebateType }).then((res) => {
+			const raw = res as unknown as Record<string, unknown>
+			const rows = (res.data || []) as unknown as Array<Record<string, unknown>>
+			const total = Number(res.total || 0)
+			toRows(rows).forEach((row) => b.rows.push(row))
+			/** §3.5 金额双路径之二：tab 用 totalMoney 的两位小数字符串；
+			    参考源 spreadMoney.js:108-111 两个 tab 都取同一份 totalMoney */
+			if (b.page === 1) {
+				const tm = raw['totalMoney'] !== undefined && raw['totalMoney'] !== null ? raw['totalMoney'] : raw['total_money']
+				const money = formatMoney(tm as number | string | undefined)
+				if (index === 0) {
+					firstTabText.value = '直推(￥' + money + ')'
+				} else {
+					secondTabText.value = '被动(￥' + money + ')'
+				}
+			}
+			if (b.rows.length >= total || rows.length === 0) {
+				b.status = 'nomore'
+			} else {
+				b.status = 'loadmore'
+				b.page = b.page + 1
+			}
+		}).catch(() => {
+			b.status = 'loadmore'
+		})
+	}
+
+	function changeSection(index: number): void {
+		if (current.value === index) return
+		current.value = index
+		const b = buckets.value[index]
+		if (b !== undefined && b.rows.length === 0 && b.status !== 'loading') loadPage(index, true)
+	}
+
+	function closeAlert(): void {
+		alertVisible.value = false
+	}
+
+	onLoad(() => {
+		loadPage(0, true)
+		loadPage(1, true)
+	})
+
+	onReachBottom(() => {
+		loadPage(current.value, false)
+	})
+</script>
+
+<style>
+	.page-spread-money {
+		flex-direction: column;
+		flex: 1;
+		background-color: var(--color-bg-page);
+	}
+	.alert {
+		position: relative;
+		flex-direction: row;
+		align-items: center;
+		padding: 8px 10px;
+		border-radius: 4px;
+		background-color: #fdf6ec;
+	}
+	.alert__content {
+		flex-direction: column;
+		flex: 1;
+		padding-right: 20px;
+	}
+	.alert__text {
+		font-size: 14px;
+		color: #f9ae3d;
+	}
+	.alert__close {
+		position: absolute;
+		top: 11px;
+		right: 10px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.subsection {
+		position: relative;
+		flex-direction: row;
+		width: 100%;
+		height: 30px;
+		overflow: hidden;
+	}
+	.subsection__bar {
+		position: absolute;
+		flex-direction: row;
+		top: 0;
+		left: 0;
+		width: 50%;
+		height: 30px;
+		background-color: #1a7f62;
+		transition: transform 0.3s;
+	}
+	.subsection__bar--first {
+		border-top-left-radius: 3px;
+		border-bottom-left-radius: 3px;
+	}
+	.subsection__bar--last {
+		border-top-right-radius: 3px;
+		border-bottom-right-radius: 3px;
+	}
+	.subsection__item {
+		position: relative;
+		z-index: 1;
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 30px;
+		border: 1px solid #1a7f62;
+	}
+	.subsection__item--first {
+		border-right-width: 0;
+		border-top-left-radius: 3px;
+		border-bottom-left-radius: 3px;
+	}
+	.subsection__item--last {
+		border-top-right-radius: 3px;
+		border-bottom-right-radius: 3px;
+	}
+	.subsection__txt {
+		font-size: 12px;
+		line-height: 12px;
+		color: #303133;
+	}
+	.subsection__txt--on {
+		font-size: 12px;
+		line-height: 12px;
+		color: #ffffff;
+		font-weight: bold;
+	}
+	.level-block {
+		flex-direction: column;
+		width: 100%;
+	}
+	.empty-wrap {
+		flex-direction: column;
+		height: 300px;
+	}
+	.list-block {
+		flex-direction: column;
+		width: 100%;
+	}
+	.rebate-record {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 80px;
+		margin-top: 8px;
+	}
+	.rebate-record__item {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 95%;
+		height: 100%;
+		border-radius: 5px;
+		background-color: #ffffff;
+	}
+	.left-block {
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-start;
+		margin-left: 8px;
+	}
+	.headimg {
+		flex-direction: column;
+	}
+	.headimg__img {
+		width: 50px;
+		height: 50px;
+		border-radius: 3px;
+	}
+	.content {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: flex-start;
+		margin-left: 8px;
+	}
+	.nickname {
+		font-size: 16px;
+		font-weight: 900;
+		font-family: 'Microsoft YaHei';
+	}
+	.rebate-item {
+		margin-top: 7px;
+		font-size: 14px;
+		color: #cbcbcb;
+	}
+	.right-block {
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		margin-right: 8px;
+	}
+	.rebate-money {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.rebate-money__unit {
+		font-size: 12px;
+		color: #e2e2e2;
+	}
+	.rebate-money__num {
+		margin-left: 4px;
+		font-size: 20px;
+		font-weight: 900;
+		font-family: 'Microsoft YaHei';
+		color: #ffab23;
+	}
+	.rebate-time {
+		margin-top: 6px;
+		font-size: 12px;
+		color: #e2e2e2;
+	}
+	.loadmore {
+		flex-direction: column;
+		width: 100%;
+		margin-top: 8px;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-spread-money.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

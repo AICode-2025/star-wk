@@ -1,0 +1,169 @@
+<template>
+	<view class="tabbar-wrap">
+		<view v-if="placeholder" :style="'height:' + totalHeight + 'px'"></view>
+		<view class="tabbar">
+			<view class="bar">
+				<view v-for="(nav, i) in navList" :key="i" class="item" @click="switchTo(i)">
+					<view class="icon-box" :class="i === activeIndex ? 'icon-box--on' : ''">
+						<image
+							v-if="navSrc(nav, i) !== ''"
+							class="icon"
+							:src="navSrc(nav, i)"
+							mode="aspectFit"
+						></image>
+						<ui-icon
+							v-else
+							:name="nav.fallbackIcon"
+							:size="22"
+							:color="i === activeIndex ? activeColor : inactiveColor"
+						></ui-icon>
+					</view>
+					<text :style="labelStyle(i)" class="label">{{ nav.text }}</text>
+				</view>
+			</view>
+			<view :style="'height:' + safeBottom + 'px'" class="safe-bottom"></view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed, ref } from 'vue'
+	import { useThemeStore } from '../../stores/theme'
+	import { hideNativeTabbar } from '../../common/tabbar'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+
+	/** tabBar 四项顺序与 pages.json tabBar.list 一致：首页(0) / 素材(1) / 资讯(2) / 我的(3)
+	 * 文案与图标优先取后台 myStyle（txt_*_text / ic_*_inactive|active），无配置时用 ui-icon 字形兜底；
+	 * 选中/未选中色取 c_nav_selected_color / c_nav_text_color。
+	 */
+	const props = defineProps<{ active: number; placeholder?: boolean }>()
+
+	const theme = useThemeStore()
+
+	interface NavItem {
+		text: string
+		pagePath: string
+		iconPath: string
+		selectedIconPath: string
+		fallbackIcon: string
+	}
+
+	const navList = computed<NavItem[]>(() => [
+		{
+			text: theme.s('txt_index_text', '首页'),
+			pagePath: '/pages/index/index',
+			iconPath: theme.img('ic_index_inactive'),
+			selectedIconPath: theme.img('ic_index_active'),
+			fallbackIcon: 'home'
+		},
+		{
+			text: theme.s('txt_sucai_text', '素材'),
+			pagePath: '/pages/sucai/index',
+			iconPath: theme.img('ic_sucai_inactive'),
+			selectedIconPath: theme.img('ic_sucai_active'),
+			fallbackIcon: 'level'
+		},
+		{
+			text: theme.s('txt_news_text', '资讯'),
+			pagePath: '/pages/article/index',
+			iconPath: theme.img('ic_news_inactive'),
+			selectedIconPath: theme.img('ic_news_active'),
+			fallbackIcon: 'file-text'
+		},
+		{
+			text: theme.s('txt_my_text', '我的'),
+			pagePath: '/pages/mine/index',
+			iconPath: theme.img('ic_my_inactive'),
+			selectedIconPath: theme.img('ic_my_active'),
+			fallbackIcon: 'account'
+		}
+	])
+
+	const activeIndex = computed<number>(() => props.active)
+	const activeColor = computed<string>(() => theme.s('c_nav_selected_color', '#12604a'))
+	const inactiveColor = computed<string>(() => theme.s('c_nav_text_color', '#8b9a91'))
+
+	/** 安全区：Android 多为 0，iPhone 带 Home 指示条为 34px */
+	const safeBottom = ref<number>(0)
+	const info = uni.getWindowInfo()
+	if (info.safeAreaInsets) safeBottom.value = info.safeAreaInsets.bottom
+	/** 栏高 56px（微调后），占位由组件 placeholder 自身撑高，页面不再额外放 .tabbar-holder */
+	const totalHeight = computed<number>(() => 56 + safeBottom.value)
+
+	/** 原生层隐藏：各 tab 页 onShow 调 common/tabbar.ts 的 hideNativeTabbar()；
+	 *  组件挂载时再兜底一次，避免原生 tabBar 与自绘层叠成两条；
+	 *  非 tab 页（如专题页复用本组件）由 hideNativeTabbar 内部跳过并静默。 */
+	hideNativeTabbar()
+
+	function navSrc(nav: NavItem, i: number): string {
+		return i === props.active ? nav.selectedIconPath : nav.iconPath
+	}
+
+	function labelStyle(i: number): string {
+		const color = i === props.active ? activeColor.value : inactiveColor.value
+		return 'margin-top:2px;font-size:12px;font-weight:' + (i === props.active ? 'bold' : 'normal') + ';color:' + color + ';'
+	}
+
+	function switchTo(i: number): void {
+		if (i === props.active) return
+		const target = navList.value[i]
+		if (!target) return
+		uni.switchTab({ url: target.pagePath })
+	}
+</script>
+
+<style>
+	/* 数值来自 wxapp/uni_modules/uview-ui/components/u-tabbar(-item)：
+	   栏高 50px→56px（微调）、白底、icon 容器 150rpx 居中、文字 12px 上边距 2px、底部安全区独立一段
+	   微调：去掉顶部分割线改为柔和上投影，选中项图标加浅黄圆角底、文字加粗 */
+	.tabbar-wrap { flex-direction: column; --z-tabbar: 40; }
+	.tabbar {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: var(--z-tabbar);
+		flex-direction: column;
+		background-color: #ffffff;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #e4ebe6;
+	}
+	.bar {
+		flex-direction: row;
+		height: 56px;
+		background-color: #ffffff;
+	}
+	.item {
+		flex: 1;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.icon-box {
+		flex-direction: row;
+		justify-content: center;
+		align-items: center;
+		/* 参考源 u-tabbar-item__icon 的 150rpx（750 基准）≈ 75px */
+		width: 75px;
+		height: 24px;
+	}
+	.icon-box--on {
+		width: 34px;
+		height: 24px;
+		border-radius: 8px;
+		background-color: #e8f4ef;
+	}
+	.icon {
+		width: 24px;
+		height: 24px;
+	}
+	.label {
+		margin-top: 2px;
+		font-size: 12px;
+		color: var(--color-tab-inactive);
+	}
+	.safe-bottom {
+		background-color: var(--color-bg-card);
+	}
+</style>

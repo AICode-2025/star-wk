@@ -1,0 +1,1406 @@
+<template>
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page-write uni-app-x-tokens">
+		<!-- 标题条（参考源 .sucai-title，黄底黑字） -->
+		<view class="sucai-title">
+			<text class="sucai-title__txt">{{ writeTitle }}</text>
+		</view>
+
+		<!-- 文字内容（参考源 u--textarea height=170 maxlength=130 count） -->
+		<view class="sucai-content">
+			<textarea
+				class="sucai-content__field"
+				v-model="contentText"
+				:maxlength="130"
+				placeholder="*说明:文字内容为必填内容，不可留空，可创作文案、剧本、或者资源类说明简介等内容~"
+				placeholder-style="color:#C0C4CC"
+			></textarea>
+			<view class="sucai-content__count">
+				<text class="sucai-content__count-txt">{{ contentLen }}/130</text>
+			</view>
+		</view>
+
+		<!-- 分类 -->
+		<view class="sucai-cat">
+			<view class="sucai-cat__label">
+				<text class="sucai-cat__label-txt">分类</text>
+			</view>
+			<view class="sucai-cat__value">
+				<text class="sucai-cat__value-txt" :class="selectedCatName === '' ? 'sucai-cat__value-txt--tip' : ''">{{ catValueText }}</text>
+			</view>
+			<view class="sucai-cat__action">
+				<view class="select-btn" @click="openCatPicker">
+					<text class="select-btn__txt">选 择</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 图片上传 -->
+		<view class="sucai-images">
+			<view class="sucai-images__title">
+				<text class="sucai-images__title-txt">图片上传</text>
+				<text class="sucai-images__title-count">{{ images.length }}/9</text>
+				<text class="sucai-images__title-tip">(非必填)</text>
+			</view>
+			<view class="sucai-images__upload">
+				<view v-for="(img, idx) in images" :key="idx" class="img-item">
+					<image class="img-item__img" :src="img.url" mode="aspectFill"></image>
+					<view class="img-item__del" @click="askDeleteImage(idx)">
+						<ui-icon name="close" :size="12" color="#ffffff"></ui-icon>
+					</view>
+				</view>
+				<view v-if="images.length < 9" class="img-add" @click="pickImages">
+					<ui-icon name="plus" :size="22" color="#b3b3b3"></ui-icon>
+				</view>
+			</view>
+		</view>
+
+		<!-- 视频（type=2） -->
+		<view v-if="typeId === 2" class="sucai-images">
+			<view class="sucai-images__title">
+				<text class="sucai-images__title-txt">视频上传</text>
+			</view>
+			<view class="sucai-images__upload">
+				<view v-if="videoUrl === ''" class="file-add" @click="pickAndUpload('video')">
+					<ui-icon name="play-circle" :size="26" color="#b3b3b3"></ui-icon>
+					<text class="file-add__txt">请上传视频</text>
+				</view>
+				<view v-else class="file-row">
+					<ui-icon name="play-circle" :size="20" color="#1a7f62"></ui-icon>
+					<text class="file-row__name">{{ fileName(videoUrl) }}</text>
+					<view class="file-row__del" @click="askDelete('video')">
+						<ui-icon name="close" :size="14" color="#909399"></ui-icon>
+					</view>
+				</view>
+				<view v-if="videoUrl === ''" class="file-link" @click="openLink('video')">
+					<text class="file-link__txt">或手动填写链接</text>
+				</view>
+			</view>
+			<view v-if="videoUrl !== ''" class="media-box">
+				<video
+					class="media-box__video"
+					:src="videoUrl"
+					:controls="true"
+					:enableProgressGesture="true"
+					:showCenterPlayBtn="true"
+					:showMuteBtn="true"
+				></video>
+			</view>
+		</view>
+
+		<!-- 视频：允许下载 -->
+		<view v-if="typeId === 2" class="sucai-price">
+			<view class="row__label">
+				<text class="row__label-txt row__label-txt--wide">允许下载</text>
+			</view>
+			<view class="row__value">
+				<view class="switch" @click="videoDownload = videoDownload === 1 ? 0 : 1">
+					<view class="switch__dot" :class="videoDownload === 1 ? 'switch__dot--on' : ''"></view>
+				</view>
+			</view>
+			<view class="row__pad"></view>
+		</view>
+
+		<!-- 视频：试看时长 -->
+		<view v-if="typeId === 2" class="sucai-price">
+			<view class="row__label">
+				<text class="row__label-txt row__label-txt--wide">试看时长(秒)</text>
+			</view>
+			<view class="row__value">
+				<input class="row__input" type="number" v-model="videoFreeSecond" placeholder="请输入试看秒数,0为禁止试看" placeholder-style="color:#C0C4CC" />
+			</view>
+			<view class="row__pad"></view>
+		</view>
+
+		<!-- 音频（type=3） -->
+		<view v-if="typeId === 3" class="sucai-images">
+			<view class="sucai-images__title">
+				<text class="sucai-images__title-txt">音频上传</text>
+			</view>
+			<view class="sucai-images__upload">
+				<view v-if="audioUrl === ''" class="file-add" @click="pickAndUpload('audio')">
+					<ui-icon name="kefu-ermai" :size="26" color="#b3b3b3"></ui-icon>
+					<text class="file-add__txt">请上传音频</text>
+				</view>
+				<view v-else class="file-row">
+					<ui-icon name="kefu-ermai" :size="20" color="#1a7f62"></ui-icon>
+					<text class="file-row__name">{{ fileName(audioUrl) }}</text>
+					<view class="file-row__del" @click="askDelete('audio')">
+						<ui-icon name="close" :size="14" color="#909399"></ui-icon>
+					</view>
+				</view>
+				<view v-if="audioUrl === ''" class="file-link" @click="openLink('audio')">
+					<text class="file-link__txt">或手动填写链接</text>
+				</view>
+			</view>
+			<view v-if="audioUrl !== ''" class="media-box">
+				<ui-free-audio :url="audioUrl" :audioTitle="audioTitle" :mode="1" :isUnlock="true"></ui-free-audio>
+			</view>
+		</view>
+
+		<view v-if="typeId === 3" class="sucai-price">
+			<view class="row__label">
+				<text class="row__label-txt row__label-txt--wide">允许下载</text>
+			</view>
+			<view class="row__value">
+				<view class="switch" @click="audioDownload = audioDownload === 1 ? 0 : 1">
+					<view class="switch__dot" :class="audioDownload === 1 ? 'switch__dot--on' : ''"></view>
+				</view>
+			</view>
+			<view class="row__pad"></view>
+		</view>
+
+		<view v-if="typeId === 3" class="sucai-price">
+			<view class="row__label">
+				<text class="row__label-txt row__label-txt--wide">试听时长(秒)</text>
+			</view>
+			<view class="row__value">
+				<input class="row__input" type="number" v-model="audioFreeSecond" placeholder="请输入试听秒数,0为禁止试听" placeholder-style="color:#C0C4CC" />
+			</view>
+			<view class="row__pad"></view>
+		</view>
+
+		<!-- 文档（type=4） -->
+		<view v-if="typeId === 4" class="sucai-images">
+			<view class="sucai-images__title">
+				<text class="sucai-images__title-txt">文档上传</text>
+			</view>
+			<view class="doc-name">
+				<view class="row__label">
+					<text class="row__label-txt">文档名称</text>
+				</view>
+				<view class="row__value">
+					<input class="row__input" v-model="docTitle" placeholder="请输入文档名称" placeholder-style="color:#C0C4CC" />
+				</view>
+				<view class="row__pad"></view>
+			</view>
+			<view class="sucai-images__upload">
+				<view v-if="docUrl === ''" class="file-add" @click="pickAndUpload('doc')">
+					<ui-icon name="file-text" :size="26" color="#b3b3b3"></ui-icon>
+					<text class="file-add__txt">正式文档</text>
+				</view>
+				<view v-else class="file-row">
+					<ui-icon name="file-text" :size="20" color="#1a7f62"></ui-icon>
+					<text class="file-row__name">{{ fileName(docUrl) }}</text>
+					<view class="file-row__del" @click="askDelete('doc')">
+						<ui-icon name="close" :size="14" color="#909399"></ui-icon>
+					</view>
+				</view>
+				<view v-if="docUrl === ''" class="file-link" @click="openLink('doc')">
+					<text class="file-link__txt">或手动填写链接</text>
+				</view>
+			</view>
+			<view class="sucai-images__upload sucai-images__upload--tight">
+				<view v-if="trialDocUrl === ''" class="file-add" @click="pickAndUpload('trial')">
+					<ui-icon name="file-text" :size="26" color="#b3b3b3"></ui-icon>
+					<text class="file-add__txt">试看文档</text>
+				</view>
+				<view v-else class="file-row">
+					<ui-icon name="file-text" :size="20" color="#1a7f62"></ui-icon>
+					<text class="file-row__name">{{ fileName(trialDocUrl) }}</text>
+					<view class="file-row__del" @click="askDelete('trial')">
+						<ui-icon name="close" :size="14" color="#909399"></ui-icon>
+					</view>
+				</view>
+				<view v-if="trialDocUrl === ''" class="file-link" @click="openLink('trial')">
+					<text class="file-link__txt">或手动填写链接</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 网盘（type=5） -->
+		<view v-if="typeId === 5" class="sucai-pan">
+			<view class="row__label">
+				<text class="row__label-txt row__label-txt--wide">网盘链接</text>
+			</view>
+			<view class="row__value">
+				<input class="row__input" v-model="panUrl" placeholder="请输入网盘链接" placeholder-style="color:#C0C4CC" />
+			</view>
+			<view class="row__pad"></view>
+		</view>
+
+		<view v-if="typeId === 5" class="sucai-pan">
+			<view class="row__label">
+				<text class="row__label-txt row__label-txt--wide">提取码</text>
+			</view>
+			<view class="row__value">
+				<input class="row__input" v-model="panCode" placeholder="请输入网盘提取码" placeholder-style="color:#C0C4CC" />
+			</view>
+			<view class="row__pad"></view>
+		</view>
+
+		<!-- 价格 -->
+		<view class="sucai-price">
+			<view class="row__label">
+				<text class="row__label-txt row__label-txt--wide">价格</text>
+			</view>
+			<view class="row__value">
+				<input class="row__input" type="digit" v-model="price" placeholder="请输入素材价格" placeholder-style="color:#C0C4CC" />
+			</view>
+			<view class="row__pad"></view>
+		</view>
+
+		<!-- 立即发布 -->
+		<view class="bottom-block">
+			<view class="bottom-btn" @click="publish">
+				<text class="bottom-btn__txt">立 即 发 布</text>
+			</view>
+			<view v-if="isEdit" class="bottom-hint">
+				<text class="bottom-hint__txt">当前版本编辑会保存为新素材</text>
+			</view>
+		</view>
+
+		<!-- 创作者协议 -->
+		<view class="author-protocol">
+			<view class="protocol-box" :class="protocolOn ? 'protocol-box--on' : ''" @click="protocolOn = !protocolOn">
+				<ui-icon v-if="protocolOn" name="checkmark" :size="12" color="#ffffff"></ui-icon>
+			</view>
+			<view class="protocol-txt-box" @click="openProtocol">
+				<text class="protocol-txt">《创作者协议》（打勾代表同意协议内容）</text>
+			</view>
+		</view>
+
+		<!-- 分类选择（参考源 u-picker 多列联动） -->
+		<view v-if="showCatPicker" class="modal-mask modal-mask--bottom" @click="showCatPicker = false">
+			<view class="picker" @click.stop>
+				<view class="picker__head">
+					<view class="picker__head-btn" @click="showCatPicker = false">
+						<text class="picker__head-txt">取消</text>
+					</view>
+					<text class="picker__head-title">选择素材分类</text>
+					<view class="picker__head-btn" @click="confirmCat">
+						<text class="picker__head-txt picker__head-txt--primary">确定</text>
+					</view>
+				</view>
+				<view class="picker__cols">
+					<scroll-view
+						v-for="(col, level) in pickerLevels"
+						:key="level"
+						class="picker__col"
+						scroll-y
+					>
+						<view
+							v-for="(node, idx) in col"
+							:key="node.sucai_cat_id"
+							class="picker__item"
+							@click="pickAt(level, idx)"
+						>
+							<text class="picker__item-txt" :class="pickerSel[level] === idx ? 'picker__item-txt--on' : ''">{{ node.sucai_cat_name }}</text>
+						</view>
+					</scroll-view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 创作者协议弹窗 -->
+		<view v-if="showProtocol" class="modal-mask" @click="showProtocol = false">
+			<view class="modal modal--wide" @click.stop>
+				<text class="modal__title">创作者协议</text>
+				<scroll-view class="intro-scroll" scroll-y>
+					<rich-text v-if="protocolContent !== ''" class="intro-rich" :nodes="protocolContent"></rich-text>
+					<text v-else class="intro-empty-txt">暂无创作者协议内容</text>
+				</scroll-view>
+			</view>
+		</view>
+
+		<!-- 删除确认弹窗（参考源 5 个 u-modal，title=提示 / 否 / 是） -->
+		<view v-if="showDelete" class="modal-mask" @click="showDelete = false">
+			<view class="modal" @click.stop>
+				<text class="modal__title">提示</text>
+				<view class="modal__content">
+					<text class="modal__text">{{ deleteAsk }}</text>
+				</view>
+				<view class="modal__actions">
+					<view class="modal__action modal__action--line" @click="showDelete = false">
+						<text class="modal__action-txt">否</text>
+					</view>
+					<view class="modal__action" @click="confirmDelete">
+						<text class="modal__action-txt modal__action-txt--primary">是</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 非图片素材链接弹窗（手动填写外部链接；本地上传走 pickAndUpload） -->
+		<view v-if="showLink" class="modal-mask" @click="showLink = false">
+			<view class="modal modal--wide" @click.stop>
+				<text class="modal__title">{{ linkTitle }}</text>
+				<view class="modal__content">
+					<input class="link-input" v-model="linkValue" placeholder="请粘贴文件链接" placeholder-style="color:#C0C4CC" />
+				</view>
+				<view class="modal__actions">
+					<view class="modal__action modal__action--line" @click="showLink = false">
+						<text class="modal__action-txt">取消</text>
+					</view>
+					<view class="modal__action" @click="confirmLink">
+						<text class="modal__action-txt modal__action-txt--primary">确定</text>
+					</view>
+				</view>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiFreeAudio from '../../components/ui-free-audio/ui-free-audio.uvue'
+	import { upload } from '../../api/upload'
+	import { pickMedia } from './picker'
+	import { getCatTree } from '../../api/sucaiCat'
+	import { getMiniprogramConfig } from '../../api/miniProgram'
+	import { publishSucai } from '../../api/sucai'
+	import { addViewLog } from '../../api/viewLog'
+	import { useUserStore } from '../../stores/user'
+	import { parseImages } from '../../common/sucaiView'
+	import type { SucaiCatItem } from '../../api/sucaiCat'
+	import type { SucaiImage } from '../../types/models'
+
+	const TYPE_NAMES: string[] = ['', '图文', '视频', '音频', '文档', '网盘']
+	const PRICE_RE = /^(\-)?\d+(\.\d{1,2})?$/
+
+	const userStore = useUserStore()
+
+	/* 表单字段（参考源 form.*） */
+	const typeId = ref<number>(1)
+	const typeName = ref<string>('图文')
+	const contentText = ref<string>('')
+	const price = ref<string>('')
+	const images = ref<SucaiImage[]>([])
+	const videoUrl = ref<string>('')
+	const audioUrl = ref<string>('')
+	const docUrl = ref<string>('')
+	const trialDocUrl = ref<string>('')
+	const docTitle = ref<string>('')
+	const panUrl = ref<string>('')
+	const panCode = ref<string>('')
+	const videoDownload = ref<number>(0)
+	const audioDownload = ref<number>(0)
+	const videoFreeSecond = ref<string>('')
+	const audioFreeSecond = ref<string>('')
+
+	/* 分类 */
+	const selectedCatId = ref<number>(0)
+	const selectedCatName = ref<string>('')
+	const catTree = ref<SucaiCatItem[]>([])
+	const pickerLevels = ref<SucaiCatItem[][]>([])
+	const pickerSel = ref<number[]>([])
+
+	/* 弹层状态 */
+	const isEdit = ref<boolean>(false)
+	const isPublish = ref<boolean>(false)
+	const protocolOn = ref<boolean>(false)
+	const showProtocol = ref<boolean>(false)
+	const protocolContent = ref<string>('')
+	const showCatPicker = ref<boolean>(false)
+	const showDelete = ref<boolean>(false)
+	const deleteKind = ref<string>('image')
+	const deleteIndex = ref<number>(0)
+	const showLink = ref<boolean>(false)
+	const linkKind = ref<string>('video')
+	const linkValue = ref<string>('')
+
+	const contentLen = computed<number>(() => contentText.value.length)
+	const catValueText = computed<string>(() =>
+		selectedCatName.value === '' ? '请选择素材分类' : selectedCatName.value
+	)
+	const writeTitle = computed<string>(() =>
+		isEdit.value ? '编辑' + typeName.value + '素材' : '开始创作' + typeName.value + '素材'
+	)
+	const audioTitle = computed<string>(() => fileName(audioUrl.value))
+	const linkTitle = computed<string>(() => {
+		const k = linkKind.value
+		if (k === 'video') return '视频链接'
+		if (k === 'audio') return '音频链接'
+		if (k === 'doc') return '正式文档链接'
+		return '试看文档链接'
+	})
+	const deleteAsk = computed<string>(() => {
+		const k = deleteKind.value
+		if (k === 'video') return '是否删除素材视频？'
+		if (k === 'audio') return '是否删除素材音频？'
+		if (k === 'doc') return '是否删除素材文档？'
+		if (k === 'trial') return '是否删除试看文档？'
+		return '是否删除图片？'
+	})
+
+	/* ------------------------------ 工具 ------------------------------ */
+
+	function str(v: string | undefined | null): string {
+		return v === undefined || v === null ? '' : String(v)
+	}
+
+	function fileName(url: string): string {
+		if (url === '') return ''
+		const cut = url.lastIndexOf('/')
+		const name = cut < 0 ? url : url.substring(cut + 1)
+		return name === '' ? url : name
+	}
+
+	function childOf(node: SucaiCatItem): SucaiCatItem[] {
+		const c = node.child !== undefined && node.child !== null ? node.child : node.children
+		return c === undefined || c === null ? [] : c
+	}
+
+	/* ------------------------------ 分类 ------------------------------ */
+
+	function buildLevels(): void {
+		const tree = catTree.value
+		if (tree.length === 0) return
+		const levels: SucaiCatItem[][] = []
+		let nodes: SucaiCatItem[] = tree
+		while (nodes.length > 0 && levels.length < 4) {
+			levels.push(nodes)
+			nodes = childOf(nodes[0])
+		}
+		pickerLevels.value = levels
+		pickerSel.value = levels.map((): number => 0)
+		// 参考源新建时默认取每一层第一个节点，最终落在最深一级
+		if (isEdit.value === false) {
+			const last = levels[levels.length - 1]
+			const node = last[0]
+			selectedCatId.value = Number(node.sucai_cat_id)
+			selectedCatName.value = String(node.sucai_cat_name)
+		}
+	}
+
+	function loadCats(): void {
+		getCatTree().then((res) => {
+			catTree.value = res.data === undefined ? [] : res.data
+			buildLevels()
+		}).catch(() => {})
+	}
+
+	function openCatPicker(): void {
+		if (pickerLevels.value.length === 0) {
+			uni.showToast({ title: '分类加载中，请稍候', icon: 'none' })
+			loadCats()
+			return
+		}
+		showCatPicker.value = true
+	}
+
+	function pickAt(level: number, index: number): void {
+		const levels = pickerLevels.value.slice(0, level + 1)
+		const sel = pickerSel.value.slice(0, level + 1)
+		sel[level] = index
+		const node = levels[level][index]
+		const child = childOf(node)
+		if (child.length > 0 && levels.length < 4) {
+			levels.push(child)
+			sel.push(0)
+		}
+		pickerLevels.value = levels
+		pickerSel.value = sel
+	}
+
+	function confirmCat(): void {
+		const levels = pickerLevels.value
+		if (levels.length === 0) {
+			showCatPicker.value = false
+			return
+		}
+		const lastIdx = levels.length - 1
+		const col = levels[lastIdx]
+		const idx = pickerSel.value[lastIdx]
+		if (col.length === 0 || idx >= col.length) {
+			showCatPicker.value = false
+			return
+		}
+		const node = col[idx]
+		selectedCatId.value = Number(node.sucai_cat_id)
+		selectedCatName.value = String(node.sucai_cat_name)
+		showCatPicker.value = false
+	}
+
+	/* ------------------------------ 图片上传 ------------------------------ */
+
+	function pickImages(): void {
+		const left = 9 - images.value.length
+		if (left <= 0) return
+		uni.chooseImage({
+			count: left,
+			sizeType: ['compressed'],
+			sourceType: ['album', 'camera'],
+			success: (res) => {
+				const paths = res.tempFilePaths as string[]
+				if (paths.length === 0) return
+				uploadSeq(paths, 0)
+			}
+		})
+	}
+
+	function uploadSeq(paths: string[], idx: number): void {
+		if (idx >= paths.length) {
+			uni.hideLoading()
+			return
+		}
+		uni.showLoading({ title: '上传中' })
+		upload(paths[idx], {}).then((raw) => {
+			/* 后端 data 直接是 url 字符串，common/request.upload 取 body.data.url 恒为 undefined，必须容错 */
+			const url = raw === undefined || raw === null ? '' : String(raw)
+			uni.hideLoading()
+			if (url === '') {
+				uni.showToast({ title: '上传失败', icon: 'none' })
+				uploadSeq(paths, idx + 1)
+				return
+			}
+			images.value.push({ url: url, name: fileName(url) })
+			uploadSeq(paths, idx + 1)
+		}).catch(() => {
+			uni.hideLoading()
+			uni.showToast({ title: '上传失败', icon: 'none' })
+		})
+	}
+
+	/* ------------------------------ 非图片素材上传 ------------------------------ */
+
+	/**
+	 * 选择文件并上传，成功后回填对应字段。
+	 * 参考源用 u-upload(accept=video/all) 直传 /Upload/upload；此处先选文件再走统一 upload()。
+	 * 平台不支持（如部分小程序端 chooseFile 缺失）时提示并引导手动填写链接。
+	 */
+	function pickAndUpload(kind: string): void {
+		const pickKind = kind === 'video' ? 'video' : (kind === 'audio' ? 'audio' : 'doc')
+		pickMedia(pickKind).then((path) => {
+			if (path === '') return
+			uni.showLoading({ title: '上传中' })
+			upload(path, {}).then((url) => {
+				uni.hideLoading()
+				if (url === '') {
+					uni.showToast({ title: '上传失败，请重试或手动填写链接', icon: 'none' })
+					return
+				}
+				if (kind === 'video') videoUrl.value = url
+				else if (kind === 'audio') audioUrl.value = url
+				else if (kind === 'doc') docUrl.value = url
+				else if (kind === 'trial') trialDocUrl.value = url
+			}).catch((e: Error) => {
+				uni.hideLoading()
+				uni.showToast({ title: e.message === '' ? '上传失败' : e.message, icon: 'none' })
+			})
+		}).catch((e: Error) => {
+			/* 用户取消选择不提示；平台不支持时引导手动填写 */
+			const msg = e.message === undefined ? '' : String(e.message)
+			if (msg.indexOf('cancel') >= 0 || msg === '') return
+			uni.showToast({ title: msg, icon: 'none' })
+		})
+	}
+
+	/* ------------------------------ 删除确认 ------------------------------ */
+
+	function askDeleteImage(idx: number): void {
+		deleteKind.value = 'image'
+		deleteIndex.value = idx
+		showDelete.value = true
+	}
+
+	function askDelete(kind: string): void {
+		deleteKind.value = kind
+		showDelete.value = true
+	}
+
+	function confirmDelete(): void {
+		const k = deleteKind.value
+		if (k === 'image') {
+			const idx = deleteIndex.value
+			if (idx >= 0 && idx < images.value.length) images.value.splice(idx, 1)
+		} else if (k === 'video') {
+			videoUrl.value = ''
+		} else if (k === 'audio') {
+			audioUrl.value = ''
+		} else if (k === 'doc') {
+			docUrl.value = ''
+		} else if (k === 'trial') {
+			trialDocUrl.value = ''
+		}
+		showDelete.value = false
+	}
+
+	/* ------------------------------ 链接弹窗 ------------------------------ */
+
+	function currentOf(kind: string): string {
+		if (kind === 'video') return videoUrl.value
+		if (kind === 'audio') return audioUrl.value
+		if (kind === 'doc') return docUrl.value
+		if (kind === 'trial') return trialDocUrl.value
+		return ''
+	}
+
+	function openLink(kind: string): void {
+		linkKind.value = kind
+		linkValue.value = currentOf(kind)
+		showLink.value = true
+	}
+
+	function confirmLink(): void {
+		const v = linkValue.value.trim()
+		if (v === '') {
+			uni.showToast({ title: '请粘贴有效链接', icon: 'none' })
+			return
+		}
+		const k = linkKind.value
+		if (k === 'video') videoUrl.value = v
+		else if (k === 'audio') audioUrl.value = v
+		else if (k === 'doc') docUrl.value = v
+		else if (k === 'trial') trialDocUrl.value = v
+		showLink.value = false
+	}
+
+	function openProtocol(): void {
+		if (protocolContent.value === '') loadProtocol()
+		showProtocol.value = true
+	}
+
+	/* ------------------------------ 初始化 ------------------------------ */
+
+	function loadProtocol(): void {
+		getMiniprogramConfig().then((res) => {
+			const rows = res.data === undefined ? [] : res.data
+			for (let i = 0; i < rows.length; i++) {
+				if (String(rows[i].name) === 'author_protocol') {
+					protocolContent.value = String(rows[i].data)
+					return
+				}
+			}
+			const cfg = res.config
+			if (cfg !== undefined && cfg !== null) {
+				const v = cfg['author_protocol']
+				protocolContent.value = v === undefined ? '' : String(v)
+			}
+		}).catch(() => {})
+	}
+
+	function fillFromSucai(raw: string): void {
+		let obj: Record<string, unknown> | null = null
+		try {
+			obj = JSON.parse(decodeURIComponent(raw)) as Record<string, unknown>
+		} catch (e) {
+			obj = null
+		}
+		if (obj === null) return
+		const o = obj as Record<string, unknown>
+		contentText.value = str(o['sucai_content'] as string)
+		docTitle.value = str(o['sucai_doc_title'] as string)
+		videoUrl.value = str(o['sucai_video'] as string)
+		audioUrl.value = str(o['sucai_audio'] as string)
+		docUrl.value = str(o['sucai_doc'] as string)
+		trialDocUrl.value = str(o['trial_doc'] as string)
+		panUrl.value = str(o['sucai_pan'] as string)
+		panCode.value = str(o['sucai_pan_code'] as string)
+		const p = o['sucai_price']
+		price.value = p === undefined || p === null ? '' : String(p)
+		const vd = o['video_download']
+		videoDownload.value = Number(vd ?? 0) === 1 ? 1 : 0
+		const ad = o['audio_download']
+		audioDownload.value = Number(ad ?? 0) === 1 ? 1 : 0
+		const vf = o['video_free_second']
+		videoFreeSecond.value = vf === undefined || vf === null ? '' : String(vf)
+		const af = o['audio_free_second']
+		audioFreeSecond.value = af === undefined || af === null ? '' : String(af)
+		const catId = o['sucai_cat_id']
+		if (catId !== undefined && catId !== null) selectedCatId.value = Number(catId)
+		const catName = o['sucai_cat_name']
+		if (catName !== undefined && catName !== null) selectedCatName.value = String(catName)
+		const imgs = parseImages(o['sucai_images'] as string)
+		if (imgs.length > 0) images.value = imgs
+	}
+
+	onLoad((opts) => {
+		addViewLog({ view_page: '素材创作页' }).catch(() => {})
+		const q = opts === undefined || opts === null ? null : opts
+		const typeRaw = q === null ? '' : str(q['type'])
+		const nameRaw = q === null ? '' : str(q['name'])
+		const isSucaiRaw = q === null ? '' : str(q['isSucai'])
+		const sucaiRaw = q === null ? '' : str(q['sucai'])
+
+		const t = Number(typeRaw)
+		typeId.value = t >= 1 && t <= 5 ? t : 1
+		typeName.value = nameRaw !== '' ? nameRaw : TYPE_NAMES[typeId.value]
+		isEdit.value = isSucaiRaw === '1'
+		if (isEdit.value && sucaiRaw !== '') fillFromSucai(sucaiRaw)
+		videotypeFix()
+		loadCats()
+		loadProtocol()
+	})
+
+	function videotypeFix(): void {
+		// 参考源无条件用 URL 上的 type 覆盖表单类型
+		if (typeId.value < 1 || typeId.value > 5) typeId.value = 1
+	}
+
+	/* ------------------------------ 发布 ------------------------------ */
+
+	function toast(msg: string): void {
+		uni.showToast({ title: msg, icon: 'none' })
+	}
+
+	function firstLineTitle(): string {
+		const t = contentText.value.trim()
+		const cut = t.indexOf('\n')
+		const line = cut < 0 ? t : t.substring(0, cut)
+		return line.length > 50 ? line.substring(0, 50) : line
+	}
+
+	function submit(): void {
+		const info = userStore.userinfo
+		const uid = info === null ? 0 : Number(info.user_id)
+		if (uid <= 0) {
+			toast('请先登录')
+			return
+		}
+		/* is_author / is_author_verify 不在 UserInfo 声明里，按后端原字段名直读 */
+		const raw = info === null ? null : (info as unknown as Record<string, unknown>)
+		const isAuthor = raw === null ? 0 : Number(raw['is_author'] ?? 0)
+		const isVerify = raw === null ? 0 : Number(raw['is_author_verify'] ?? 0)
+		if (isAuthor !== 1) {
+			toast('请先申请成为创作者')
+			return
+		}
+
+		if (contentText.value.trim() === '') {
+			toast('请输入素材文字内容')
+			return
+		}
+		if (selectedCatId.value === 0) {
+			toast('请选择素材分类')
+			return
+		}
+		if (contentText.value.length > 300) {
+			toast('素材文字内容需少于300字')
+			return
+		}
+		const priceStr = price.value.trim()
+		if (priceStr === '') {
+			toast('请填写素材价格')
+			return
+		}
+		if (!PRICE_RE.test(priceStr)) {
+			toast('请填写正确的素材价格,整数或者保留两位小数')
+			return
+		}
+		let title = ''
+		if (typeId.value === 4) {
+			if (docTitle.value.trim() === '') {
+				toast('请填写文档标题')
+				return
+			}
+			if (docUrl.value === '') {
+				toast('请上传文档')
+				return
+			}
+			title = docTitle.value.trim()
+			if (title.lastIndexOf('.') <= 0) {
+				toast('文档类素材标题必须带后缀名，例如：运营手册.pdf')
+				return
+			}
+		}
+		if (typeId.value === 2 && videoUrl.value === '') {
+			toast('请上传视频')
+			return
+		}
+		if (typeId.value === 3 && audioUrl.value === '') {
+			toast('请上传音频')
+			return
+		}
+		if (typeId.value === 5 && panUrl.value === '') {
+			toast('请完善网盘链接')
+			return
+		}
+		if (!protocolOn.value) {
+			toast('请勾选创作者协议')
+			return
+		}
+		if (title === '') {
+			title = firstLineTitle()
+			if (title === '') {
+				toast('请输入素材文字内容')
+				return
+			}
+		}
+
+		const imgArr: SucaiImage[] = []
+		for (let i = 0; i < images.value.length; i++) {
+			imgArr.push({ url: images.value[i].url, name: images.value[i].name })
+		}
+
+		const data = {
+			title: title,
+			sucai_type_id: typeId.value,
+			sucai_cat_id: selectedCatId.value,
+			sucai_content: contentText.value,
+			sucai_price: Number(priceStr),
+			sucai_images: imgArr,
+			sucai_video: videoUrl.value,
+			sucai_audio: audioUrl.value,
+			sucai_doc: docUrl.value,
+			sucai_pan: panUrl.value,
+			sucai_pan_code: panCode.value
+		}
+
+		isPublish.value = true
+		uni.showLoading({ title: '发布中' })
+		publishSucai(data).then(() => {
+			uni.hideLoading()
+			isPublish.value = false
+			uni.showToast({ title: isVerify === 1 ? '发布成功' : '发布成功，等待审核', icon: 'none' })
+			setTimeout(() => { uni.navigateBack() }, 800)
+		}).catch(() => {
+			uni.hideLoading()
+			isPublish.value = false
+		})
+	}
+
+	function publish(): void {
+		if (isPublish.value) {
+			toast('发布中，请勿重复发布')
+			return
+		}
+		submit()
+	}
+</script>
+
+<style>
+	.page-write {
+		flex-direction: column;
+		align-items: center;
+		width: 100%;
+		flex: 1;
+		background-color: var(--color-bg-page);
+	}
+
+	.sucai-title {
+		width: 100%;
+		height: 30px;
+		padding: 7px 0;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		background-color: #1a7f62;
+	}
+	.sucai-title__txt {
+		font-size: 24px;
+		font-weight: 900;
+		color: #000000;
+	}
+
+	.sucai-content {
+		width: 95%;
+		height: 175px;
+		margin-top: 7px;
+		padding: 0;
+		flex-direction: column;
+		background-color: #ffffff;
+		border-radius: 10px;
+		box-shadow: 0 -3px 10px 0 rgba(0, 0, 0, 0.07);
+	}
+	.sucai-content__field {
+		width: 100%;
+		height: 140px;
+		padding: 10px;
+		font-size: 14px;
+		line-height: 20px;
+		color: #303133;
+	}
+	.sucai-content__count {
+		width: 100%;
+		flex-direction: row;
+		justify-content: flex-end;
+		padding-right: 12px;
+		padding-bottom: 6px;
+	}
+	.sucai-content__count-txt {
+		font-size: 12px;
+		color: #c0c4cc;
+	}
+
+	.sucai-cat {
+		width: 95%;
+		min-height: 50px;
+		margin-top: 28px;
+		margin-bottom: 14px;
+		flex-direction: row;
+		align-items: center;
+		background-color: #ffffff;
+		border-radius: 10px;
+		box-shadow: 0 -3px 10px 0 rgba(0, 0, 0, 0.07);
+	}
+	.sucai-cat__label {
+		width: 20%;
+		flex-direction: row;
+		justify-content: center;
+	}
+	.sucai-cat__label-txt {
+		font-size: 16px;
+		color: #303133;
+	}
+	.sucai-cat__value {
+		width: 45%;
+		flex-direction: row;
+		align-items: center;
+	}
+	.sucai-cat__value-txt {
+		font-size: 14px;
+		color: #303133;
+	}
+	.sucai-cat__value-txt--tip {
+		color: #c0c4cc;
+	}
+	.sucai-cat__action {
+		width: 30%;
+		flex-direction: row;
+		justify-content: center;
+	}
+	.select-btn {
+		width: 60px;
+		height: 30px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		background-color: #1a7f62;
+		border-radius: 5px;
+	}
+	.select-btn__txt {
+		font-size: 14px;
+		color: #000000;
+	}
+
+	.sucai-images {
+		width: 95%;
+		min-height: 120px;
+		margin-bottom: 14px;
+		flex-direction: column;
+		background-color: #ffffff;
+		border-radius: 10px;
+		box-shadow: 0 -3px 10px 0 rgba(0, 0, 0, 0.07);
+	}
+	.sucai-images__title {
+		margin: 14px 14px 7px 14px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.sucai-images__title-txt {
+		font-size: 14px;
+		color: #303133;
+	}
+	.sucai-images__title-count {
+		margin: 0 3px;
+		font-size: 14px;
+		color: #303133;
+	}
+	.sucai-images__title-tip {
+		margin-left: 3px;
+		font-size: 14px;
+		color: #d0d0d0;
+	}
+	.sucai-images__upload {
+		margin: 14px;
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+	.sucai-images__upload--tight {
+		margin-top: 0;
+	}
+
+	.img-item {
+		width: 100px;
+		height: 100px;
+		margin: 0 8px 8px 0;
+		border-radius: 4px;
+		overflow: hidden;
+	}
+	.img-item__img {
+		width: 100px;
+		height: 100px;
+	}
+	.img-item__del {
+		position: absolute;
+		right: 0;
+		top: 0;
+		width: 16px;
+		height: 16px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		background-color: rgba(0, 0, 0, 0.5);
+		border-bottom-left-radius: 4px;
+	}
+	.img-add {
+		width: 100px;
+		height: 100px;
+		margin: 0 8px 8px 0;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		border-width: 1px;
+		border-style: dashed;
+		border-color: #dcdfe6;
+		border-radius: 4px;
+		background-color: #fafafa;
+	}
+
+	.file-add {
+		width: 100px;
+		height: 100px;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		border-width: 1px;
+		border-style: dashed;
+		border-color: #dcdfe6;
+		border-radius: 4px;
+		background-color: #fafafa;
+	}
+	.file-add__txt {
+		margin-top: 6px;
+		font-size: 12px;
+		color: #909399;
+	}
+	.file-link {
+		height: 20px;
+		margin-left: 10px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.file-link__txt {
+		font-size: 12px;
+		color: #576b95;
+	}
+	.file-row {
+		width: 100%;
+		height: 44px;
+		padding: 0 10px;
+		flex-direction: row;
+		align-items: center;
+		background-color: #fafafa;
+		border-radius: 5px;
+	}
+	.file-row__name {
+		flex: 1;
+		margin-left: 8px;
+		font-size: 13px;
+		color: #303133;
+	}
+	.file-row__del {
+		width: 24px;
+		height: 24px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.media-box {
+		margin: 0 14px 14px 14px;
+		flex-direction: column;
+	}
+	.media-box__video {
+		width: 100%;
+		height: 180px;
+		border-radius: 5px;
+	}
+
+	.sucai-pan {
+		width: 95%;
+		min-height: 50px;
+		margin-bottom: 14px;
+		flex-direction: row;
+		align-items: center;
+		background-color: #ffffff;
+		border-radius: 10px;
+		box-shadow: 0 -3px 10px 0 rgba(0, 0, 0, 0.07);
+	}
+	.sucai-price {
+		width: 95%;
+		min-height: 50px;
+		margin-bottom: 14px;
+		flex-direction: row;
+		align-items: center;
+		background-color: #ffffff;
+		border-radius: 10px;
+		box-shadow: 0 -3px 10px 0 rgba(0, 0, 0, 0.07);
+	}
+	.row__label {
+		width: 30%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.row__label-txt {
+		font-size: 14px;
+		color: #303133;
+	}
+	.row__label-txt--wide {
+		font-size: 16px;
+	}
+	.row__value {
+		width: 50%;
+		flex-direction: row;
+		align-items: center;
+	}
+	.row__pad {
+		width: 10%;
+	}
+	.row__input {
+		width: 100%;
+		height: 34px;
+		font-size: 14px;
+		color: #303133;
+	}
+	.doc-name {
+		width: 100%;
+		height: 50px;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.switch {
+		width: 44px;
+		height: 24px;
+		padding: 2px;
+		flex-direction: row;
+		align-items: center;
+		background-color: #dcdfe6;
+		border-radius: 12px;
+	}
+	.switch__dot {
+		width: 20px;
+		height: 20px;
+		margin-left: 0;
+		background-color: #ffffff;
+		border-radius: 10px;
+	}
+	.switch__dot--on {
+		margin-left: 20px;
+	}
+
+	.bottom-block {
+		width: 95%;
+		height: 50px;
+		flex-direction: column;
+	}
+	.bottom-btn {
+		width: 100%;
+		height: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		background-color: #1a7f62;
+		border-radius: 10px;
+	}
+	.bottom-btn__txt {
+		font-size: 18px;
+		color: #000000;
+	}
+	.bottom-hint {
+		width: 100%;
+		flex-direction: row;
+		justify-content: center;
+		margin-top: 6px;
+	}
+	.bottom-hint__txt {
+		font-size: 12px;
+		color: #909399;
+	}
+
+	.author-protocol {
+		width: 95%;
+		margin-top: 7px;
+		margin-bottom: 14px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.protocol-box {
+		width: 18px;
+		height: 18px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #c0c4cc;
+		border-radius: 9px;
+		background-color: #ffffff;
+	}
+	.protocol-box--on {
+		border-color: #1a7f62;
+		background-color: #1a7f62;
+	}
+	.protocol-txt-box {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 6px;
+	}
+	.protocol-txt {
+		font-size: 14px;
+		color: #515151;
+	}
+
+	/* 分类选择器 */
+	.modal-mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.4);
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		z-index: 1000;
+	}
+	.modal-mask--bottom {
+		justify-content: flex-end;
+	}
+	.modal {
+		width: 325px;
+		border-radius: 6px;
+		background-color: #ffffff;
+		flex-direction: column;
+		overflow: hidden;
+	}
+	.modal--wide {
+		width: 325px;
+		padding: 12px;
+	}
+	.modal__title {
+		width: 100%;
+		padding-top: 25px;
+		flex-direction: row;
+		justify-content: center;
+		font-size: 16px;
+		font-weight: 700;
+		color: #606266;
+	}
+	.modal__content {
+		padding: 12px 20px;
+		flex-direction: column;
+	}
+	.modal__text {
+		font-size: 15px;
+		line-height: 22px;
+		color: #606266;
+		text-align: center;
+	}
+	.modal__actions {
+		height: 48px;
+		flex-direction: row;
+		align-items: center;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #e6e6e6;
+	}
+	.modal__action {
+		flex: 1;
+		height: 48px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.modal__action--line {
+		border-left-width: 0;
+	}
+	.modal__action-txt {
+		font-size: 16px;
+		color: #606266;
+	}
+	.modal__action-txt--primary {
+		color: #3c9cff;
+	}
+	.intro-scroll {
+		width: 100%;
+		height: 300px;
+		margin-top: 12px;
+	}
+	.intro-rich {
+		font-size: 13px;
+		color: #606266;
+	}
+	.intro-empty-txt {
+		font-size: 13px;
+		color: #909399;
+	}
+	.link-input {
+		width: 100%;
+		height: 40px;
+		padding: 0 8px;
+		font-size: 14px;
+		color: #303133;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #dcdfe6;
+		border-radius: 5px;
+	}
+
+	.picker {
+		width: 100%;
+		background-color: #ffffff;
+		flex-direction: column;
+		border-top-left-radius: 12px;
+		border-top-right-radius: 12px;
+	}
+	.picker__head {
+		height: 48px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f2f2f2;
+	}
+	.picker__head-btn {
+		padding: 0 16px;
+		height: 48px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.picker__head-txt {
+		font-size: 15px;
+		color: #909399;
+	}
+	.picker__head-txt--primary {
+		color: #1a7f62;
+	}
+	.picker__head-title {
+		font-size: 15px;
+		color: #303133;
+	}
+	.picker__cols {
+		height: 260px;
+		flex-direction: row;
+	}
+	.picker__col {
+		flex: 1;
+		height: 260px;
+	}
+	.picker__item {
+		height: 40px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.picker__item-txt {
+		font-size: 14px;
+		color: #606266;
+	}
+	.picker__item-txt--on {
+		font-size: 14px;
+		color: #1a7f62;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-write.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

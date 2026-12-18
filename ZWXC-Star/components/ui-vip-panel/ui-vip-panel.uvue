@@ -1,0 +1,258 @@
+<template>
+	<view v-if="show" class="mask" @click="close">
+		<view class="panel" @click.stop>
+			<view class="panel__title">
+				<text class="panel__title-txt">开通会员免费解锁</text>
+				<view class="panel__close" @click="close">
+					<ui-icon name="close" :size="18" color="#666666"></ui-icon>
+				</view>
+			</view>
+			<scroll-view class="tabs" scroll-x>
+				<view class="tabs__inner">
+					<view
+						v-for="(v, i) in vipList"
+						:key="i"
+						class="tab"
+						:class="i === activeIndex ? 'tab--on' : ''"
+						@click="activeIndex = i"
+					>
+						<text class="tab__txt" :class="i === activeIndex ? 'tab__txt--on' : ''">{{ vipName(v) }}</text>
+						<view v-if="i === activeIndex" class="tab__line"></view>
+					</view>
+				</view>
+			</scroll-view>
+			<view class="rule">
+				<view class="rule__item">
+					<view class="dot"></view>
+					<text class="rule__txt">会员有效期 : {{ currentDays }} 天</text>
+				</view>
+				<view class="rule__item">
+					<view class="dot"></view>
+					<text class="rule__txt">每天免费查看下载{{ freeTimes }}条素材</text>
+				</view>
+				<view class="rule__item">
+					<view class="dot"></view>
+					<text class="rule__txt">推广员直推分润{{ firstRate }}%,被动分润{{ secondRate }}%</text>
+				</view>
+				<view v-if="showDiscount" class="rule__item">
+					<view class="dot"></view>
+					<text class="rule__txt">查看和下载素材{{ discountText }}折</text>
+				</view>
+			</view>
+			<view class="btn-block">
+				<view class="score-btn" @click="onCard"><text class="score-btn__txt">卡密激活</text></view>
+				<view class="vip-btn" @click="onPay"><text class="vip-btn__txt">立即开通</text></view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	/** 参考源详情页会员面板（规格 starwk/临时文件/分析草稿/规格-详情页-simple.md §2.8）。
+	 * 内容区固定 240px，u-tabs 选等级 + 4 条权益规则，底部两按钮绝对定位。
+	 */
+	import { ref, computed } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+	import type { VipItem } from '../../types/models'
+
+	const props = defineProps<{
+		show: boolean
+		vipList?: VipItem[]
+	}>()
+
+	const emit = defineEmits<{
+		(e: 'close'): void
+		(e: 'pay', vip: VipItem): void
+		(e: 'card'): void
+	}>()
+
+	const activeIndex = ref<number>(0)
+
+	const list = computed<VipItem[]>(() => props.vipList || [])
+	const selected = computed<VipItem | null>(() => (list.value.length > activeIndex.value ? list.value[activeIndex.value] : null))
+
+	function vipName(v: VipItem): string {
+		return String(v.vip_name || v.name || '会员')
+	}
+	function num(v: unknown): number {
+		const n = Number(v)
+		return isNaN(n) ? 0 : n
+	}
+	const currentDays = computed<number>(() => {
+		const s = selected.value
+		if (!s) return 0
+		return num(s.validity_day || s.vip_days || s.days)
+	})
+	const freeTimes = computed<number>(() => {
+		const s = selected.value
+		if (!s) return 0
+		const n = num(s.free_times || s.vip_free_times)
+		return n > 0 ? n : 0
+	})
+	const firstRate = computed<number>(() => {
+		const s = selected.value
+		return s ? Math.round(num(s.first_distr_rate) * 100) : 0
+	})
+	const secondRate = computed<number>(() => {
+		const s = selected.value
+		return s ? Math.round(num(s.second_distr_rate) * 100) : 0
+	})
+	const payRate = computed<number>(() => {
+		const s = selected.value
+		return s ? num(s.pay_rate) : 0
+	})
+	const showDiscount = computed<boolean>(() => payRate.value > 0)
+	const discountText = computed<string>(() => (payRate.value > 0 ? (10 * payRate.value).toFixed(1) : ''))
+
+	function close(): void { emit('close') }
+	function onCard(): void { emit('card') }
+	function onPay(): void {
+		const s = selected.value
+		if (s) emit('pay', s)
+	}
+</script>
+
+<style>
+	.mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.5);
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		z-index: 999999999;
+	}
+	.panel {
+		margin-bottom: 5px;
+		width: 100%;
+		background-color: #ffffff;
+		border-radius: 10px 10px 0 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		position: relative;
+	}
+	.panel__title {
+		height: 60px;
+		width: 100%;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		position: relative;
+	}
+	.panel__title-txt {
+		font-size: 16px;
+		color: #333333;
+	}
+	.panel__close {
+		position: absolute;
+		right: 12px;
+		top: 0;
+		height: 60px;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.tabs {
+		width: 100%;
+		height: 44px;
+	}
+	.tabs__inner {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding: 0 11px;
+	}
+	.tab {
+		padding: 0 11px;
+		height: 44px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		position: relative;
+	}
+	.tab__txt {
+		font-size: 15px;
+		color: #606266;
+	}
+	.tab__txt--on {
+		color: #303133;
+	}
+	.tab__line {
+		position: absolute;
+		bottom: 0;
+		width: 20px;
+		height: 3px;
+		border-radius: 2px;
+		background-color: #1a7f62;
+	}
+	.rule {
+		width: 100%;
+		height: 240px;
+		padding: 0 12px;
+		display: flex;
+		flex-direction: column;
+	}
+	.rule__item {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		margin-bottom: 7px;
+	}
+	.dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background-color: #000000;
+		margin-right: 6px;
+	}
+	.rule__txt {
+		font-size: 14px;
+		color: #000000;
+	}
+	.btn-block {
+		position: absolute;
+		bottom: 0;
+		width: 100%;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.vip-btn {
+		background-color: #333333;
+		border-radius: 15px;
+		height: 45px;
+		margin: 12px 0 12px 12px;
+		width: 30%;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.vip-btn__txt {
+		color: #1a7f62;
+		font-size: 16px;
+	}
+	.score-btn {
+		background-color: #1a7f62;
+		border-radius: 15px;
+		height: 45px;
+		margin: 12px 12px 12px 0;
+		width: 30%;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.score-btn__txt {
+		color: #333333;
+		font-size: 16px;
+	}
+</style>

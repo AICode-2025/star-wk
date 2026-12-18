@@ -1,0 +1,661 @@
+<template>
+	<!-- 打卡页（已退出 tabBar，入口在「我的」页内进入，路由保留）：等价参考源 pages/my/sign.wxml（137 行）+ sign.wxss（72 行）
+	     sign.json = navigationStyle:custom（无标题栏）、底色 #f3f3f3
+	     结构：顶部背景块（当前积分 + 积分获取记录按钮）→ 大圆角列表块（标题行 60px + 主体 90% 宽）
+	          → showType 1：每日任务 5 行（签到/开通会员/邀请奖励/解锁素材/创作奖励）
+	          → showType 2：积分记录列表 + loadmore + 空态
+	          → 客服浮标 → 签到视频确认弹窗 -->
+<pc-shell>
+<view :class="{ 'is-pc': isPc }" class="page-sign uni-app-x-tokens">
+		<view class="top-block" :style="topBlockStyle">
+			<view class="user-score">
+				<view class="score-num"><text class="score-num__txt" :style="scoreNumStyle">{{ currentScore }}</text></view>
+				<view class="score-label" :style="scoreLabelStyle"><text class="score-label__txt">您的当前积分</text></view>
+			</view>
+			<view class="score-record" @click="toggleShowType">
+				<view class="score-record__btn" :style="recordBtnStyle"><text class="score-record__btn-txt">{{ showType === 1 ? '积分获取记录' : '签到奖励' }}</text></view>
+			</view>
+		</view>
+
+		<view class="list-block">
+			<view class="list-block__title">
+				<view class="title-left">
+					<image v-if="signIcon !== ''" class="title-icon" :src="signIcon" mode="widthFix" />
+					<text class="title-text" :style="'color:' + cHighlight">{{ showType === 1 ? '每日任务' : '积分记录' }}</text>
+				</view>
+				<view class="title-right">
+					<text class="title-right__label">今日累计获取</text>
+					<text class="title-right__num" :style="'color:' + cHighlight">{{ todayScore }}</text>
+					<text class="title-right__label">积分</text>
+				</view>
+			</view>
+
+			<!-- 每日任务（showType==1） -->
+			<view v-if="showType === 1" class="list-block__body">
+				<view class="sign-item">
+					<view class="sign-item__left">
+						<view class="sign-item__title-row">
+							<text class="sign-item__title">每日签到</text>
+							<text class="sign-item__score" :style="'color:' + cHighlight">{{ '+' + userScore.signScore + '积分' }}</text>
+						</view>
+						<view class="sign-item__desc"><text class="sign-item__desc-txt">{{ '每日签到完成奖励' + userScore.signScore + '积分。' }}</text></view>
+					</view>
+					<view class="sign-item__right">
+						<view v-if="isTodaySign === 0" class="sign-btn" :style="signBtnStyle" @click="doSign"><text class="sign-btn__txt">签到</text></view>
+						<view v-else class="sign-border-btn"><text class="sign-border-btn__txt">已签到</text></view>
+					</view>
+				</view>
+
+				<view v-if="isOpenVip === 1" class="sign-item">
+					<view class="sign-item__left">
+						<view class="sign-item__title-row">
+							<text class="sign-item__title">开通会员</text>
+							<text class="sign-item__score" :style="'color:' + cHighlight">{{ '+' + userScore.vipScore + '积分' }}</text>
+						</view>
+						<view class="sign-item__desc"><text class="sign-item__desc-txt">{{ '每次开通会员奖励' + userScore.vipScore + '积分。' }}</text></view>
+					</view>
+					<view class="sign-item__right">
+						<view v-if="!hasVip" class="sign-btn" :style="signBtnStyle" @click="gotoVip"><text class="sign-btn__txt">去开通</text></view>
+						<view v-else class="sign-border-btn"><text class="sign-border-btn__txt">已开通</text></view>
+					</view>
+				</view>
+
+				<view class="sign-item">
+					<view class="sign-item__left">
+						<view class="sign-item__title-row">
+							<text class="sign-item__title">邀请奖励</text>
+							<text class="sign-item__score" :style="'color:' + cHighlight">{{ '+' + userScore.inviteScore + '积分' }}</text>
+						</view>
+						<view class="sign-item__desc"><text class="sign-item__desc-txt">{{ '邀请新用户奖励' + userScore.inviteScore + '积分。' }}</text></view>
+					</view>
+					<view class="sign-item__right">
+						<view class="sign-btn" :style="signBtnStyle" @click="shareInvite"><text class="sign-btn__txt">去邀请</text></view>
+					</view>
+				</view>
+
+				<view class="sign-item">
+					<view class="sign-item__left">
+						<view class="sign-item__title-row">
+							<text class="sign-item__title">解锁素材</text>
+						</view>
+						<view class="sign-item__desc"><text class="sign-item__desc-txt">{{ '支付解锁素材奖励积分(每日限' + userScore.sucaiLimit + '次)。' }}</text></view>
+					</view>
+					<view class="sign-item__right">
+						<text class="sign-count">{{ todayUnlockSucaiCount + '/' + userScore.sucaiLimit }}</text>
+					</view>
+				</view>
+
+				<view v-if="isOpenAuthorScore === 1 && authorScore > 0" class="sign-item">
+					<view class="sign-item__left">
+						<view class="sign-item__title-row">
+							<text class="sign-item__title">创作奖励</text>
+							<text class="sign-item__score" :style="'color:' + cHighlight">{{ '+' + authorScore + '积分' }}</text>
+						</view>
+						<view class="sign-item__desc"><text class="sign-item__desc-txt">{{ '创作者发布素材通过审核后奖励' + authorScore + '积分。' }}</text></view>
+					</view>
+					<view class="sign-item__right">
+						<view class="sign-btn" :style="signBtnStyle" @click="switchPage(3)"><text class="sign-btn__txt">去创作</text></view>
+					</view>
+				</view>
+			</view>
+
+			<!-- 积分记录（showType==2） -->
+			<view v-else class="list-block__body">
+				<view v-for="(item, index) in scoreRecordList" :key="index" class="sign-item">
+					<view class="sign-item__left">
+						<view class="sign-item__title-row">
+							<text class="sign-item__title">{{ recordTitle(item.type) }}</text>
+						</view>
+						<view v-if="recordDesc(item) !== ''" class="sign-item__desc"><text class="sign-item__desc-txt">{{ recordDesc(item) }}</text></view>
+					</view>
+					<view class="sign-item__right-col">
+						<view class="record-score" :style="'color:' + cHighlight"><text class="record-score__txt">{{ recordScoreText(item) }}</text></view>
+						<view class="record-time"><text class="record-time__txt">{{ formatDate(item.create_time) }}</text></view>
+					</view>
+				</view>
+
+				<view v-if="scoreRecordList.length > 0" class="loadmore">
+					<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+				</view>
+				<view v-if="scoreRecordList.length === 0">
+					<ui-empty text="暂无积分记录" />
+				</view>
+			</view>
+		</view>
+
+		<view v-if="showVideoModal" class="modal-mask">
+			<view class="modal-box">
+				<view class="modal-title"><text class="modal-title__txt">提示</text></view>
+				<view class="modal-content"><text class="modal-content__txt">签到需要观看一段激励视频广告,是否继续？</text></view>
+				<view class="modal-btns">
+					<view class="modal-btn" @click="closeVideoModal"><text class="modal-btn__text modal-btn__text--cancel">否</text></view>
+					<view class="modal-btn" @click="showVideo"><text class="modal-btn__text modal-btn__text--ok">是</text></view>
+				</view>
+			</view>
+		</view>
+
+		<customer-service v-if="theme.loaded" />
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import CustomerService from '../../components/customer-service/customer-service.uvue'
+	import { useThemeStore } from '../../stores/theme'
+	import { useUserStore } from '../../stores/user'
+	import { getTodayScore, findScoreRecordList, signScore } from '../../api/scoreRecord'
+	import { addViewLog } from '../../api/viewLog'
+	import { formatDate } from '../../common/format'
+	import type { ScoreRecordItem } from '../../types/models'
+
+	interface ScoreConf {
+		signScore: number
+		vipScore: number
+		inviteScore: number
+		sucaiScore: number
+		sucaiLimit: number
+	}
+
+	const theme = useThemeStore()
+	const userStore = useUserStore()
+
+	const LIMIT = 10
+	const showType = ref<number>(1)
+	const todayScore = ref<number>(0)
+	const todayUnlockSucaiCount = ref<number>(0)
+	const isTodaySign = ref<number>(0)
+	const userScore = ref<ScoreConf>({ signScore: 0, vipScore: 0, inviteScore: 0, sucaiScore: 0, sucaiLimit: 10 })
+	const scoreRecordList = ref<ScoreRecordItem[]>([])
+	const page = ref<number>(1)
+	const total = ref<number>(0)
+	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const isSignVideo = ref<number>(0)
+	const isOpenAuthorScore = ref<number>(0)
+	const authorScore = ref<number>(0)
+	const isOpenVip = ref<number>(0)
+	const showVideoModal = ref<boolean>(false)
+
+	/* ------------------------------ 主题取值 ------------------------------ */
+
+	const currentScore = computed<number>(() => {
+		const u = userStore.userinfo
+		return u ? Number(u.integral ?? 0) : 0
+	})
+	const hasVip = computed<boolean>(() => {
+		const u = userStore.userinfo
+		return !!u && u.vip_id !== undefined && u.vip_id !== null && Number(u.vip_id) > 0
+	})
+	const signIcon = computed<string>(() => theme.img('sign_icon'))
+	const cHighlight = computed<string>(() => theme.color('c_sign_highlight', '#1a7f62'))
+	const cScoreText = computed<string>(() => theme.color('c_score_text_color', '#FFFFFF'))
+	const cRecordBtnText = computed<string>(() => theme.color('c_record_btn_text_color', '#FFFFFF'))
+	const cSignBtnText = computed<string>(() => theme.color('c_sign_btn_text_color', '#FFFFFF'))
+	const cSignBtnBg = computed<string>(() => theme.color('c_sign_btn_background_color', '#1a7f62'))
+
+	const topBlockBg = computed<string>(() => {
+		const img = theme.img('sign_top_backimg')
+		if (img === '') return '#1a7f62'
+		return 'url(' + img + ') no-repeat center / 100% 100%'
+	})
+	const topBlockStyle = computed<string>(() => 'background:' + topBlockBg.value + ';')
+	const scoreNumStyle = computed<string>(() => 'color:' + cScoreText.value + ';')
+	const scoreLabelStyle = computed<string>(() => 'color:' + cScoreText.value + ';')
+
+	const recordBtnBg = computed<string>(() => {
+		const img = theme.img('sign_btn_background')
+		if (img === '') return 'rgba(255,255,255,0.3)'
+		return 'url(' + img + ') no-repeat center / 100% 100%'
+	})
+	const recordBtnStyle = computed<string>(() => 'color:' + cRecordBtnText.value + ';background:' + recordBtnBg.value + ';')
+	const signBtnStyle = computed<string>(() => 'color:' + cSignBtnText.value + ';background:' + cSignBtnBg.value + ';')
+
+	/* ------------------------------ 配置读取 ------------------------------ */
+
+	/** 复刻参考源 sign.js:199-214 getMiniConfig()：一次读全 17 个开关，缺省保持 0 */
+	function readMiniConfig(): void {
+		userScore.value.signScore = theme.mpNum('sign_score', 0)
+		userScore.value.vipScore = theme.mpNum('vip_score', 0)
+		userScore.value.inviteScore = theme.mpNum('invite_score', 0)
+		userScore.value.sucaiScore = theme.mpNum('sucai_score', 0)
+		userScore.value.sucaiLimit = theme.mpNum('sucai_score_limit', 10)
+		isSignVideo.value = theme.mpNum('is_sign_video', 0)
+		isOpenAuthorScore.value = theme.mpNum('is_open_author_score', 0)
+		authorScore.value = theme.mpNum('author_publish_score', 0)
+		isOpenVip.value = theme.mpNum('is_open_vip', 0)
+	}
+
+	/* ------------------------------ 数据请求 ------------------------------ */
+
+	/** 复刻参考源 init()：今日积分概览 + 积分记录 + 刷新用户 */
+	function loadToday(): void {
+		getTodayScore().then((r) => {
+			todayScore.value = Number(r.todayScore ?? r.today_score ?? 0)
+			todayUnlockSucaiCount.value = Number(r.todayUnlockSucaiRecord ?? 0)
+			isTodaySign.value = Number(r.todaySign ?? r.is_sign ?? 0)
+			const s = Number(r.sign_score ?? 0)
+			if (s > 0) userScore.value.signScore = s
+			if (Number(r.is_sign_video ?? 0) === 1) isSignVideo.value = 1
+		}).catch(() => {})
+	}
+
+	/** 复刻参考源 getScoreRecordList()：page/limit，满 total 转 nomore（原版误拼 loamore，已修正） */
+	function loadScoreRecords(): void {
+		status.value = 'loading'
+		findScoreRecordList({ page: page.value, limit: LIMIT }).then((r) => {
+			total.value = Number(r.total ?? 0)
+			if (scoreRecordList.value.length < total.value) {
+				;(r.data || []).forEach((row) => { scoreRecordList.value.push(row) })
+				if (scoreRecordList.value.length >= total.value) {
+					status.value = 'nomore'
+				} else {
+					status.value = 'loadmore'
+					page.value = page.value + 1
+				}
+			} else {
+				status.value = 'nomore'
+			}
+		}).catch(() => { status.value = 'nomore' })
+	}
+
+	/* ------------------------------ 交互 ------------------------------ */
+
+	function toggleShowType(): void {
+		showType.value = showType.value === 1 ? 2 : 1
+	}
+
+	function gotoVip(): void {
+		uni.navigateTo({ url: '/pages/vip/index' })
+	}
+
+	function switchPage(index: number): void {
+		if (index === 1) {
+			if (!userStore.isLogin) { uni.showToast({ title: '请先登录' }); return }
+		}
+		const paths: string[] = ['/pages/index/index', '/pages/sucai/index', '/pages/article/index', '/pages/mine/index']
+		uni.switchTab({ url: paths[index] })
+	}
+
+	function shareInvite(): void {
+		// 参考源此处是 <button open-type="share">，仅小程序端有效；H5/App 端退化为复制首页推广链接
+		const u = userStore.userinfo
+		const uid = u ? u.user_id : 0
+		uni.setClipboardData({
+			data: '/pages/index/index?pid=' + uid,
+			success: () => { uni.showToast({ title: '推广链接已复制' }) }
+		})
+	}
+
+	/** 复刻参考源 sign()：开启激励视频时先弹确认；H5 无广告能力时直接上报 is_video_finish=1 */
+	function doSign(): void {
+		if (isSignVideo.value === 1) {
+			showVideoModal.value = true
+			return
+		}
+		commitSign(0)
+	}
+
+	function closeVideoModal(): void {
+		showVideoModal.value = false
+	}
+
+	function showVideo(): void {
+		showVideoModal.value = false
+		// uni-app x 无 createRewardedVideoAd 的跨端实现，H5/App 直接按「已看完视频」上报
+		commitSign(isSignVideo.value === 1 ? 1 : 0)
+	}
+
+	function commitSign(videoFinish: number): void {
+		signScore({ is_video_finish: videoFinish }).then(() => {
+			uni.showToast({ title: '签到成功' })
+			isTodaySign.value = 1
+			todayScore.value = todayScore.value + userScore.value.signScore
+			userStore.updateUser({ integral: currentScore.value + userScore.value.signScore })
+		}).catch(() => {
+			uni.showToast({ title: '签到失败' })
+		})
+	}
+
+	/* ------------------------------ 积分记录文案 ------------------------------ */
+
+	const RECORD_TITLES: string[] = ['', '每日签到', '支付素材', '推荐用户', '开通会员', '解锁素材', '升级会员', '创作奖励', '积分解锁专题']
+
+	function recordTitle(type?: number): string {
+		const t = Number(type ?? 0)
+		return t >= 1 && t <= 8 ? RECORD_TITLES[t] : '积分变动'
+	}
+
+	/** 复刻参考源 filters.substr：超过 10 字截断加省略号；后端无关联用户/会员/素材联查，统一用 remark */
+	function recordDesc(item: ScoreRecordItem): string {
+		const t = Number(item.type ?? 0)
+		const remark = String(item.remark ?? '')
+		if (t === 7) return '系统发放'
+		if (remark === '') return ''
+		return remark.length > 10 ? remark.substr(0, 10) + '...' : remark
+	}
+
+	/** 复刻参考源：type 5/6 是扣减，不加 + 号 */
+	function recordScoreText(item: ScoreRecordItem): string {
+		const t = Number(item.type ?? 0)
+		const score = Number(item.score ?? 0)
+		const prefix = (t === 5 || t === 6) ? '' : '+'
+		return prefix + score + '积分'
+	}
+
+	/* ------------------------------ 生命周期 ------------------------------ */
+
+	onLoad(() => {
+		// 参考源 sign.js:186 addViewLog({view_page:"签到页"})
+		addViewLog({ view_page: '签到页' }).catch(() => {})
+		userStore.hydrate()
+		theme.load().then(() => { readMiniConfig() }).catch(() => { readMiniConfig() })
+		loadToday()
+		loadScoreRecords()
+	})
+
+	onShow(() => {
+		userStore.hydrate()
+		scoreRecordList.value = []
+		page.value = 1
+		showType.value = 1
+		if (theme.loaded) readMiniConfig()
+		loadToday()
+		loadScoreRecords()
+	})
+
+	onReachBottom(() => {
+		if (showType.value === 2 && status.value === 'loadmore') loadScoreRecords()
+	})
+</script>
+
+<style>
+	.page-sign {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+	}
+	/* 顶部背景块：260px 高，横向两端对齐、纵向居中（参考源 flex-center-between） */
+	.top-block {
+		height: 260px;
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.user-score {
+		margin-left: 24px;
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.score-num {
+		color: #ffffff;
+		font-size: 32px;
+		font-weight: 900;
+	}
+	.score-label {
+		color: #ffffff;
+		font-size: 14px;
+	}
+	.score-record {
+		margin-right: 24px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.score-record__btn {
+		width: 120px;
+		height: 40px;
+		border-radius: 10px;
+		color: #ffffff;
+		font-size: 12px;
+		text-align: center;
+		line-height: 40px;
+	}
+	/* 列表块：上移 3em 压住背景，上圆角 15px */
+	.list-block {
+		margin-top: -36px;
+		min-height: 500px;
+		border-top-left-radius: 15px;
+		border-top-right-radius: 15px;
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		align-items: center;
+	}
+	.list-block__title {
+		height: 60px;
+		width: 90%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.title-left {
+		flex-direction: row;
+		align-items: center;
+	}
+	.title-icon {
+		width: 25px;
+	}
+	.title-text {
+		font-size: 16px;
+	}
+	.title-right {
+		flex-direction: row;
+		align-items: center;
+		font-size: 12px;
+	}
+	.title-right__label {
+		color: #a0a0a0;
+		font-size: 12px;
+	}
+	.title-right__num {
+		font-size: 12px;
+		margin-left: 6px;
+		margin-right: 6px;
+	}
+	.list-block__body {
+		width: 90%;
+		flex-direction: column;
+		align-items: center;
+	}
+	.sign-item {
+		width: 100%;
+		height: 70px;
+		background-color: #ffffff;
+		border-radius: 12px;
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+		margin-bottom: 10px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.sign-item__left {
+		margin-left: 10px;
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.sign-item__title-row {
+		flex-direction: row;
+		align-items: center;
+	}
+	.sign-item__title {
+		font-size: 16px;
+		color: #333333;
+	}
+	.sign-item__score {
+		font-size: 12px;
+		margin-left: 6px;
+	}
+	.sign-item__desc {
+		font-size: 12px;
+		color: #a0a0a0;
+		margin-top: 12px;
+	}
+	.sign-item__right {
+		margin-right: 10px;
+		flex-direction: row;
+		align-items: center;
+	}
+	/* 解锁素材次数：普通文本，不用按钮样式（原型 .sign-count） */
+	.sign-count {
+		font-size: 14px;
+		color: var(--color-brand);
+	}
+	.sign-item__right-col {
+		margin-right: 10px;
+		flex-direction: column;
+		align-items: flex-end;
+		justify-content: center;
+	}
+	.sign-btn {
+		width: 70px;
+		height: 30px;
+		border-radius: 15px;
+		box-shadow: 0 3px 8px rgba(26, 127, 98, 0.3);
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		font-size: 14px;
+	}
+	.sign-border-btn {
+		width: 70px;
+		height: 30px;
+		border-radius: 15px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #b5b5b5;
+		color: #b5b5b5;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		font-size: 14px;
+	}
+	.record-score {
+		font-size: 14px;
+	}
+	.record-time {
+		font-size: 12px;
+		color: #a0a0a0;
+		margin-top: 6px;
+	}
+	.loadmore {
+		width: 100%;
+		flex-direction: row;
+	}
+	/* 签到视频确认弹窗（复刻 u-modal：650rpx≈325px、radius 6px、按钮 48px） */
+	.modal-mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.4);
+		z-index: 10080;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.modal-box {
+		width: 325px;
+		background-color: #ffffff;
+		border-radius: 6px;
+		flex-direction: column;
+	}
+	.modal-title {
+		padding-top: 25px;
+		font-size: 16px;
+		font-weight: 700;
+		color: #606266;
+		text-align: center;
+	}
+	.modal-content {
+		padding: 12px 25px 25px 25px;
+		font-size: 15px;
+		line-height: 24px;
+		color: #606266;
+		text-align: center;
+	}
+	.modal-btns {
+		height: 48px;
+		flex-direction: row;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #e6e6e6;
+	}
+	.modal-btn {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.modal-btn__text {
+		font-size: 16px;
+	}
+	.modal-btn__text--cancel {
+		color: #909399;
+	}
+	.modal-btn__text--ok {
+		color: #3c9cff;
+	}
+	/* 文字容器：uni-app x 要求文字写在 <text> 内，这里让 <text> 继承父级排版 */
+	.score-num__txt {
+		color: #ffffff;
+		font-size: 32px;
+		font-weight: 900;
+	}
+	.score-record__btn-txt {
+		font-size: 12px;
+		line-height: 40px;
+		text-align: center;
+	}
+	.score-label__txt {
+		color: #ffffff;
+		font-size: 14px;
+	}
+	.sign-item__desc-txt {
+		font-size: 12px;
+		color: #a0a0a0;
+	}
+	.sign-btn__txt {
+		font-size: 14px;
+	}
+	.sign-border-btn__txt {
+		font-size: 14px;
+		color: #b5b5b5;
+	}
+	.record-score__txt {
+		font-size: 14px;
+	}
+	.record-time__txt {
+		font-size: 12px;
+		color: #a0a0a0;
+	}
+	.modal-title__txt {
+		font-size: 16px;
+		font-weight: 700;
+		color: #606266;
+	}
+	.modal-content__txt {
+		font-size: 15px;
+		line-height: 24px;
+		color: #606266;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-sign.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

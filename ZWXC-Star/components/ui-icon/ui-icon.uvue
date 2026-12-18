@@ -1,0 +1,105 @@
+<template>
+	<text :class="'ui-icon ' + (customClass || '')" :style="iconStyle" @click="onClick">{{ glyph }}</text>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+
+	/** uview-ui 图标字体的等价实现。
+	 * 参考源用的 u-icon 依赖 uicon-iconfont 字体（wxapp/uni_modules/uview-ui/components/u-icon/u-icon.wxss:15-17），
+	 * 码位表在 wxapp/common/vendor.js 里（uicon-* => \ueXXX）。此处只收录参考源实际用到的 21 个字形，
+	 * 字体文件已内置 static/font/uicon.ttf，不依赖 at.alicdn.com 外链。
+	 */
+	const GLYPH: Record<string, string> = {
+		'arrow-down': '\ue60d',
+		'arrow-left': '\ue60e',
+		'arrow-right': '\ue605',
+		'arrow-up': '\ue606',
+		attach: '\ue632',
+		download: '\ue63c',
+		'edit-pen': '\ue612',
+		eye: '\ue613',
+		'file-text': '\ue663',
+		home: '\ue965',
+		'kefu-ermai': '\ue656',
+		level: '\ue693',
+		'lock-open': '\ue973',
+		'man-add': '\ue61c',
+		pause: '\ue8fa',
+		'play-right': '\ue610',
+		'play-right-fill': '\ue676',
+		'rmb-circle': '\ue677',
+		setting: '\ue61f',
+		share: '\ue631',
+		'share-square': '\ue60b',
+		twitter: '\ue6aa',
+		search: '\ue62a',
+		close: '\ue685',
+		checkmark: '\ue6a8',
+		plus: '\ue62d',
+		minus: '\ue618',
+		info: '\ue653',
+		question: '\ue715',
+		error: '\ue6d3',
+		clock: '\ue60f',
+		photo: '\ue98d',
+		'man-add-fill': '\ue64c',
+		pushpin: '\ue7e3',
+		'play-circle': '\ue647',
+		trash: '\ue623',
+		moments: '\ue69b',
+		'checkmark-circle': '\ue63d',
+		'close-circle': '\ue63f',
+		'plus-circle': '\ue62e',
+		integral: '\ue704',
+		account: '\ue628',
+		heart: '\ue7df',
+		'heart-fill': '\ue851',
+		'error-circle': '\ue624',
+		lock: '\ue97a',
+		/** uview u-empty 缺省字形（参照 vendor.js uicon 码位表） */
+		'empty-data': '\ue62f',
+		'empty-search': '\ue664',
+		'empty-list': '\ue68b',
+		'empty-order': '\ue639',
+		'empty-news': '\ue687',
+		'empty-history': '\ue684',
+		'empty-permission': '\ue686',
+		'empty-favor': '\ue67c',
+		'empty-coupon': '\ue682',
+		'empty-address': '\ue646',
+		'empty-car': '\ue602',
+		'empty-page': '\ue627',
+		chat: '\ue620',
+		/** 参考源 u-back-top 默认图标（vendor.js:14351 backtop.icon） */
+		'arrow-upward': '\ue607'
+	}
+
+	const props = defineProps<{
+		name: string
+		size?: number
+		color?: string
+		customClass?: string
+	}>()
+
+	const glyph = computed<string>(() => GLYPH[props.name] || '')
+
+	/** 尺寸与颜色走内联，避免每个调用点都写一份 class；
+	 * 默认尺寸 24px（参考源 .slot-icon 与 tabbar 图标一致） */
+	const iconStyle = computed<string>(() => {
+		const size = props.size === undefined ? 24 : props.size
+		const color = props.color || '#606266'
+		return `font-family:uicon-iconfont;font-size:${size}px;line-height:${size}px;color:${color};`
+	})
+
+	const emit = defineEmits<{ (e: 'click'): void }>()
+	function onClick(): void { emit('click') }
+</script>
+
+<style>
+	/* @font-face 统一声明在 App.uvue 全局样式里（组件内重复声明会让 web 端多次注册字体） */
+	.ui-icon {
+		font-family: 'uicon-iconfont';
+		text-align: center;
+	}
+</style>

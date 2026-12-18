@@ -1,0 +1,239 @@
+<template>
+	<!-- 等价参考源 components/waterfall-list（index_template == 4）：
+	     两列瀑布流，列宽 49% + 间距 2%，卡片 radius 8px、卡间距 8px；
+	     参考源用 custom-waterfalls-flow 的 boundingClientRect 实测最矮列，此处用等高近似（封面固定 4:3）
+	-->
+	<view class="waterfall-list">
+		<view v-for="col in columns" :key="col.key" class="waterfall-col">
+			<view v-for="item in col.items" :key="item.sucai_id" class="demo-warter">
+				<image class="water-image" :src="item._cover" mode="widthFix" @click="goSucaiItem(item)" />
+				<text class="demo-title" @click="goSucai(item)">{{ item._content }}</text>
+				<view v-if="item._price.showPrice" class="demo-price" @click="goSucai(item)">
+					<view v-if="item._price.showMoney" class="price-group">
+						<text class="price-symbol">￥</text>
+						<text class="price-num">{{ item._price.priceText }}</text>
+					</view>
+					<text v-else-if="item._price.scoreText !== ''" class="price-num">{{ item._price.scoreText + '积分' }}</text>
+					<text v-else class="price-num">{{ item._price.priceText }}</text>
+					<text v-if="item._price.virtualPrice !== ''" class="price-origin">￥{{ item._price.virtualPrice }}</text>
+				</view>
+				<text v-if="item._price.isVip" class="vip-sucai-tag">{{ theme.s('txt_vip_sucai_tag', 'VIP专享') }}</text>
+				<view class="demo-shop">
+					<view class="shop-author" @click="gotoUserpage(item)">
+						<image class="shop-avatar" :src="item._avatar" mode="aspectFill" />
+						<text class="shop-name">{{ item._nickname }}</text>
+					</view>
+					<view class="shop-view">
+						<ui-icon name="eye" :size="12" color="#3d3d3d" />
+						<text class="shop-view-num">{{ item._viewText }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+	import { useThemeStore, assetUrl } from '../../stores/theme'
+	import { formatNumber } from '../../common/format'
+	import { parseImages, subNickname as subNicknameImpl, priceView } from '../../common/sucaiView'
+	import type { PriceView } from '../../common/sucaiView'
+	import type { SucaiItem } from '../../types/models'
+
+	interface Row extends SucaiItem {
+		_cover: string
+		_content: string
+		_nickname: string
+		_avatar: string
+		_viewText: string
+		_price: PriceView
+	}
+	interface Column { key: string; items: Row[] }
+
+	// 参照 waterfall-list.js props：sucaiList[] / myStyle:null / userinfo:{} / miniprogramConfig:null / platform:'android'
+	// custom-waterfalls-flow 的 column 默认 2 / maxColumn 5，H5 用 columns 近似，column 为对齐别名
+	const props = defineProps<{
+		sucaiList?: SucaiItem[]
+		myStyle?: Record<string, string> | null
+		userinfo?: Record<string, unknown> | null
+		miniprogramConfig?: Array<{ name: string; data: string }> | Record<string, string> | null
+		platform?: string
+		column?: number
+		columns?: number
+	}>()
+	const theme = useThemeStore()
+
+	/** 参照 getMiniConfig：H5 由 theme store 统一加载 miniprogramConfig */
+	function getMiniConfig(): { is_show_price: number; detail_template: number; doc_preview: number } {
+		return {
+			is_show_price: theme.mpNum('is_show_price', 1),
+			detail_template: theme.mpNum('detail_template', 1),
+			doc_preview: theme.mpNum('doc_preview', 0)
+		}
+	}
+	const isShowPrice = computed<number>(() => getMiniConfig().is_show_price)
+	const platform = computed<string>(() => props.platform || 'android')
+	const globalCover = computed<string>(() => theme.img('sucai_cover'))
+
+	const rows = computed<Row[]>(() => {
+		const list = props.sucaiList || []
+		return list.map((raw) => {
+			const item = raw as Row
+			const imgs = parseImages(raw.sucai_images)
+			item._cover = imgs.length > 0 && imgs[0].url ? assetUrl(imgs[0].url) : globalCover.value
+			const text = (raw.sucai_content || raw.title || '').replace(/<[^>]+>/g, '')
+			item._content = text.length > 40 ? text.substring(0, 40) : text
+			const u = raw.user || raw.author
+			item._nickname = subNicknameImpl(u ? u.nickname : '')
+			item._avatar = u && u.headimg ? assetUrl(u.headimg) : ''
+			item._viewText = formatNumber(Number(raw.view_count || 0))
+			item._price = priceView(raw, isShowPrice.value)
+			// 参照 wxml：platform=ios 不展示货币价，只展示积分/限时免费
+			if (platform.value === 'ios' && item._price.showPrice && item._price.showMoney) {
+				const score = Number(raw.sucai_score || 0)
+				item._price.showMoney = false
+				item._price.scoreText = score > 0 ? String(score) : ''
+				item._price.priceText = score > 0 ? '' : '限时免费'
+				item._price.virtualPrice = ''
+			}
+			return item
+		})
+	})
+
+	/** 按序轮流投放，模拟参考源「投到最矮列」的结果（首屏视觉一致，无需实测高度） */
+	const columns = computed<Column[]>(() => {
+		const requested = props.column !== undefined ? props.column : props.columns
+		const n = Math.max(2, Math.min(5, requested === undefined ? 2 : requested))
+		const cols: Column[] = []
+		for (let i = 0; i < n; i++) cols.push({ key: 'col' + i, items: [] })
+		rows.value.forEach((item, i) => { cols[i % n].items.push(item) })
+		return cols
+	})
+
+	/** 参照 refresh：custom-waterfalls-flow 的 ref.refresh()；H5 列由 computed 派生，重新触发即可 */
+	function refresh(): void {
+		// 列布局由 rows/columns computed 自动派生，无需手动刷新瀑布流高度
+	}
+	/** 参照 subNickname（waterfall-list.js）：昵称超 8 字截前 8 */
+	function subNickname(name: string | undefined): string {
+		return subNicknameImpl(name)
+	}
+	/** 参照 goSucai：detail_template=1 去 detail-simple，否则 detail-doc；H5 合并为详情页 */
+	function goSucai(item: SucaiItem): void {
+		uni.navigateTo({ url: '/pages/sucai/detail?id=' + item.sucai_id })
+	}
+	/** 参照 custom-waterfalls-flow imageClick → goSucaiItem(item) */
+	function goSucaiItem(item: SucaiItem): void {
+		goSucai(item)
+	}
+	/** 参照 gotoUserpage：/pages/resource/userpage?user_id= → H5 作者主页 */
+	function gotoUserpage(item: SucaiItem): void {
+		const u = (item.user || item.author) as Record<string, unknown> | undefined
+		const uid = Number(u && u.user_id ? u.user_id : item.user_id)
+		if (uid > 0) uni.navigateTo({ url: '/pages/author/home?user_id=' + uid })
+	}
+</script>
+
+<style>
+	.waterfall-list {
+		flex-direction: row;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		margin: 6px;
+	}
+	.waterfall-col {
+		width: 49%;
+		flex-direction: column;
+	}
+	.demo-warter {
+		border-radius: 8px;
+		background-color: #ffffff;
+		position: relative;
+		margin-bottom: 8px;
+		flex-direction: column;
+	}
+	.water-image {
+		width: 100%;
+		border-top-left-radius: 8px;
+		border-top-right-radius: 8px;
+		background-color: #f1f1f1;
+	}
+	.demo-title {
+		font-weight: 600;
+		font-size: 15px;
+		margin-top: 5px;
+		padding: 0 10px;
+		letter-spacing: 1.3px;
+		color: #303030;
+	}
+	.demo-price {
+		flex-direction: row;
+		align-items: flex-end;
+		font-size: 14px;
+		margin-top: 5px;
+		padding: 0 10px;
+	}
+	.price-group {
+		flex-direction: row;
+		align-items: flex-end;
+	}
+	.price-symbol {
+		font-size: 12px;
+		color: #e54d42;
+	}
+	.price-num {
+		font-size: 14px;
+		color: #e54d42;
+	}
+	.price-origin {
+		font-size: 12px;
+		color: #afafaf;
+		text-decoration: line-through;
+		margin-left: 12px;
+	}
+	.vip-sucai-tag {
+		margin-top: 6px;
+		margin-left: 8px;
+		width: 60px;
+		height: 20px;
+		border-radius: 15px;
+		font-size: 12px;
+		text-align: center;
+		line-height: 20px;
+		color: #e8c89a;
+		background-color: #2b2b2b;
+	}
+	.demo-shop {
+		padding: 10px;
+		font-size: 12px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.shop-author {
+		flex-direction: row;
+		align-items: center;
+	}
+	.shop-avatar {
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		background-color: #f1f1f1;
+	}
+	.shop-name {
+		font-size: 12px;
+		color: #939393;
+		margin-left: 6px;
+	}
+	.shop-view {
+		flex-direction: row;
+		align-items: center;
+	}
+	.shop-view-num {
+		font-size: 12px;
+		color: #939393;
+		margin-left: 2px;
+	}
+</style>

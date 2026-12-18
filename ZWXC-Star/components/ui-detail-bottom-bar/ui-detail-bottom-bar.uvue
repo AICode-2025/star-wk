@@ -1,0 +1,159 @@
+<template>
+	<view v-if="show" class="bottom-block">
+		<view class="share-block">
+			<view class="share-block__btn" :class="[i === 0 ? 'first' : '', i === leftItems.length - 1 ? 'last' : '']" v-for="(item, i) in leftItems" :key="i" @click="onLeft(item.key)">
+				<ui-icon :name="item.icon" :size="22" :color="item.color"></ui-icon>
+				<text class="share-block__text">{{ item.text }}</text>
+			</view>
+		</view>
+		<view v-if="cta.length > 0" class="pay-btn-block">
+			<view
+				v-for="(btn, i) in cta"
+				:key="i"
+				class="cta-btn"
+				:class="i > 0 ? 'cta-btn--gap' : ''"
+				:style="'background-color:' + (btn.primary ? btnBg : '#F3F3F3') + ';'"
+				@click="onCta(btn)"
+			>
+				<text class="cta-btn__txt" :style="'color:' + (btn.primary ? btnColor : '#333333') + ';'">{{ btn.text }}</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	/** 参考源详情页底部固定栏（规格 starwk/临时文件/分析草稿/规格-详情页-simple.md §2.19）。
+	 * 结构：左四宫格（首页或返回 / 收藏 / 分享 / 举报）+ 右 1~2 个 CTA。
+	 * 参考源 showVipPay 为真时整条不渲染 → 由父页 show 控制。
+	 */
+	import { computed } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+
+	export interface BottomBarCta {
+		key: string
+		text: string
+		primary?: boolean
+	}
+
+	const props = defineProps<{
+		show?: boolean
+		/** 是否已收藏（影响心形图标与文案） */
+		isFav?: boolean
+		/** 参考源 share_invite==1 时首钮为首页，否则为返回 */
+		shareInvite?: number
+		/** CTA 列表，由父页按素材类型现算 */
+		cta?: BottomBarCta[]
+		btnBg?: string
+		btnColor?: string
+	}>()
+
+	const emit = defineEmits<{
+		(e: 'home'): void
+		(e: 'back'): void
+		(e: 'fav'): void
+		(e: 'share'): void
+		(e: 'report'): void
+		(e: 'action', key: string): void
+	}>()
+
+	const show = computed<boolean>(() => props.show !== false)
+	const cta = computed<BottomBarCta[]>(() => props.cta || [])
+	const btnBg = computed<string>(() => props.btnBg || '#1a7f62')
+	const btnColor = computed<string>(() => props.btnColor || '#333333')
+
+	const leftItems = computed(() => {
+		const first = props.shareInvite === 1
+			? { key: 'home', icon: 'home', text: '首页', color: '#606266' }
+			: { key: 'back', icon: 'arrow-left', text: '返回', color: '#606266' }
+		const fav = props.isFav === true || props.isFav === 1
+			? { key: 'fav', icon: 'heart-fill', text: '取消', color: '#1a7f62' }
+			: { key: 'fav', icon: 'heart', text: '收藏', color: '#606266' }
+		return [
+			first,
+			fav,
+			{ key: 'share', icon: 'share', text: '分享', color: '#606266' },
+			{ key: 'report', icon: 'error-circle', text: '举报', color: '#606266' }
+		]
+	})
+
+	function onLeft(key: string): void {
+		if (key === 'home') emit('home')
+		else if (key === 'back') emit('back')
+		else if (key === 'fav') emit('fav')
+		else if (key === 'share') emit('share')
+		else if (key === 'report') emit('report')
+	}
+
+	function onCta(btn: BottomBarCta): void {
+		emit('action', btn.key)
+	}
+</script>
+
+<style>
+	.bottom-block {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background-color: #ffffff;
+		z-index: 999999999;
+		height: 70px;
+		border-top: 1px solid #e4e4e4;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.share-block {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		flex: 1;
+	}
+	/* 参考源 .share-block__btn 为 width:100% + margin-left:1.5em，靠 web 默认 flex-shrink:1 并排；
+	   uni-app x 的 flex 项默认不收缩，故用 flex:1 取得等价的“四等分 + 首尾贴边”效果。 */
+	.share-block__btn {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		margin-left: 18px;
+		flex: 1;
+	}
+	.share-block__btn.first {
+		margin-left: 0;
+	}
+	.share-block__btn.last {
+		margin-right: 18px;
+	}
+	.share-block__text {
+		margin-top: 5px;
+		font-size: 12px;
+		color: #606266;
+	}
+	.pay-btn-block {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-end;
+		height: 100%;
+		padding-right: 12px;
+	}
+	.cta-btn {
+		height: 100%;
+		width: 180px;
+		border-radius: 10px;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.cta-btn--gap {
+		margin-left: 8px;
+	}
+	.cta-btn__txt {
+		font-size: 15px;
+		font-weight: 600;
+	}
+</style>

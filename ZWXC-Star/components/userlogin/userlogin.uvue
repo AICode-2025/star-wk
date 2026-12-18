@@ -1,0 +1,148 @@
+<template>
+	<!-- 等价参考源 components/userlogin：u-modal 无标题、双按钮「随便逛逛 / 立即登录」 -->
+	<view v-if="visible" class="userlogin">
+		<view class="ul-mask" @click="closeModal">
+			<view class="ul-box" @click="stop">
+				<view class="ul-content">
+					<text class="ul-content-txt">{{ content }}</text>
+					<rich-text v-if="richContent !== ''" class="ul-rich" :nodes="richContent"></rich-text>
+				</view>
+				<view class="ul-actions">
+					<view class="ul-btn ul-btn--cancel" @click="closeModal">
+						<text class="ul-btn-txt">随便逛逛</text>
+					</view>
+					<view class="ul-btn ul-btn--confirm" @click="mp_wx_get_userinfo">
+						<text class="ul-btn-txt ul-btn-txt--confirm">立即登录</text>
+					</view>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	/** 等价参考源 components/userlogin（u-modal 无标题 + 双按钮）。
+	 * 参照的 mp_wx_get_userinfo 走 wx.getUserProfile+getUserInfo 直接登录；
+	 * 仅微信登录：小程序端由 platform/auth 完成登录并写 user store；其余端跳登录页展示引导。
+	 */
+	import { computed, watch } from 'vue'
+	import * as auth from '../../platform/auth'
+	import { useUserStore } from '../../stores/user'
+	import type { UserInfo } from '../../types/models'
+
+	const props = defineProps<{
+		/** H5 现有契约 */
+		show?: boolean
+		tips?: string
+		/** 参考源 components/userlogin props */
+		showLoginModal?: boolean
+		loginContent?: string
+		showLoginTips?: string
+		preNickname?: string
+		_userinfo?: Record<string, unknown> | null
+	}>()
+	const emit = defineEmits<{
+		(e: 'update:show', v: boolean): void
+		(e: 'update:showLoginModal', v: boolean): void
+		(e: 'update:_userinfo', v: Record<string, unknown> | null): void
+		(e: 'afterLogin', v: UserInfo | Record<string, unknown> | null): void
+	}>()
+
+	/** showLoginTips（参照）优先于 tips（H5），缺省为参考源默认文案 */
+	const showLoginTips = computed<string>(() => props.showLoginTips || props.tips || '是否登录')
+	const content = computed<string>(() => showLoginTips.value)
+	const richContent = computed<string>(() => props.loginContent || '')
+	const visible = computed<boolean>(() => props.show === true || props.showLoginModal === true)
+
+	watch(() => props._userinfo, (v) => { if (v !== undefined) emit('update:_userinfo', v as Record<string, unknown> | null) })
+
+	function stop(): void {}
+	function closeModal(): void {
+		emit('update:show', false)
+		emit('update:showLoginModal', false)
+	}
+	function afterLogin(user: UserInfo | Record<string, unknown> | null): void { emit('afterLogin', user) }
+	/** 参照方法名：小程序端 platform/auth 已在登录页内处理 code 登录，这里统一跳转登录页 */
+	function mp_wx_get_userinfo(): void {
+		closeModal()
+		if (auth.isMpWeixin()) {
+			auth.loginByWechat().then((session) => {
+				const userStore = useUserStore()
+				userStore.hydrate()
+				userStore.setSession(session)
+				afterLogin(userStore.userinfo)
+			}).catch((e: Error) => {
+				uni.showToast({ title: e.message || '登录失败', icon: 'none' })
+			})
+		} else {
+			uni.navigateTo({ url: '/pages/login/index' })
+		}
+	}
+</script>
+
+<style>
+	.userlogin {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		z-index: 100;
+	}
+	.ul-mask {
+		flex: 1;
+		background-color: rgba(0, 0, 0, 0.7);
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.ul-box {
+		width: 325px;
+		border-radius: 6px;
+		background-color: #ffffff;
+		flex-direction: column;
+		overflow: hidden;
+	}
+	.ul-content {
+		padding: 25px 25px 25px 25px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.ul-content-txt {
+		font-size: 16px;
+		color: var(--color-text-content);
+		text-align: center;
+		line-height: 24px;
+	}
+	.ul-rich {
+		width: 100%;
+		font-size: 14px;
+		color: var(--color-text-content);
+	}
+	.ul-actions {
+		flex-direction: row;
+		height: 48px;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #e6e6e6;
+	}
+	.ul-btn {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.ul-btn--cancel {
+		border-right-width: 1px;
+		border-right-style: solid;
+		border-right-color: #e6e6e6;
+	}
+	.ul-btn-txt {
+		font-size: 16px;
+		color: var(--color-text-main);
+	}
+	.ul-btn-txt--confirm {
+		color: var(--color-primary);
+	}
+</style>

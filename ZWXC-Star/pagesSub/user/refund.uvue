@@ -1,0 +1,134 @@
+<template>
+	<!-- 退款说明（平台通用条款模板，【】内为运营主体待填占位）
+	     结构：模板提示条 → 说明白卡 → 章节（退款边界 / 未消费部分处理 / 申请入口与时限） -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="refund uni-app-x-tokens">
+		<view class="notice">
+			<text class="notice__txt">本页为平台通用条款模板，文中【】标注内容（运营主体、申请入口、各类时限等）需由运营主体在正式上线前补充完整。</text>
+		</view>
+
+		<view class="card">
+			<text class="doc__title">星辰微库退款说明</text>
+			<text class="doc__meta">更新日期：【更新日期】</text>
+			<text class="doc__lead">本说明适用于在本平台购买的素材、文档、音频、视频等数字内容，以及会员权益、积分与卡密相关服务。请你在购买前确认内容与权益说明，购买后按本说明处理退款事宜。</text>
+
+			<view v-for="sec in sections" :key="sec.title" class="sec">
+				<text class="sec__title">{{ sec.title }}</text>
+				<text v-for="(item, idx) in sec.items" :key="idx" class="sec__body">{{ item }}</text>
+			</view>
+
+			<view class="sec">
+				<text class="sec__title">四、争议与联系方式</text>
+				<text class="sec__body">1. 如你对退款处理结果有异议，可通过【客服电话】或【客服邮箱】再次反馈，我们将复核并答复。</text>
+				<text class="sec__body">2. 运营主体：【运营主体名称】；客服邮箱：【客服邮箱】；客服电话：【客服电话】。</text>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	interface Sec {
+		title: string
+		items: string[]
+	}
+
+	const sections: Sec[] = [
+		{
+			title: '一、退款边界（虚拟内容与会员）',
+			items: [
+				'1. 素材、文档、音频、视频等数字内容以及会员权益属于虚拟商品，一经购买或开通即完成交付，原则上不支持无理由退款。',
+				'2. 以下情形可申请退款：支付成功但内容未到账或无法正常打开，经核实为平台原因的；同一内容重复支付的；会员权益与页面描述明显不符的；法律法规规定应当退款的其他情形。',
+				'3. 以下情形不予退款：已完成解锁且可正常使用的数字内容；会员服务已开始使用且不存在平台原因的质量问题；因个人原因（误购、不需要等）提出的退款；通过非官方渠道购买或使用违规手段获取的权益。',
+				'4. 积分兑换、卡密激活、活动赠送获得的权益不支持退款与折现。'
+			]
+		},
+		{
+			title: '二、未消费部分处理',
+			items: [
+				'1. 会员服务因平台原因提前终止的，按剩余未使用天数比例计算并退还相应金额。',
+				'2. 退款金额以实际支付金额为计算基础，已使用的优惠券、折扣、返现与赠送权益不予返还或折现。',
+				'3. 已产生的第三方支付手续费按支付渠道规则处理，如渠道不予退还，该部分不在退款范围内。',
+				'4. 退款原路退回至原支付渠道，到账时间以支付渠道处理进度为准，通常为【退款到账时限】。'
+			]
+		},
+		{
+			title: '三、申请入口与时限',
+			items: [
+				'1. 申请入口：【退款申请入口】；如线上入口未开放，请通过【客服邮箱】提交申请，并提供订单号、支付凭证与问题截图。',
+				'2. 申请时限：自支付成功之日起【申请时限】内提出，逾期不再受理，法律法规另有规定的除外。',
+				'3. 处理时限：我们将在收到完整材料后【处理时限：X 个工作日】内完成审核并答复；审核通过后按本说明发起退款。',
+				'4. 提交虚假材料或恶意申请退款的，平台有权拒绝处理并限制相关账号的退款申请权限。'
+			]
+		}
+	]
+</script>
+
+<style>
+	.refund {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+		padding: 12px;
+		padding-bottom: 24px;
+	}
+	.notice {
+		flex-direction: column;
+		margin-bottom: 8px;
+		padding: 10px 12px;
+		border-radius: var(--radius-md);
+		background-color: var(--color-warning-light);
+	}
+	.notice__txt {
+		font-size: var(--font-sm);
+		line-height: 20px;
+		color: var(--color-warning-dark);
+	}
+	.card {
+		flex-direction: column;
+		padding: 16px 14px;
+		border-radius: var(--radius-lg);
+		background-color: var(--color-bg-card);
+	}
+	.doc__title {
+		font-size: var(--font-lg);
+		font-weight: bold;
+		color: var(--color-text-333);
+	}
+	.doc__meta {
+		margin-top: 6px;
+		font-size: var(--font-sm);
+		color: var(--color-text-b5);
+	}
+	.doc__lead {
+		margin-top: 12px;
+		font-size: var(--font-base);
+		line-height: 24px;
+		color: var(--color-text-content);
+	}
+	.sec {
+		flex-direction: column;
+		margin-top: 16px;
+	}
+	.sec__title {
+		font-size: var(--font-md);
+		font-weight: bold;
+		color: var(--color-text-333);
+	}
+	.sec__body {
+		margin-top: 8px;
+		font-size: var(--font-base);
+		line-height: 24px;
+		color: var(--color-text-content);
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.refund.is-pc {
+		max-width: 900px;
+		min-height: calc(100vh - 138px);
+		margin: 0 auto;
+		padding: 24px;
+	}
+</style>

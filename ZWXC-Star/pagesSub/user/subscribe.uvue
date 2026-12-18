@@ -1,0 +1,260 @@
+<template>
+	<!-- 我的关注：等价参考源 pages/my/subscribe.wxml（29 行）+ subscribe.wxss（50 行）
+	     结构：230px 顶图（黑色 20% 遮罩 + 返回按钮 + 头像昵称 + 个性签名）→ 空态 / timeline-list + loadmore → 回到顶部 -->
+<pc-shell>
+<view :class="{ 'is-pc': isPc }" class="page-subscribe">
+		<view class="top-block-wrap"></view>
+		<view class="top-block" :style="topBlockStyle">
+			<view v-if="!isPc" class="back-btn" @click="back2my">
+				<ui-icon name="arrow-left" :size="24" color="#FFF"></ui-icon>
+			</view>
+			<view class="userinfo">
+				<view class="userinfo__avatar-box">
+					<image class="avatar-img" :src="avatarUrl" mode="widthFix" />
+				</view>
+				<view class="userinfo__nick">
+					<text class="nickname">{{ nickname }}</text>
+				</view>
+			</view>
+			<view class="user-sign">
+				<text class="user-sign__txt">{{ userSign }}</text>
+			</view>
+		</view>
+
+		<view v-if="list.length === 0" class="no-subscribe">
+			<ui-empty text="您没有关注任何创作者哦" />
+		</view>
+		<view v-else class="subscribe-sucai-list">
+			<timeline-list :sucaiList="list" />
+			<view class="loadmore">
+				<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+			</view>
+		</view>
+
+		<ui-back-top />
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiBackTop from '../../components/ui-back-top/ui-back-top.uvue'
+	import TimelineList from '../../components/timeline-list/timeline-list.uvue'
+	import { useThemeStore, assetUrl } from '../../stores/theme'
+	import { useUserStore } from '../../stores/user'
+	import { getSubscribeSucaiList } from '../../api/sucai'
+	import type { SucaiItem } from '../../types/models'
+
+	/** 参考源 subscribe.js:data.limit = 8 */
+	const LIMIT = 8
+
+	const theme = useThemeStore()
+	const userStore = useUserStore()
+
+	const list = ref<SucaiItem[]>([])
+	const page = ref<number>(1)
+	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const loading = ref<boolean>(false)
+	const loaded = ref<boolean>(false)
+
+	const nickname = computed<string>(() => {
+		const info = userStore.userinfo
+		const n = info === null ? '' : info.nickname
+		return n === undefined || n === null || n === '' ? '未登录' : String(n)
+	})
+	/** 参考源 subscribe.wxml：user_sign==null ? '' : user_sign */
+	const userSign = computed<string>(() => {
+		const info = userStore.userinfo
+		const s = info === null ? '' : info.user_sign
+		return s === undefined || s === null ? '' : String(s)
+	})
+	const avatarUrl = computed<string>(() => {
+		const info = userStore.userinfo
+		const h = info === null ? '' : info.headimg
+		return assetUrl(h === undefined || h === null ? '' : String(h))
+	})
+	/** 参考源：优先 userinfo.user_background，为空取 miniprogramConfig.subscribe_background；
+	     两者都空时回落深色纯色，避免 url(undefined) 崩页 */
+	const topBlockStyle = computed<string>(() => {
+		const info = userStore.userinfo
+		let bg = info === null || info.user_background === undefined || info.user_background === null
+			? ''
+			: String(info.user_background)
+		if (bg === '') bg = theme.mp('subscribe_background', '')
+		const full = assetUrl(bg)
+		/* 参考源两者都为空时内联 background:url('') 即无背景，由 .top-block-wrap 的
+		   rgba(0,0,0,.2) 叠在 .page-subscribe 的白底上呈现浅灰。此处保持透明以复现同样结果。 */
+		if (full === '') return 'background-color:transparent;'
+		return `background-image:url('${full}');background-repeat:no-repeat;`
+			+ 'background-position-x:center;background-position-y:center;background-size:auto 100%;'
+	})
+
+	function fetchList(reset: boolean): void {
+		if (loading.value) return
+		if (!reset && status.value !== 'loadmore') return
+		if (!userStore.isLogin) {
+			/** 参考源 subscribe 页无 userlogin 组件：未登录时请求会返回 101，由 request.ts 统一跳登录 */
+			status.value = 'nomore'
+			loaded.value = true
+			return
+		}
+		loading.value = true
+		status.value = 'loading'
+		const reqPage = reset ? 1 : page.value
+		getSubscribeSucaiList({ page: reqPage, limit: LIMIT }).then((r) => {
+			const rows: SucaiItem[] = r.data === undefined ? [] : r.data
+			list.value = reset ? rows : list.value.concat(rows)
+			const total = Number(r.total === undefined ? 0 : r.total)
+			if (rows.length === 0 || list.value.length >= total) {
+				status.value = 'nomore'
+			} else {
+				page.value = reqPage + 1
+				status.value = 'loadmore'
+			}
+			loading.value = false
+			loaded.value = true
+		}).catch(() => {
+			loading.value = false
+			status.value = 'nomore'
+			loaded.value = true
+		})
+	}
+
+	function back2my(): void {
+		const pages = getCurrentPages()
+		if (pages.length > 1) uni.navigateBack({ delta: 1 })
+		else uni.switchTab({ url: '/pages/index/index' })
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		theme.load()
+		fetchList(true)
+	})
+
+	/** 登录态可能在弹窗内获得，回到本页时若仍为空则补拉一次（参考源只有 onLoad，此为实现所需降级） */
+	onShow(() => {
+		if (!loaded.value && userStore.isLogin && list.value.length === 0) fetchList(true)
+	})
+
+	onReachBottom(() => {
+		if (status.value === 'loadmore') fetchList(false)
+	})
+</script>
+
+<style>
+	/* 参考源 page{background-color:#f3f3f3} + .page-subscribe{background-color:#fff;min-height:calc(100vh)} */
+	.page-subscribe {
+		position: relative;
+		flex-direction: column;
+		background-color: #ffffff;
+		flex: 1;
+	}
+	/* 参考源：绝对定位黑色 20% 遮罩，压暗背景图但低于文字层 */
+	.top-block-wrap {
+		position: absolute;
+		left: 0;
+		top: 0;
+		height: 230px;
+		width: 100%;
+		z-index: 999;
+		background-color: rgba(0, 0, 0, 0.2);
+	}
+	.top-block {
+		position: relative;
+		height: 230px;
+		width: 100%;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	/* 参考源 .back-btn{position:absolute;left:.5em;top:50px;width:30px;z-index:9999}（.5em=7px） */
+	.back-btn {
+		position: absolute;
+		left: 7px;
+		top: 50px;
+		width: 30px;
+		z-index: 9999;
+		flex-direction: row;
+		align-items: center;
+	}
+	/* 参考源 .userinfo{position:absolute;right:0;left:0;bottom:2em;z-index:9999}（2em=28px） */
+	.userinfo {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 28px;
+		z-index: 9999;
+		flex-direction: column;
+		align-items: center;
+	}
+	.userinfo__avatar-box {
+		flex-direction: row;
+		align-items: center;
+	}
+	.avatar-img {
+		width: 60px;
+		height: 60px;
+		border-radius: 10px;
+	}
+	.userinfo__nick {
+		flex-direction: row;
+		align-items: center;
+		margin-bottom: 14px;
+	}
+	/* 参考源昵称：font-family:'黑体';font-size:16px;font-weight:900;color:#FFF;margin-right:.5em */
+	.nickname {
+		font-size: 16px;
+		font-weight: 900;
+		color: #ffffff;
+		margin-right: 7px;
+	}
+	/* 参考源 .user-sign{width:100%;text-align:left;position:absolute;right:0;left:0;bottom:1em;font-size:12px;color:#fff;z-index:9999} */
+	.user-sign {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 14px;
+		width: 100%;
+		z-index: 9999;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.user-sign__txt {
+		font-size: 12px;
+		color: #ffffff;
+		text-align: left;
+	}
+	/* 参考源 .no-subscribe{margin-top:2em}（2em=28px） */
+	.no-subscribe {
+		margin-top: 28px;
+		flex-direction: column;
+	}
+	/* 参考源 .subscribe-sucai-list{margin-top:.5em}（.5em=7px） */
+	.subscribe-sucai-list {
+		margin-top: 7px;
+		flex-direction: column;
+	}
+	.loadmore {
+		flex-direction: column;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-subscribe.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

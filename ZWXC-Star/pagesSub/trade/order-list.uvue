@@ -1,0 +1,241 @@
+<template>
+
+		<!-- 我的订单：参考源无独立订单页，按整体设计语言自建
+	     结构：订单白卡列表（左标题两行截断 / 右金额，下方时间 + 状态）→ loadmore → 空态
+	     数据口径：GET /orders（openapi.yaml），金额 amount_cents 整数分，状态按 OrderStatus 枚举 -->
+	
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="order-list uni-app-x-tokens">
+		<view class="order-block">
+			<view v-for="item in orders" :key="item.order_id" class="order-item">
+				<view class="order-item__top">
+					<view class="order-item__left">
+						<text class="order-item__title">{{ orderTitle(item) }}</text>
+					</view>
+					<view class="order-item__right">
+						<text class="order-item__price">￥{{ formatCents(item.amount_cents) }}</text>
+					</view>
+				</view>
+				<view class="order-item__bottom">
+					<text class="order-item__time">{{ formatDateShort(item.created_at) }}</text>
+					<view class="order-item__state">
+						<text class="order-item__status">{{ orderStatusText(item.status) }}</text>
+						<!-- 待支付/已支付未履约订单：进支付结果页轮询确认（AGENTS.md 4.5-20 新增页面须有入口） -->
+						<text v-if="canQuery(item)" class="order-item__query" @click="goResult(item)">查询支付结果</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="orders.length > 0" class="loadmore">
+			<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+		</view>
+		<view v-if="orders.length === 0 && !loading">
+			<ui-empty text="您暂时没有订单哦" />
+		</view>
+
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import { useUserStore } from '../../stores/user'
+	import { listMyOrders } from '../../api/orders'
+	import type { Order, OrderStatus } from '../../types/trade'
+	import { formatCents, formatDateShort } from '../../common/format'
+	import { apiErrorMessage } from '../../common/errorMap'
+
+	const LIMIT = 10
+
+	const userStore = useUserStore()
+
+	const orders = ref<Order[]>([])
+	const page = ref<number>(1)
+	const total = ref<number>(0)
+	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const loading = ref<boolean>(false)
+	const appeared = ref<boolean>(false)
+
+	/** 标题取契约 biz_title（资源标题或会员计划名称）；为空时按 biz_type 降级为占位文案 */
+	function orderTitle(item: Order): string {
+		const title = String(item.biz_title ?? '')
+		if (title !== '') return title
+		return item.biz_type === 'vip' ? '会员订单' : '资源已下架'
+	}
+
+	/** 状态按契约 OrderStatus 枚举映射 */
+	function orderStatusText(s: OrderStatus): string {
+		if (s === 'created') return '待支付'
+		if (s === 'paid') return '已支付'
+		if (s === 'fulfilled') return '已履约'
+		if (s === 'closed') return '已关闭'
+		if (s === 'refunding') return '退款中'
+		if (s === 'refunded') return '已退款'
+		return ''
+	}
+
+	/** 待支付/已支付未履约且存在订单 ID 时给查询入口；模板里不写复杂表达式，保持 vapor 可编译 */
+	function canQuery(item: Order): boolean {
+		if (item.status !== 'created' && item.status !== 'paid') return false
+		return Number(item.order_id || 0) > 0
+	}
+
+	/** 未完成订单进支付结果页，由结果页轮询 GET /orders/{order_id}/status 确认真实状态 */
+	function goResult(item: Order): void {
+		if (Number(item.order_id || 0) <= 0) return
+		uni.navigateTo({ url: '/pages/pay/result?order_id=' + encodeURIComponent(String(item.order_id)) })
+	}
+
+	/** 分页：page/page_size 按契约，满 total 转 nomore，未满续页 */
+	function loadOrders(): void {
+		if (loading.value) return
+		loading.value = true
+		status.value = 'loading'
+		listMyOrders({ page: page.value, page_size: LIMIT }, { toastError: false }).then((r) => {
+			const rows = r.list || []
+			total.value = Number(r.total ?? 0)
+			rows.forEach((row: Order) => { orders.value.push(row) })
+			if (orders.value.length >= total.value) {
+				status.value = 'nomore'
+			} else {
+				status.value = 'loadmore'
+				page.value = page.value + 1
+			}
+			loading.value = false
+		}).catch((e: unknown) => {
+			status.value = 'loadmore'
+			loading.value = false
+			uni.showToast({ title: apiErrorMessage(e, '订单加载失败'), icon: 'none' })
+		})
+	}
+
+	function loadFirst(): void {
+		if (loading.value) return
+		page.value = 1
+		total.value = 0
+		orders.value = []
+		status.value = 'loadmore'
+		loadOrders()
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		loadFirst()
+	})
+
+	/** 首次 onShow 紧随 onLoad，跳过；从支付/详情页返回时重新拉第一页，避免状态与金额过期 */
+	onShow(() => {
+		userStore.hydrate()
+		if (!appeared.value) {
+			appeared.value = true
+			return
+		}
+		loadFirst()
+	})
+
+	onReachBottom(() => {
+		if (status.value === 'loadmore') loadOrders()
+	})
+</script>
+
+<style>
+	.order-list {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+		padding-bottom: 12px;
+	}
+	.order-block {
+		flex-direction: column;
+		padding: 10px 12px 0 12px;
+	}
+	.order-item {
+		flex-direction: column;
+		padding: 12px;
+		margin-bottom: 10px;
+		border-radius: 10px;
+		background-color: #ffffff;
+	}
+	.order-item__top {
+		flex-direction: row;
+		align-items: flex-start;
+		justify-content: space-between;
+	}
+	.order-item__left {
+		flex: 1;
+		flex-direction: column;
+	}
+	.order-item__title {
+		font-size: 14px;
+		color: #333333;
+		height: 40px;
+		line-height: 20px;
+		overflow: hidden;
+	}
+	.order-item__right {
+		flex-direction: column;
+		align-items: flex-end;
+		margin-left: 10px;
+	}
+	.order-item__price {
+		font-size: 16px;
+		color: #1a7f62;
+	}
+	.order-item__bottom {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 10px;
+	}
+	.order-item__time {
+		font-size: 12px;
+		color: #b5b5b5;
+	}
+	.order-item__state {
+		flex-direction: row;
+		align-items: center;
+	}
+	.order-item__status {
+		font-size: 12px;
+		color: #b5b5b5;
+	}
+	.order-item__query {
+		font-size: 12px;
+		color: #1a7f62;
+		margin-left: 10px;
+	}
+	.loadmore {
+		flex-direction: row;
+		padding: 6px 0;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.order-list-page.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.order-list.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

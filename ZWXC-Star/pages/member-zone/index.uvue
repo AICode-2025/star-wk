@@ -1,0 +1,377 @@
+<template>
+	<pc-shell>
+	<view class="v2-page v2-tokens" :class="isPc ? 'v2-page--pc' : ''">
+		<view v-if="!isPc" class="v2-detail-nav" :style="'padding-top:' + statusBarHeight + 'px;'">
+			<view class="v2-detail-nav-inner">
+				<view class="v2-nav-btn" @click="goBack">
+					<ui-icon name="arrow-left" :size="20" color="#3d4f61" />
+				</view>
+				<text class="v2-detail-nav-title">MEMBER ZONE</text>
+				<view class="v2-nav-btn" @click="goHome">
+					<ui-icon name="home" :size="19" color="#3d4f61" />
+				</view>
+			</view>
+		</view>
+		<view v-if="!isPc" class="v2-nav-holder" :style="'height:' + (44 + statusBarHeight) + 'px;'"></view>
+
+		<view class="v2-detail-wrap" :class="isPc ? 'v2-detail-wrap--pc' : ''">
+			<view class="v2-hero">
+				<text class="v2-kicker">MEMBER ZONE / 会员专区</text>
+				<text class="v2-hero-title">会员专享内容</text>
+				<text class="v2-hero-state">{{ zoneStateText }}</text>
+				<view v-if="!isMember" class="v2-zone-cta" @click="goVip">
+					<text class="v2-zone-cta-txt">{{ isLogin ? '开通会员' : '登录并开通会员' }}</text>
+				</view>
+			</view>
+
+			<view class="v2-list-head">
+				<text class="v2-list-title">专区资料</text>
+				<text class="v2-list-count">已加载 {{ list.length }} 条</text>
+			</view>
+
+			<view v-if="loading && list.length === 0" class="v2-state-wrap">
+				<ui-skeleton :rows="6" />
+			</view>
+
+			<view v-else-if="errorText !== '' && list.length === 0" class="v2-state-wrap">
+				<ui-error :text="errorText" @retry="onRetry" />
+			</view>
+
+			<view v-else-if="list.length === 0" class="v2-state-wrap">
+				<ui-empty text="暂无会员专区资料" />
+			</view>
+
+			<view v-else class="v2-panel">
+				<resource-row
+					v-for="(item, index) in list"
+					:key="item.resource_id"
+					:item="item"
+					:index="index"
+					@tap="goDetail(item.resource_id)"
+				/>
+				<view class="v2-loadmore">
+					<ui-loadmore
+						:status="loadStatus"
+						:icon="true"
+						:line="true"
+						loadmoreText="加载更多"
+						loadingText="加载中..."
+						nomoreText="没有更多了"
+						@loadmore="loadMore"
+					/>
+				</view>
+			</view>
+
+			<view class="v2-foot">
+				<text class="v2-foot-txt">仅展示访问方式为「会员」或「会员/单篇」的已发布资料；未解锁时进入详情页按提示开通会员。</text>
+			</view>
+		</view>
+	</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** C 端会员专区入口页（V2 效率索引，沿用会员页视觉）
+	 *  数据源：GET /resources（公开/可选 JWT）；当前契约无 access_mode 查询参数，
+	 *  服务端未合并过滤前在客户端按 access_mode=membership|both 过滤展示，不伪造数据。
+	 */
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import ResourceRow from '../../components/resource-row/resource-row.uvue'
+	import { listResources } from '../../api/resource'
+	import { apiErrorMessage, isAuthError } from '../../common/errorMap'
+	import { usePc } from '../../common/usePc'
+	import { useUserStore } from '../../stores/user'
+	import type { ResourceListItem } from '../../types/resource'
+
+	const PAGE_SIZE = 50
+	const { isPc } = usePc()
+	const userStore = useUserStore()
+
+	const statusBarHeight = ref<number>(0)
+	const loading = ref<boolean>(true)
+	const list = ref<ResourceListItem[]>([])
+	const page = ref<number>(1)
+	const loadStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const errorText = ref<string>('')
+	let fetched = 0
+	let serverTotal = 0
+	let firstShow = true
+	let requestSeq = 0
+
+	const isLogin = computed<boolean>(() => userStore.isLogin)
+	const isMember = computed<boolean>(() => userStore.isMember)
+	const zoneStateText = computed<string>(() => {
+		if (isMember.value) return '当前已是会员，会员专享内容已解锁'
+		if (isLogin.value) return '开通会员后可查看会员专区全部内容'
+		return '登录并开通会员后可查看会员专区内容'
+	})
+
+	function isMemberZoneItem(item: ResourceListItem): boolean {
+		return item.access_mode === 'membership' || item.access_mode === 'both'
+	}
+
+	function loadList(reset: boolean): void {
+		if (!reset && (loading.value || loadStatus.value === 'nomore')) return
+		const targetPage = reset ? 1 : page.value
+		const seq = reset ? ++requestSeq : requestSeq
+		if (reset) {
+			loading.value = true
+			errorText.value = ''
+			list.value = []
+			page.value = 1
+			loadStatus.value = 'loadmore'
+			fetched = 0
+			serverTotal = 0
+		} else {
+			loading.value = true
+			loadStatus.value = 'loading'
+		}
+		listResources(
+			{ page: targetPage, page_size: PAGE_SIZE, sort: 'created_at:desc' },
+			{ toastError: false }
+		).then((res) => {
+			if (reset && seq !== requestSeq) return
+			const rows = res.list || []
+			const filtered = rows.filter(isMemberZoneItem)
+			if (reset) list.value = filtered
+			else list.value = list.value.concat(filtered)
+			serverTotal = Number(res.total || 0)
+			fetched += rows.length
+			page.value = targetPage + 1
+			loading.value = false
+			loadStatus.value = rows.length < PAGE_SIZE || fetched >= serverTotal ? 'nomore' : 'loadmore'
+		}).catch((err: unknown) => {
+			if (reset && seq !== requestSeq) return
+			loading.value = false
+			loadStatus.value = 'loadmore'
+			if (isAuthError(err)) return
+			errorText.value = apiErrorMessage(err, '会员专区加载失败')
+		})
+	}
+
+	function onRetry(): void {
+		loadList(true)
+	}
+
+	function loadMore(): void {
+		if (loading.value || loadStatus.value === 'nomore') return
+		loadList(false)
+	}
+
+	function goVip(): void {
+		if (!isLogin.value) {
+			uni.navigateTo({
+				url: '/pages/login/index',
+				fail: () => {
+					uni.reLaunch({ url: '/pages/login/index' })
+				}
+			})
+			return
+		}
+		uni.navigateTo({ url: '/pages/vip/index' })
+	}
+
+	function goDetail(resourceId: number): void {
+		if (!resourceId) return
+		uni.navigateTo({ url: '/pages/sucai/detail?id=' + resourceId })
+	}
+
+	function goBack(): void {
+		const pages = getCurrentPages()
+		if (pages.length > 1) {
+			uni.navigateBack({ delta: 1 })
+			return
+		}
+		uni.switchTab({ url: '/pages/index/index' })
+	}
+
+	function goHome(): void {
+		uni.switchTab({ url: '/pages/index/index' })
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		try {
+			const info = uni.getWindowInfo()
+			statusBarHeight.value = Number(info.statusBarHeight || 0)
+		} catch (e) {
+			statusBarHeight.value = 0
+		}
+		loadList(true)
+		if (userStore.isLogin) userStore.refreshMe({ toastError: false })
+	})
+
+	onShow(() => {
+		if (firstShow) {
+			firstShow = false
+			return
+		}
+		userStore.hydrate()
+		if (userStore.isLogin) userStore.refreshMe({ toastError: false })
+	})
+
+	onReachBottom(() => {
+		loadMore()
+	})
+</script>
+
+<style>
+	.v2-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v2-bg);
+	}
+	.v2-page--pc {
+		align-items: center;
+	}
+	.v2-detail-nav {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		z-index: var(--v2-z-sticky);
+		width: 100%;
+		background-color: var(--v2-panel);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v2-line);
+	}
+	.v2-detail-nav-inner {
+		width: 100%;
+		height: 44px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 var(--v2-space-5);
+	}
+	.v2-nav-btn {
+		width: 36px;
+		height: 36px;
+		border-radius: var(--v2-radius-lg);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		background-color: var(--v2-panel);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.v2-detail-nav-title {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		letter-spacing: 1px;
+	}
+	.v2-nav-holder {
+		width: 100%;
+	}
+	.v2-detail-wrap {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 var(--v2-space-8) var(--v2-space-12) var(--v2-space-8);
+	}
+	.v2-detail-wrap--pc {
+		max-width: 840px;
+		align-self: center;
+		padding: 0 var(--v2-space-11) var(--v2-space-14) var(--v2-space-11);
+	}
+	.v2-hero {
+		width: 100%;
+		flex-direction: column;
+		margin-top: var(--v2-space-8);
+		padding: var(--v2-space-9) var(--v2-space-8);
+		background-color: var(--v2-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-xl);
+	}
+	.v2-kicker {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		letter-spacing: 1px;
+	}
+	.v2-hero-title {
+		margin-top: var(--v2-space-4);
+		font-size: var(--v2-font-3xl);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-hero-state {
+		margin-top: var(--v2-space-5);
+		font-size: var(--v2-font-base);
+		color: var(--v2-ink-2);
+		line-height: 20px;
+	}
+	.v2-zone-cta {
+		margin-top: var(--v2-space-6);
+		padding: var(--v2-space-4) var(--v2-space-7);
+		background-color: var(--v2-accent);
+		border-radius: var(--v2-radius-pill);
+		align-self: flex-start;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.v2-zone-cta-txt {
+		font-size: var(--v2-font-sm);
+		color: var(--v2-white);
+		font-weight: bold;
+	}
+	.v2-list-head {
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: var(--v2-space-10);
+		margin-bottom: var(--v2-space-5);
+	}
+	.v2-list-title {
+		font-size: var(--v2-font-lg);
+		color: var(--v2-ink);
+		font-weight: bold;
+	}
+	.v2-list-count {
+		font-size: var(--v2-font-xs);
+		color: var(--v2-muted);
+	}
+	.v2-state-wrap {
+		width: 100%;
+		padding: var(--v2-space-10) 0;
+		flex-direction: column;
+		align-items: center;
+	}
+	.v2-panel {
+		width: 100%;
+		flex-direction: column;
+		background-color: var(--v2-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-lg);
+		overflow: hidden;
+	}
+	.v2-loadmore {
+		width: 100%;
+		padding: var(--v2-space-5) 0;
+	}
+	.v2-foot {
+		width: 100%;
+		flex-direction: column;
+		margin-top: var(--v2-space-10);
+		padding: var(--v2-space-6);
+		background-color: var(--v2-panel-2);
+		border-radius: var(--v2-radius-md);
+	}
+	.v2-foot-txt {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-muted);
+		line-height: 18px;
+	}
+</style>

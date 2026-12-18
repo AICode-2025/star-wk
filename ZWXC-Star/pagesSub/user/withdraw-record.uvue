@@ -1,0 +1,298 @@
+<template>
+	<!-- 提现记录列表：规格文档未覆盖，按参考源同一视觉语言自建
+	     结构：顶部一行汇总（已提现总额）→ 白卡列表（金额 / 状态 / 申请时间 / 到账方式）→ 空态 → 分页 -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page-record uni-app-x-tokens">
+		<view class="summary">
+			<view class="summary__item">
+				<text class="summary__label">已提现总额</text>
+				<view class="summary__money">
+					<text class="summary__unit">￥</text>
+					<text class="summary__num">{{ alreadyText }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="recordList.length === 0" class="empty-wrap">
+			<ui-empty text="您暂时没有提现记录哦" />
+		</view>
+		<view v-else class="record-list">
+			<view class="record" v-for="row in recordList" :key="row.id">
+				<view class="record__item">
+					<view class="left-block">
+						<view class="headimg">
+							<view class="avatar" :style="row.avatarStyle">
+								<text class="avatar__text">{{ row.avatarText }}</text>
+							</view>
+						</view>
+						<view class="content">
+							<text class="nickname">{{ row.statusText }}</text>
+							<text class="record-item">{{ row.timeText }}</text>
+						</view>
+					</view>
+					<view class="right-block">
+						<view class="record-money">
+							<text class="record-money__unit">￥</text>
+							<text class="record-money__num">{{ row.moneyText }}</text>
+						</view>
+						<text class="record-pay">{{ row.payText }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+		<view v-if="recordList.length !== 0" class="loadmore">
+			<ui-loadmore :status="recordStatus" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onReachBottom } from '@dcloudio/uni-app'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import { findWithdrawList, getAlreadyWithdraw } from '../../api/withdrawApply'
+	import { formatDate, formatMoney } from '../../common/format'
+	import { useUserStore } from '../../stores/user'
+
+	interface RecordRow {
+		id: number
+		statusText: string
+		avatarText: string
+		avatarStyle: string
+		timeText: string
+		moneyText: string
+		payText: string
+	}
+
+	const LIMIT = 10
+	const userStore = useUserStore()
+
+	const recordList = ref<RecordRow[]>([])
+	const recordStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const page = ref<number>(1)
+	const total = ref<number>(0)
+	const alreadyWithdrawMoney = ref<number | string>(0)
+
+	const alreadyText = computed<string>(() => formatMoney(alreadyWithdrawMoney.value))
+
+	function statusOf(payStatus: number): string {
+		if (payStatus === 0) return '处理中'
+		if (payStatus === 1) return '已发放'
+		return '已拒绝'
+	}
+
+	function payTextOf(payType: number): string {
+		return payType === 1 ? '微信到账' : '支付宝到账'
+	}
+
+	function loadRecord(reset: boolean): void {
+		if (recordStatus.value === 'loading') return
+		if (reset) {
+			page.value = 1
+			recordList.value = []
+			recordStatus.value = 'loadmore'
+		}
+		if (recordStatus.value === 'nomore') return
+		recordStatus.value = 'loading'
+		findWithdrawList({ page: page.value, limit: LIMIT }).then((res) => {
+			const rows = (res.data || []) as unknown as Array<Record<string, unknown>>
+			total.value = Number(res.total || 0)
+			const next: RecordRow[] = []
+			rows.forEach((item) => {
+				const payType = Number(item['pay_type'] || 1)
+				const payStatus = Number(item['pay_status'] || 0)
+				const applyMoney = Number(item['apply_money'] || 0)
+				next.push({
+					id: Number(item['withdraw_apply_id'] || 0),
+					statusText: statusOf(payStatus),
+					avatarText: payType === 1 ? '微' : '支',
+					avatarStyle: 'background-color:' + (payType === 1 ? '#19be6b' : '#2979ff') + ';',
+					timeText: formatDate(item['create_time'] as number | string | undefined),
+					moneyText: formatMoney(applyMoney),
+					payText: payTextOf(payType)
+				})
+			})
+			next.forEach((row) => recordList.value.push(row))
+			if (recordList.value.length >= total.value || rows.length === 0) {
+				recordStatus.value = 'nomore'
+			} else {
+				recordStatus.value = 'loadmore'
+				page.value = page.value + 1
+			}
+		}).catch(() => {
+			recordStatus.value = 'loadmore'
+		})
+	}
+
+	function loadAlready(): void {
+		getAlreadyWithdraw().then((res) => {
+			/** 后端 getAlreadyWithdraw 直接回裸数字（WithdrawApply.php:116-123） */
+			const n = Number(res)
+			alreadyWithdrawMoney.value = isNaN(n) ? 0 : n
+		}).catch(() => {})
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		loadRecord(true)
+		loadAlready()
+	})
+
+	onReachBottom(() => {
+		loadRecord(false)
+	})
+</script>
+
+<style>
+	.page-record {
+		flex-direction: column;
+		align-items: center;
+		flex: 1;
+		background-color: var(--color-bg-page);
+	}
+	.summary {
+		flex-direction: column;
+		width: 95%;
+		margin: 8px 0 8px 0;
+		border-radius: 5px;
+		background-color: #ffffff;
+	}
+	.summary__item {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		padding: 14px 16px 14px 16px;
+	}
+	.summary__label {
+		font-size: 14px;
+		color: #666666;
+	}
+	.summary__money {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.summary__unit {
+		font-size: 12px;
+		color: #e2e2e2;
+	}
+	.summary__num {
+		margin-left: 4px;
+		font-size: 20px;
+		font-weight: 900;
+		font-family: 'Microsoft YaHei';
+		color: #ffab23;
+	}
+	.empty-wrap {
+		flex-direction: column;
+		width: 95%;
+		height: 300px;
+	}
+	.record-list {
+		flex-direction: column;
+		width: 100%;
+	}
+	.record {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 80px;
+		margin-top: 8px;
+	}
+	.record__item {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 95%;
+		height: 100%;
+		border-radius: 5px;
+		background-color: #ffffff;
+	}
+	.left-block {
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-start;
+		margin-left: 8px;
+	}
+	.headimg {
+		flex-direction: column;
+	}
+	.avatar {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		border-radius: 100px;
+	}
+	.avatar__text {
+		font-size: 18px;
+		color: #ffffff;
+	}
+	.content {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: flex-start;
+		margin-left: 8px;
+	}
+	.nickname {
+		font-size: 16px;
+		font-weight: 900;
+		font-family: 'Microsoft YaHei';
+	}
+	.record-item {
+		margin-top: 8px;
+		font-size: 14px;
+		color: #cbcbcb;
+	}
+	.right-block {
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		margin-right: 8px;
+	}
+	.record-money {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.record-money__unit {
+		font-size: 12px;
+		color: #e2e2e2;
+	}
+	.record-money__num {
+		margin-left: 4px;
+		font-size: 20px;
+		font-weight: 900;
+		font-family: 'Microsoft YaHei';
+		color: #ffab23;
+	}
+	.record-pay {
+		margin-top: 6px;
+		font-size: 12px;
+		color: #e2e2e2;
+	}
+	.loadmore {
+		flex-direction: column;
+		width: 100%;
+		margin-top: 8px;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-record.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

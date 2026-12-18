@@ -1,0 +1,167 @@
+<template>
+	<!-- 隐私政策（平台通用条款模板，【】内为运营主体待填占位）
+	     结构：模板提示条 → 版本信息白卡 → 各章节白卡（标题 + 段落） -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="privacy uni-app-x-tokens">
+		<view class="notice">
+			<text class="notice__txt">本页为平台通用条款模板，文中【】标注内容（运营主体、联系方式、备案号、期限等）需由运营主体在正式上线前补充完整。</text>
+		</view>
+
+		<view class="card">
+			<text class="doc__title">星辰微库隐私政策</text>
+			<text class="doc__meta">更新日期：【更新日期】</text>
+			<text class="doc__meta">生效日期：【生效日期】</text>
+			<text class="doc__lead">我们深知个人信息对你的重要性。请在使用本平台服务前仔细阅读本政策，特别是加粗或以【】标注的内容。你开始使用本平台服务，即表示你已阅读并同意本政策。</text>
+
+			<view v-for="sec in sections" :key="sec.title" class="sec">
+				<text class="sec__title">{{ sec.title }}</text>
+				<text v-for="(item, idx) in sec.items" :key="idx" class="sec__body">{{ item }}</text>
+			</view>
+
+			<view class="sec">
+				<text class="sec__title">七、联系我们</text>
+				<text class="sec__body">运营主体：【运营主体名称】</text>
+				<text class="sec__body">注册地址：【注册地址】</text>
+				<text class="sec__body">客服邮箱：【客服邮箱】</text>
+				<text class="sec__body">客服电话：【客服电话】</text>
+				<text class="sec__body">备案号：【ICP备案号】</text>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	interface Sec {
+		title: string
+		items: string[]
+	}
+
+	const sections: Sec[] = [
+		{
+			title: '一、我们收集的信息类型与用途',
+			items: [
+				'1. 账号注册与登录信息：手机号码、第三方平台（如微信）授权标识、昵称、头像。用于创建账号、登录与身份识别。',
+				'2. 交易与订单信息：订单号、内容或会员类型、支付金额、支付渠道与支付状态。用于完成交易、开通权益与售后处理。',
+				'3. 使用与行为信息：浏览、搜索、收藏、解锁记录与页面访问日志。用于内容推荐、故障排查与服务优化。',
+				'4. 设备与日志信息：设备型号、操作系统版本、客户端类型与版本、网络类型、IP 地址。用于安全风控、兼容性适配与统计分析。',
+				'5. 联系与反馈信息：你在举报、申诉、客服沟通中主动提交的内容。用于核实并处理你的请求。',
+				'6. 我们不会收集与所提供服务无关的个人信息，不会收集你的通讯录、短信、通话记录等与业务无关的信息。'
+			]
+		},
+		{
+			title: '二、第三方 SDK 与支付',
+			items: [
+				'1. 微信支付：仅在你发生交易时使用，用于完成支付与订单状态同步。支付过程中的支付账户、交易流水等信息由微信支付及其合作机构按其隐私政策处理。',
+				'2. 微信登录与小程序能力：用于第三方登录、分享与客服会话，相关授权信息由微信按其隐私政策处理。',
+				'3. 消息推送、崩溃统计与数据统计类 SDK：如后续接入，我们会在本政策中列明 SDK 名称、收集的信息类型与使用目的。',
+				'4. 当前接入清单：SDK 名称【SDK 名称】、提供方【SDK 提供方】、使用目的【使用目的】、收集信息【信息类型】。',
+				'5. 我们会要求第三方服务提供方遵守数据安全与最小必要原则，并仅在其提供服务所必需的范围内处理信息。'
+			]
+		},
+		{
+			title: '三、数据存储与保护',
+			items: [
+				'1. 存储地域：你的信息存储于【服务器所在地】。',
+				'2. 存储期限：在你使用本服务所必需的期限内保留；超出期限或你注销账号后，我们将删除或匿名化处理，法定留存期限为【保存期限】。',
+				'3. 安全措施：数据传输使用 HTTPS 加密，账号访问使用令牌鉴权并按最小权限校验，数据库访问受权限控制并保留操作日志。',
+				'4. 安全事件处置：如发生个人信息泄露、损毁或丢失，我们将按法律法规要求及时告知你并向主管部门报告。'
+			]
+		},
+		{
+			title: '四、你的权利',
+			items: [
+				'1. 查阅与更正：你可以在「我的-设置-个人资料」查看并修改昵称、头像、个性签名等信息。',
+				'2. 删除：你可以申请删除自己发布或提交的内容；法律法规另有规定的除外。',
+				'3. 撤回同意：你可以通过系统设置关闭相册、通知等权限，撤回相应授权。',
+				'4. 注销账号：你可以通过「设置-账号注销」提交申请，具体规则见《账号注销说明》。',
+				'5. 投诉与反馈：你可以通过【客服邮箱】或【客服电话】联系我们，我们将在收到请求后【答复时限】内答复。'
+			]
+		},
+		{
+			title: '五、未成年人保护',
+			items: [
+				'1. 本平台面向成年人提供服务，未成年人不得在未取得监护人同意的情况下注册与使用。',
+				'2. 若你是未成年人，请在监护人陪同下阅读本政策并使用本服务；涉及付费内容与会员服务时，须经监护人同意。',
+				'3. 若我们发现在未取得监护人同意的情况下收集了未成年人个人信息，将尽快删除相关数据。'
+			]
+		},
+		{
+			title: '六、政策更新方式',
+			items: [
+				'1. 本政策更新后，我们会在应用内通过页面公告或弹窗提示告知你，并同步更新「更新日期」。',
+				'2. 涉及信息收集范围、使用目的等重大变更时，我们将重新征得你的同意。',
+				'3. 若你不同意变更内容，可以停止使用相关服务或申请注销账号。'
+			]
+		}
+	]
+</script>
+
+<style>
+	.privacy {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+		padding: 12px;
+		padding-bottom: 24px;
+	}
+	.notice {
+		flex-direction: column;
+		margin-bottom: 8px;
+		padding: 10px 12px;
+		border-radius: var(--radius-md);
+		background-color: var(--color-warning-light);
+	}
+	.notice__txt {
+		font-size: var(--font-sm);
+		line-height: 20px;
+		color: var(--color-warning-dark);
+	}
+	.card {
+		flex-direction: column;
+		padding: 16px 14px;
+		border-radius: var(--radius-lg);
+		background-color: var(--color-bg-card);
+	}
+	.doc__title {
+		font-size: var(--font-lg);
+		font-weight: bold;
+		color: var(--color-text-333);
+	}
+	.doc__meta {
+		margin-top: 6px;
+		font-size: var(--font-sm);
+		color: var(--color-text-b5);
+	}
+	.doc__lead {
+		margin-top: 12px;
+		font-size: var(--font-base);
+		line-height: 24px;
+		color: var(--color-text-content);
+	}
+	.sec {
+		flex-direction: column;
+		margin-top: 16px;
+	}
+	.sec__title {
+		font-size: var(--font-md);
+		font-weight: bold;
+		color: var(--color-text-333);
+	}
+	.sec__body {
+		margin-top: 8px;
+		font-size: var(--font-base);
+		line-height: 24px;
+		color: var(--color-text-content);
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.privacy.is-pc {
+		max-width: 900px;
+		min-height: calc(100vh - 138px);
+		margin: 0 auto;
+		padding: 24px;
+	}
+</style>

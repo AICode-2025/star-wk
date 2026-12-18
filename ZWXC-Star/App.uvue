@@ -1,0 +1,153 @@
+<script setup lang="ts">
+	import { useUserStore } from './stores/user'
+	import { useThemeStore } from './stores/theme'
+	import { setupRouteGuard } from './common/router'
+	import { setGlobalPCClass } from './common/usePc'
+	import { startAttribution } from './common/attribution'
+
+	let firstBackTime = 0
+
+	onLaunch((options) => {
+		// 启动水合：token/userinfo 从本地恢复到 Pinia
+		useUserStore().hydrate()
+		// 主题：本地默认值（启动不再请求 MyStyle / MiniProgram 配置，页面回落 tokens 静态值）
+		useThemeStore().load()
+		// 注册前置路由守卫（uni.onBeforeAppRoute）
+		setupRouteGuard()
+		// PC 宽屏检测：>=1280 给 html/body 加 .is-pc 全局 class
+		setGlobalPCClass()
+		// 流量来源归因：同步持久化 visit_id，异步上报访问，失败静默不阻塞启动
+		startAttribution(options)
+	})
+
+	onAppShow(() => {})
+	onAppHide(() => {})
+
+	// App 端返回键：平台差异收口在 App 根组件（分析文档 §4.4 建议）
+	// #ifdef APP-ANDROID || APP-HARMONY
+	onLastPageBackPress(() => {
+		if (firstBackTime == 0) {
+			uni.showToast({ title: '再按一次退出应用', position: 'bottom', icon: 'none' })
+			firstBackTime = Date.now()
+			setTimeout(() => { firstBackTime = 0 }, 2000)
+		} else if (Date.now() - firstBackTime < 2000) {
+			uni.exit()
+		}
+	})
+	onExit(() => {})
+	// #endif
+</script>
+
+<style>
+	/* 图标字体（小程序端）：微信小程序 WXSS 的 @font-face 不允许 src 用包内本地路径，
+	   只支持 https 或 base64 Data URL，故小程序端单独内联 base64；其它端见下方本地文件声明。 */
+	/* #ifdef MP-WEIXIN */
+	@import './common/styles/iconfont.mp.css';
+	/* #endif */
+
+	/* 全局引入设计令牌（A=PDF 基准，B=参考源码 app.wxss 语义色） */
+	@import './common/styles/tokens.css';
+	/* 效率索引页面令牌（C 端 V2 基线，作用域 .v2-tokens） */
+	@import './common/styles/v2-tokens.css';
+	/* C 端 V3 后台内容中台扁平风令牌（作用域 .v3-tokens） */
+	@import './common/styles/v3-tokens.css';
+
+	/* 图标字体：参考源 uview-ui 的 uicon-iconfont（wxapp/uni_modules/uview-ui/components/u-icon/u-icon.wxss:15-17
+	   原本走 at.alicdn.com 外链，这里改成本地文件，H5 / App 端离线可用） */
+	/* #ifndef MP-WEIXIN */
+	@font-face {
+		font-family: 'uicon-iconfont';
+		src: url('/static/font/uicon.ttf') format('truetype');
+	}
+	/* #endif */
+
+	.uni-row {
+		flex-direction: row;
+	}
+	.uni-column {
+		flex-direction: column;
+	}
+
+	/* 全局工具类：对齐参照 app.wxss（uView 全局样式），供任意页使用 */
+	.full-width { width: 100%!important; }
+	.half-width { width: 50%!important; }
+	.flex-center, .flex-center-column { display: flex; align-items: center; justify-content: center; }
+	.flex-center-column { flex-direction: column; }
+	.flex-start-column { display: flex; align-items: flex-start; justify-content: center; flex-direction: column; }
+	.flex-center-start, .flex-center-start-column { display: flex; align-items: center; justify-content: flex-start; }
+	.flex-center-start-column { flex-direction: column; }
+	.flex-center-end { display: flex; align-items: center; justify-content: flex-end; }
+	.flex-center-between, .flex-start-between { display: flex; justify-content: space-between; }
+	.flex-center-between { align-items: center; }
+	.flex-start-between { align-items: flex-start; }
+	.flex-align-center { display: flex; align-items: center; justify-content: space-between; }
+	.margin-left-small { margin-left: 7px; }
+	.margin-right-small { margin-right: 7px; }
+	.margin-top-small { margin-top: 7px; }
+	.margin-bottom-small { margin-bottom: 7px; }
+	.u-line-1, .u-line-2, .u-line-3, .u-line-4, .u-line-5 {
+		display: flex!important;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
+		-webkit-box-orient: vertical!important;
+	}
+	.u-line-1 { -webkit-line-clamp: 1; }
+	.u-line-2 { -webkit-line-clamp: 2; }
+	.u-line-3 { -webkit-line-clamp: 3; }
+	.u-line-4 { -webkit-line-clamp: 4; }
+	.u-line-5 { -webkit-line-clamp: 5; }
+	.u-border { border-width: var(--border-width-hairline)!important; border-color: var(--color-border)!important; border-style: solid; }
+	.u-border-top { border-top-width: var(--border-width-hairline)!important; border-color: var(--color-border)!important; border-top-style: solid; }
+	.u-border-left { border-left-width: var(--border-width-hairline)!important; border-color: var(--color-border)!important; border-left-style: solid; }
+	.u-border-right { border-right-width: var(--border-width-hairline)!important; border-color: var(--color-border)!important; border-right-style: solid; }
+	.u-border-bottom { border-bottom-width: var(--border-width-hairline)!important; border-color: var(--color-border)!important; border-bottom-style: solid; }
+	.u-border-top-bottom { border-top-width: var(--border-width-hairline)!important; border-bottom-width: var(--border-width-hairline)!important; border-color: var(--color-border)!important; border-top-style: solid; border-bottom-style: solid; }
+	.u-reset-button { padding: 0; background-color: transparent; font-size: var(--font-base); line-height: normal; color: var(--color-text-main); }
+	.u-reset-button::after { border: none; }
+	.u-hover-class { opacity: .7; }
+	.u-main-color { color: var(--color-text-main); }
+	.u-content-color { color: var(--color-text-content); }
+	.u-tips-color { color: var(--color-text-tips); }
+	.u-light-color { color: var(--color-text-light); }
+	.u-primary { color: var(--color-primary); }
+	.u-warning { color: var(--color-warning); }
+	.u-success { color: var(--color-success); }
+	.u-error { color: var(--color-error); }
+	.u-info { color: var(--color-info); }
+	.u-primary-bg { background-color: var(--color-primary); }
+	.u-warning-bg { background-color: var(--color-warning); }
+	.u-success-bg { background-color: var(--color-success); }
+	.u-error-bg { background-color: var(--color-error); }
+	.u-info-bg { background-color: var(--color-info); }
+	.u-primary-light { color: var(--color-primary-light); }
+	.u-warning-light { color: var(--color-warning-light); }
+	.u-success-light { color: var(--color-success-light); }
+	.u-error-light { color: var(--color-error-light); }
+	.u-info-light { color: var(--color-info-light); }
+	.u-primary-light-bg { background-color: var(--color-primary-light); }
+	.u-warning-light-bg { background-color: var(--color-warning-light); }
+	.u-success-light-bg { background-color: var(--color-success-light); }
+	.u-error-light-bg { background-color: var(--color-error-light); }
+	.u-info-light-bg { background-color: var(--color-info-light); }
+	.u-primary-dark { color: var(--color-primary-dark); }
+	.u-warning-dark { color: var(--color-warning-dark); }
+	.u-success-dark { color: var(--color-success-dark); }
+	.u-error-dark { color: var(--color-error-dark); }
+	.u-info-dark { color: var(--color-info-dark); }
+	.u-primary-dark-bg { background-color: var(--color-primary-dark); }
+	.u-warning-dark-bg { background-color: var(--color-warning-dark); }
+	.u-success-dark-bg { background-color: var(--color-success-dark); }
+	.u-error-dark-bg { background-color: var(--color-error-dark); }
+	.u-info-dark-bg { background-color: var(--color-info-dark); }
+	.u-primary-disabled { color: var(--color-primary-disabled); }
+	.u-warning-disabled { color: var(--color-warning-disabled); }
+	.u-success-disabled { color: var(--color-success-disabled); }
+	.u-error-disabled { color: var(--color-error-disabled); }
+	.u-info-disabled { color: var(--color-info-disabled); }
+	.u-safe-area-inset-top { padding-top: env(safe-area-inset-top); }
+	.u-safe-area-inset-right { padding-right: env(safe-area-inset-right); }
+	.u-safe-area-inset-bottom { padding-bottom: env(safe-area-inset-bottom); }
+	.u-safe-area-inset-left { padding-left: env(safe-area-inset-left); }
+	.u-hidden { display: none!important; }
+</style>

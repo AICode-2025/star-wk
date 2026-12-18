@@ -1,0 +1,564 @@
+<template>
+	<!-- 个人资料：等价参考源 pages/my/profile.wxml（30 行）+ profile.wxss（24 行）
+	     结构：u-form（labelPosition=left / labelWidth=120）内 7 个 form-item
+	           （登录名 / 登录密码 / 重复密码 / 昵称 / 头像 / 个人主页顶图 / 个性签名，前 6 行有底边线）
+	           → 保存个人资料按钮（#1a7f62 直角）→ 3 个删除确认弹窗 -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="profile-page">
+		<view class="form">
+			<!-- ① 登录名（下方灰色提示，参考源 u--input 后 view） -->
+			<view class="form-item">
+				<view class="form-item__body">
+					<view class="form-item__left">
+						<text class="form-item__label">登录名</text>
+					</view>
+					<view class="form-item__right">
+						<input
+							class="form-item__input"
+							:class="alreadyUsername ? 'form-item__input--disabled' : ''"
+							v-model="form.username"
+							:disabled="alreadyUsername"
+							placeholder="请输入您的登录名"
+							placeholder-style="color:#C0C4CC"
+						/>
+					</view>
+				</view>
+				<view class="form-item__tip">
+					<text class="form-item__tip-txt">该登录名用于登录PC端等场景</text>
+				</view>
+				<view class="form-item__line"></view>
+			</view>
+
+			<!-- ② 登录密码 -->
+			<view class="form-item">
+				<view class="form-item__body">
+					<view class="form-item__left">
+						<text class="form-item__label">登录密码</text>
+					</view>
+					<view class="form-item__right">
+						<input
+							class="form-item__input"
+							v-model="form.password"
+							:password="true"
+							placeholder="请输入您的登录密码"
+							placeholder-style="color:#C0C4CC"
+						/>
+					</view>
+				</view>
+				<view class="form-item__line"></view>
+			</view>
+
+			<!-- ③ 重复密码 -->
+			<view class="form-item">
+				<view class="form-item__body">
+					<view class="form-item__left">
+						<text class="form-item__label">重复密码</text>
+					</view>
+					<view class="form-item__right">
+						<input
+							class="form-item__input"
+							v-model="form.repassword"
+							:password="true"
+							placeholder="请再次输入您的密码"
+							placeholder-style="color:#C0C4CC"
+						/>
+					</view>
+				</view>
+				<view class="form-item__line"></view>
+			</view>
+
+			<!-- ④ 昵称 -->
+			<view class="form-item">
+				<view class="form-item__body">
+					<view class="form-item__left">
+						<text class="form-item__label">昵称</text>
+					</view>
+					<view class="form-item__right">
+						<input
+							class="form-item__input"
+							v-model="form.nickname"
+							placeholder="请输入您的昵称"
+							placeholder-style="color:#C0C4CC"
+						/>
+					</view>
+				</view>
+				<view class="form-item__line"></view>
+			</view>
+
+			<!-- ⑤ 头像（u-upload name=headimg，150×150） -->
+			<view class="form-item">
+				<view class="form-item__body">
+					<view class="form-item__left">
+						<text class="form-item__label">头像</text>
+					</view>
+					<view class="form-item__right">
+						<view class="upload">
+							<view v-if="form.headimg !== ''" class="upload__item">
+								<image class="upload__img" :src="assetUrl(form.headimg)" mode="aspectFill" />
+								<view class="upload__del" @click="showDeleteHeadimg = true">
+									<ui-icon name="close" :size="10" color="#ffffff"></ui-icon>
+								</view>
+							</view>
+							<view v-else class="upload__btn" @click="pickImage('headimg')">
+								<ui-icon name="photo" :size="26" color="#909193"></ui-icon>
+								<text class="upload__btn-txt">请上传个人头像</text>
+							</view>
+						</view>
+					</view>
+				</view>
+				<view class="form-item__line"></view>
+			</view>
+
+			<!-- ⑥ 个人主页顶图（u-upload name=user_background，150×150） -->
+			<view class="form-item">
+				<view class="form-item__body">
+					<view class="form-item__left">
+						<text class="form-item__label">个人主页顶图</text>
+					</view>
+					<view class="form-item__right">
+						<view class="upload">
+							<view v-if="form.user_background !== ''" class="upload__item">
+								<image class="upload__img" :src="assetUrl(form.user_background)" mode="aspectFill" />
+								<view class="upload__del" @click="showDeleteBackground = true">
+									<ui-icon name="close" :size="10" color="#ffffff"></ui-icon>
+								</view>
+							</view>
+							<view v-else class="upload__btn" @click="pickImage('user_background')">
+								<ui-icon name="photo" :size="26" color="#909193"></ui-icon>
+								<text class="upload__btn-txt">请上传个人首页顶图</text>
+							</view>
+						</view>
+					</view>
+				</view>
+				<view class="form-item__line"></view>
+			</view>
+
+			<!-- ⑦ 个性签名（u--textarea height=70 count maxlength=30，无底边线） -->
+			<view class="form-item">
+				<view class="form-item__body">
+					<view class="form-item__left">
+						<text class="form-item__label">个性签名</text>
+					</view>
+					<view class="form-item__right">
+						<view class="textarea">
+							<textarea
+								class="textarea__field"
+								v-model="form.user_sign"
+								:maxlength="30"
+								placeholder="*说明:请输入您的个性签名,不超过30个字~"
+								placeholder-style="color:#C0C4CC"
+							></textarea>
+							<text class="textarea__count">{{ signLen }}/30</text>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view class="save-btn" @click="save">
+			<text class="save-btn__txt">保存个人资料</text>
+		</view>
+
+		<!-- 删除确认弹窗（title=提示 / confirmText=是 / cancelText=否） -->
+		<view v-if="showDeleteQrcode" class="modal-mask">
+			<view class="modal">
+				<text class="modal__title">提示</text>
+				<view class="modal__content">
+					<text class="modal__text">是否删除支付宝收款码？</text>
+				</view>
+				<view class="modal__btns">
+					<view class="modal__btn modal__btn--left" @click="showDeleteQrcode = false">
+						<text class="modal__btn-txt">否</text>
+					</view>
+					<view class="modal__btn" @click="confirmDeleteQrcode">
+						<text class="modal__btn-txt modal__btn-txt--confirm">是</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="showDeleteBackground" class="modal-mask">
+			<view class="modal">
+				<text class="modal__title">提示</text>
+				<view class="modal__content">
+					<text class="modal__text">是否删除个人主页顶图？</text>
+				</view>
+				<view class="modal__btns">
+					<view class="modal__btn modal__btn--left" @click="showDeleteBackground = false">
+						<text class="modal__btn-txt">否</text>
+					</view>
+					<view class="modal__btn" @click="confirmDeleteBackground">
+						<text class="modal__btn-txt modal__btn-txt--confirm">是</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="showDeleteHeadimg" class="modal-mask">
+			<view class="modal">
+				<text class="modal__title">提示</text>
+				<view class="modal__content">
+					<text class="modal__text">是否删除个人头像？</text>
+				</view>
+				<view class="modal__btns">
+					<view class="modal__btn modal__btn--left" @click="showDeleteHeadimg = false">
+						<text class="modal__btn-txt">否</text>
+					</view>
+					<view class="modal__btn" @click="confirmDeleteHeadimg">
+						<text class="modal__btn-txt modal__btn-txt--confirm">是</text>
+					</view>
+				</view>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, reactive, computed } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import { useUserStore } from '../../stores/user'
+	import { assetUrl } from '../../stores/theme'
+	import { saveProfile } from '../../api/user'
+	import { upload } from '../../api/upload'
+	import type { UserInfo } from '../../types/models'
+
+	const userStore = useUserStore()
+
+	/** 参考源 data.userForm 的字段集合（登录名/密码由后端不接收，仅前端展示与本地校验） */
+	interface ProfileForm {
+		username: string
+		password: string
+		repassword: string
+		nickname: string
+		headimg: string
+		user_background: string
+		user_sign: string
+	}
+
+	const form = reactive<ProfileForm>({
+		username: '',
+		password: '',
+		repassword: '',
+		nickname: '',
+		headimg: '',
+		user_background: '',
+		user_sign: ''
+	})
+
+	/** 参考源 alreadyUsername：userinfo.username 存在则登录名不可再改 */
+	const alreadyUsername = ref<boolean>(false)
+	const showDeleteQrcode = ref<boolean>(false)
+	const showDeleteBackground = ref<boolean>(false)
+	const showDeleteHeadimg = ref<boolean>(false)
+
+	const signLen = computed<number>(() => form.user_sign.length)
+
+	function str(v: unknown): string {
+		return v === null || v === undefined ? '' : String(v)
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		const info = userStore.userinfo
+		if (info === null) return
+		const raw = info as unknown as Record<string, unknown>
+		form.username = str(raw['username'])
+		form.nickname = str(info.nickname)
+		form.headimg = str(info.headimg)
+		form.user_background = str(info.user_background)
+		form.user_sign = str(info.user_sign)
+		alreadyUsername.value = form.username !== ''
+	})
+
+	/** 参考源 uploadFilePromise：选图 → POST Upload/upload → 回填 url（common/request.upload 已封装） */
+	function pickImage(field: 'headimg' | 'user_background'): void {
+		uni.chooseImage({
+			count: 1,
+			sizeType: ['compressed'],
+			sourceType: ['album', 'camera'],
+			success: (res) => {
+				const paths = res.tempFilePaths as string[]
+				if (paths.length === 0) return
+				uni.showLoading({ title: '上传中' })
+				upload(paths[0], {}).then((url: string) => {
+					uni.hideLoading()
+					if (field === 'headimg') form.headimg = url
+					else form.user_background = url
+				}).catch(() => {
+					uni.hideLoading()
+					uni.showToast({ title: '上传失败', icon: 'none' })
+				})
+			}
+		})
+	}
+
+	/** 三个删除弹窗的确认：参考源只清本地引用，不发请求 */
+	function confirmDeleteQrcode(): void {
+		showDeleteQrcode.value = false
+	}
+
+	function confirmDeleteBackground(): void {
+		showDeleteBackground.value = false
+		form.user_background = ''
+	}
+
+	function confirmDeleteHeadimg(): void {
+		showDeleteHeadimg.value = false
+		form.headimg = ''
+	}
+
+	function save(): void {
+		if (!userStore.isLogin) {
+			uni.showToast({ title: '请先登录', icon: 'none' })
+			return
+		}
+		/** 参考源 rules.username 首条：required + 请输入登录名 */
+		if (form.username === '') {
+			uni.showToast({ title: '请输入登录名', icon: 'none' })
+			return
+		}
+		saveProfile({
+			nickname: form.nickname,
+			headimg: form.headimg,
+			user_sign: form.user_sign,
+			user_background: form.user_background
+		}).then(() => {
+			const info = userStore.userinfo
+			if (info !== null) {
+				const next = info as unknown as Record<string, unknown>
+				next['nickname'] = form.nickname
+				next['headimg'] = form.headimg
+				next['user_background'] = form.user_background
+				next['user_sign'] = form.user_sign
+				userStore.updateUser(info as UserInfo)
+			}
+			uni.showToast({ title: '保存成功', icon: 'none' })
+		}).catch(() => {
+			uni.showToast({ title: '保存失败', icon: 'none' })
+		})
+	}
+</script>
+
+<style>
+	/* 参考源 page{background:#fff!important} + .page-profile.flex-center-column{background:#fff} */
+	.profile-page {
+		flex-direction: column;
+		align-items: center;
+		background-color: #ffffff;
+		flex: 1;
+	}
+	.form {
+		flex-direction: column;
+		width: 100%;
+	}
+	/* u-form-item：column + 14px/#303133；参考源再叠 padding:0 1em（1em=14px） */
+	.form-item {
+		flex-direction: column;
+		font-size: 14px;
+		color: #303133;
+		padding: 0 14px;
+	}
+	.form-item__body {
+		flex-direction: row;
+		padding: 10px 0;
+	}
+	.form-item__left {
+		flex-direction: row;
+		align-items: center;
+		width: 120px;
+	}
+	.form-item__label {
+		font-size: 15px;
+		color: #303133;
+	}
+	.form-item__right {
+		flex: 1;
+		flex-direction: column;
+		justify-content: center;
+	}
+	/* u-input：height 24px / line-height 26px / 15px / #303133 */
+	.form-item__input {
+		height: 24px;
+		line-height: 26px;
+		font-size: 15px;
+		color: #303133;
+	}
+	.form-item__input--disabled {
+		color: #c0c4cc;
+	}
+	/* 参考源登录名下提示：margin-top .5em(7px) / 12px / #c6c6c6 */
+	.form-item__tip {
+		flex-direction: row;
+		margin-top: 7px;
+	}
+	.form-item__tip-txt {
+		font-size: 12px;
+		color: #c6c6c6;
+	}
+	/* u-line 水平线：1px solid #e4e7ed */
+	.form-item__line {
+		height: 1px;
+		width: 100%;
+		background-color: #e4e7ed;
+	}
+	/* u-upload：预览/按钮均 150×150，radius 2px，margin 0 8px 8px 0 */
+	.upload {
+		flex-direction: row;
+		flex-wrap: wrap;
+		width: 100%;
+	}
+	.upload__item {
+		position: relative;
+		width: 150px;
+		height: 150px;
+		border-radius: 2px;
+		margin: 0 8px 8px 0;
+	}
+	.upload__img {
+		width: 150px;
+		height: 150px;
+		border-radius: 2px;
+		background-color: #f4f5f7;
+	}
+	.upload__del {
+		position: absolute;
+		top: 0;
+		right: 0;
+		width: 14px;
+		height: 14px;
+		background-color: #373737;
+		border-radius: 0 0 0 100px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.upload__btn {
+		width: 150px;
+		height: 150px;
+		background-color: #f4f5f7;
+		border-radius: 2px;
+		margin: 0 8px 8px 0;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.upload__btn-txt {
+		font-size: 11px;
+		color: #909193;
+		margin-top: 2px;
+	}
+	/* u-textarea：容器 bg #fff / padding 9px，字段 15px #606266，计数 12px #909193 */
+	.textarea {
+		position: relative;
+		background-color: #ffffff;
+		padding: 9px;
+		width: 100%;
+	}
+	.textarea__field {
+		width: 100%;
+		height: 70px;
+		font-size: 15px;
+		color: #606266;
+	}
+	.textarea__count {
+		position: absolute;
+		right: 4px;
+		bottom: 4px;
+		font-size: 12px;
+		color: #909193;
+		background-color: #ffffff;
+		padding: 1px 4px;
+	}
+	/* 参考源 .save-btn{margin-top:.5em;width:95%;height:35px;background-color:#1a7f62;margin-bottom:1em}（无圆角） */
+	.save-btn {
+		margin-top: 8px;
+		margin-bottom: 16px;
+		width: 95%;
+		height: 35px;
+		background-color: #1a7f62;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.save-btn__txt {
+		font-size: 14px;
+		color: #303133;
+	}
+	/* u-modal：宽 325px / radius 6px；标题 16px 700，正文 15px，按钮 48px */
+	.modal-mask {
+		position: fixed;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.5);
+		z-index: 999999;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.modal {
+		width: 325px;
+		background-color: #ffffff;
+		border-radius: 6px;
+		overflow: hidden;
+		flex-direction: column;
+	}
+	.modal__title {
+		font-size: 16px;
+		font-weight: 700;
+		color: #606266;
+		text-align: center;
+		padding-top: 25px;
+	}
+	.modal__content {
+		padding: 12px 25px 25px 25px;
+		flex-direction: row;
+		justify-content: center;
+	}
+	.modal__text {
+		font-size: 15px;
+		color: #606266;
+		flex: 1;
+	}
+	.modal__btns {
+		flex-direction: row;
+		border-top: 1px solid #e4e7ed;
+	}
+	.modal__btn {
+		flex: 1;
+		height: 48px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.modal__btn--left {
+		border-right: 1px solid #e4e7ed;
+	}
+	.modal__btn-txt {
+		font-size: 16px;
+		color: #606266;
+		text-align: center;
+	}
+	.modal__btn-txt--confirm {
+		font-size: 16px;
+		color: #2979ff;
+		text-align: center;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.profile-page.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

@@ -1,0 +1,14 @@
+/vendor/
+/.env
+/.env.*
+!/.env.example
+/runtime/
+/storage/app/local/*
+!/storage/app/local/.gitkeep
+/storage/uploads/*
+!/storage/uploads/.gitkeep
+/storage/audit_archive/*
+!/storage/audit_archive/.gitkeep
+/storage/secrets/*
+!/storage/secrets/.gitkeep
+.phpunit.result.cache

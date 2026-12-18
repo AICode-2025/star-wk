@@ -1,0 +1,244 @@
+<template>
+	<!-- 积分记录明细：等价参考源 pages/my/sign.wxml:96-127（showType==2 的「积分记录」分支）
+	     结构：今日汇总白卡 → 记录白卡列表（左标题+副标题 / 右分数+日期）→ loadmore → 空态 -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="sign-detail uni-app-x-tokens">
+		<view class="summary">
+			<view class="summary__row">
+				<text class="summary__label">今日累计获取</text>
+				<text class="summary__num">{{ todayScore }}</text>
+				<text class="summary__label">积分</text>
+			</view>
+			<view class="summary__row summary__row--sub">
+				<text class="summary__label summary__label--sub">当前积分</text>
+				<text class="summary__num summary__num--sub">{{ userScore }}</text>
+			</view>
+		</view>
+
+		<view class="record-list">
+			<view v-for="item in records" :key="item.score_record_id" class="record-item">
+				<view class="record-item__left">
+					<text class="record-item__title">{{ recordTitle(item.type) }}</text>
+					<text v-if="recordDesc(item) !== ''" class="record-item__desc">{{ recordDesc(item) }}</text>
+				</view>
+				<view class="record-item__right">
+					<text class="record-item__score">{{ recordScoreText(item) }}</text>
+					<text class="record-item__time">{{ formatDateShort(item.create_time) }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="records.length > 0" class="loadmore">
+			<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+		</view>
+		<view v-if="records.length === 0 && !loading">
+			<ui-empty text="您暂时没有积分记录哦" />
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import { useUserStore } from '../../stores/user'
+	import { getTodayScore, findScoreRecordList } from '../../api/scoreRecord'
+	import { formatDateShort } from '../../common/format'
+	import type { ScoreRecordItem } from '../../types/models'
+
+	const LIMIT = 10
+
+	/** type 1..8 文案（sign.wxml:100-107 原样，8=积分解锁专题） */
+	const RECORD_TITLES: string[] = ['', '每日签到', '支付素材', '推荐用户', '开通会员', '解锁素材', '升级会员', '创作奖励', '积分解锁专题']
+
+	const userStore = useUserStore()
+
+	const todayScore = ref<number>(0)
+	const userScore = ref<number>(0)
+	const records = ref<ScoreRecordItem[]>([])
+	const page = ref<number>(1)
+	const total = ref<number>(0)
+	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const loading = ref<boolean>(false)
+	const appeared = ref<boolean>(false)
+
+	function recordTitle(type?: number): string {
+		const t = Number(type ?? 0)
+		return t >= 1 && t <= 8 ? RECORD_TITLES[t] : '积分变动'
+	}
+
+	/** 复刻参考源 filters.substr：超过 10 字截断加省略号；type 7 固定「系统发放」(sign.wxml:114) */
+	function recordDesc(item: ScoreRecordItem): string {
+		const t = Number(item.type ?? 0)
+		if (t === 7) return '系统发放'
+		const remark = String(item.remark ?? '')
+		if (remark === '') return ''
+		return remark.length > 10 ? remark.substr(0, 10) + '...' : remark
+	}
+
+	/** 复刻参考源 sign.wxml:117：type 5/6 是扣减，不加 + 号 */
+	function recordScoreText(item: ScoreRecordItem): string {
+		const t = Number(item.type ?? 0)
+		const score = Number(item.score ?? 0)
+		const prefix = t === 5 || t === 6 ? '' : '+'
+		return prefix + score + '积分'
+	}
+
+	function loadToday(): void {
+		getTodayScore().then((r) => {
+			todayScore.value = Number(r.todayScore ?? r.today_score ?? 0)
+			userScore.value = Number(r.userScore ?? r.user_score ?? 0)
+		}).catch(() => {})
+	}
+
+	/** 分页：满 total 转 nomore，未满续页（pages/resource/index.uvue:107-117 同款口径） */
+	function loadRecords(): void {
+		if (loading.value) return
+		loading.value = true
+		status.value = 'loading'
+		findScoreRecordList({ page: page.value, limit: LIMIT }).then((r) => {
+			const rows = r.data || []
+			total.value = Number(r.total ?? 0)
+			rows.forEach((row) => { records.value.push(row) })
+			if (records.value.length >= total.value) {
+				status.value = 'nomore'
+			} else {
+				status.value = 'loadmore'
+				page.value = page.value + 1
+			}
+			loading.value = false
+		}).catch(() => {
+			status.value = 'loadmore'
+			loading.value = false
+		})
+	}
+
+	function loadFirst(): void {
+		page.value = 1
+		total.value = 0
+		records.value = []
+		status.value = 'loadmore'
+		loadRecords()
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		loadToday()
+		loadFirst()
+	})
+
+	/** 首次 onShow 紧随 onLoad，跳过；从其他页返回时只刷新今日汇总 */
+	onShow(() => {
+		userStore.hydrate()
+		if (!appeared.value) {
+			appeared.value = true
+			return
+		}
+		loadToday()
+	})
+
+	onReachBottom(() => {
+		if (status.value === 'loadmore') loadRecords()
+	})
+</script>
+
+<style>
+	.sign-detail {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+		padding-bottom: 12px;
+	}
+	.summary {
+		margin: 12px 12px 0 12px;
+		padding: 12px;
+		border-radius: 10px;
+		background-color: #ffffff;
+		flex-direction: column;
+	}
+	.summary__row {
+		flex-direction: row;
+		align-items: center;
+	}
+	.summary__row--sub {
+		margin-top: 6px;
+	}
+	.summary__label {
+		font-size: 12px;
+		color: #a0a0a0;
+	}
+	.summary__label--sub {
+		font-size: 12px;
+		color: #b5b5b5;
+	}
+	.summary__num {
+		font-size: 16px;
+		color: #1a7f62;
+		margin-left: 4px;
+		margin-right: 4px;
+	}
+	.summary__num--sub {
+		font-size: 14px;
+		color: #333333;
+	}
+	.record-list {
+		flex-direction: column;
+		padding: 10px 12px 0 12px;
+	}
+	.record-item {
+		flex-direction: row;
+		align-items: flex-start;
+		justify-content: space-between;
+		padding: 12px;
+		margin-bottom: 10px;
+		border-radius: 10px;
+		background-color: #ffffff;
+	}
+	.record-item__left {
+		flex: 1;
+		flex-direction: column;
+	}
+	.record-item__title {
+		font-size: 14px;
+		color: #333333;
+	}
+	.record-item__desc {
+		margin-top: 6px;
+		font-size: 12px;
+		color: #a0a0a0;
+	}
+	.record-item__right {
+		flex-direction: column;
+		align-items: flex-end;
+		margin-left: 10px;
+	}
+	.record-item__score {
+		font-size: 14px;
+		color: #1a7f62;
+	}
+	.record-item__time {
+		margin-top: 6px;
+		font-size: 12px;
+		color: #a0a0a0;
+	}
+	.loadmore {
+		flex-direction: row;
+		padding: 6px 0;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.sign-detail.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

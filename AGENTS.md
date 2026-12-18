@@ -1,0 +1,242 @@
+# 星辰微库 · AI 开发规则（项目最高优先级入口）
+
+> 所有 AI 助手（Trae / Cursor / Claude Code / Codex / 豆包 / 其他）在本项目内工作前必须先读本文件，全部规则对每次会话强制生效。
+> 真源分工：跨会话决策 → `docs/02-进度&过程管理文档/决策台账.md`（D-016 为本项目现行基线）；接口与开发约定 → `docs/05-开发文档/开发规范与接口约定.md`；待决事项 → `docs/02-进度&过程管理文档/待决事项.md`；任务拆分 → `docs/02-进度&过程管理文档/开发执行清单.md`；文档索引 → `docs/README.md`。
+> 本文件只写**现行事实与约束**，不写变更过程；与决策台账冲突时以决策台账为准并同步修订本文件。
+
+---
+
+## 一、项目基线与目录职责
+
+- **品牌唯一**：星辰微库。前端 `ZWXC-Star/manifest.json` 的 `name`/`description`、`ZWXC-Star/pages.json` 的 `globalStyle.navigationBarTitleText`、后台站点配置中的站名/版权必须一致；数据库名 `bxb_v2` 只是库名，不代表品牌。
+- **仓库与基线分支**：团队仓库 `star-wk`，唯一长驻主干与发布分支为 `main`（分支模型与合并闸门见第八节；2026-12-18 D-029 收拢为单主干）；开发从 `main` 开短期 `feature/*`、`fix/*`、`docs/*`、`test/*` 分支，经运维按合并闸门合入 `main` 后删除，禁止直推 `main`；各角色可推送自己负责的短期分支，`main` 的写入与仓库连接由运维执行（见第八节）。
+- **项目根** = 当前工作目录（git 仓库根）。文档、交接、命令中一律用相对路径，不写盘符。
+- **单应用、单租户**：新表不带 `app_id`/`tenant_id`；C 端需要的 `app_id/app_code/tenant_id` 由常量提供（`1/'kb'/1`）。
+- **无历史数据迁移**：项目未上线，新库为空库 + 种子；旧库只作字段语义对照。**旧 `xcwk-server` 与旧 `bxb` 库只读参考**：不改造、不迁移、不写入。
+- **登录口径**：不做独立注册，只用微信登录（小程序 `code` 登录；H5 公众号网页授权；`unionid` 优先、`openid` 分端）；短信登录与账号密码不作为前台方案。
+- **站点与通道**：素材/资源内容走 API 实时下发；CMS 内容走静态化；站点根归 H5（D-012）；新后端不建 PHP 模板前台站。
+- **契约优先**：C 端契约真源为仓库根 `openapi.yaml`，管理端契约真源为 `contracts/admin.yaml`（版本均以文件头 `info.version` 为准）；先改契约并递增版本，再实现后端与前端。
+- **旧工程边界**：`xcwk-server/` 只读；旧 `openapi.yaml`1.1.0（103 条）仅作语义参考基线；新工程代码只进 `server/`、`admin/`、`ZWXC-Star/`（C 端改造）与 `contracts/`。
+- **当前基线**：`main` 以 `git rev-parse origin/main` 为准；契约版本以 `openapi.yaml`、`contracts/admin.yaml` 文件头 `info.version` 为准（均为草案未冻结）；`contracts/db/core-12.sql` 与 `server/database/migrations/` 的表清单以文件实际内容为准（另含 `schema_migrations` 系统表）；阶段 0 技术验收「有条件通过」，阻塞 0 待决已由 D-018 全部决策，遗留待决见 `待决事项.md`。
+
+| 目录 / 文件 | 职责 | 写入权限 |
+|---|---|---|
+| `server/` | 新后端（PHP 8.2 + ThinkPHP 8.1.x 基线）；`app/api`C 端、`app/adminapi` 管理端（目标路径；当前代码目录仍为 `app/admin`，待迁移，见待决 P0-13）、`app/service` 领域服务、`app/model`、`app/job`、`app/middleware`、`config`、`database/migrations`、`public`、`tests` | 可写（稳定资产） |
+| `server/database/migrations/` | 新库 DDL、迁移脚本（幂等、登记 `schema_migrations`）；种子执行入口为 `php think db:seed`（`server/app/command/DbSeed.php`），说明见 `server/database/seeds/README.md` | 可写，必须幂等 |
+| `admin/` | 新管理后台 SPA（Vue 3 + Vite + TS + Pinia + Element Plus） | 可写（稳定资产） |
+| `contracts/` | 管理端契约目录；`contracts/admin.yaml` 为管理端接口契约真源；`contracts/db/core-12.sql` 为数据库 DDL 汇总真源（文件名沿用；初始核心 12 表 + 后续增量，表清单以文件为准） | 可写；变更先评审并递增版本 |
+| `openapi.yaml` | C 端接口契约真源 | 可写；变更先评审并递增 `info.version` |
+| `ZWXC-Star/` | C 端 uni-app x 工程（一套代码多构建；保留布局与视觉风格） | 可写（稳定资产） |
+| `docs/` | 项目文档，固定 10 个一级分类，索引 `docs/README.md` | 可写 |
+| `deploy/` | 发布脚本与部署配置（新项目发布脚本后续重建） | 可写；操作生产须用户同意 |
+| `.tmp/` | 唯一临时工作区（脚本、日志、POC、试编译、分析草稿） | 可写，已被 `.gitignore` 忽略 |
+| `xcwk-server/` | 旧工程只读参考（旧后端、旧库脚本、旧契约文档） | **只读，禁止修改** |
+| `docs/03-需求&业务文档/原型与UI/` | 后台 V2 / C 端 V2 原型参考；HTML 仅作视觉交互参考，mock 数据不进生产 | 只读参考 |
+| `.trae/attachments/` | 用户上传附件 | 只读 |
+
+---
+
+## 二、目录纪律
+
+1. **临时产物一律进项目根下 `.tmp/<任务名>/`**（POC、试跑脚本、日志、解压包、分析草稿、截图、试编译产物），不得落在项目根或任何源码树内。
+2. 禁止在源码树出现 `xxx_backup`、`副本(1)`、`test`、`demo`、`new`、`未使用`、随手脚本、预览截图；原型 HTML 与 mock 数据不得进入 `admin/`、`ZWXC-Star/` 生产代码。
+3. 依赖缓存不进项目目录：Node 用全局 store，Composer 用全局 cache；POC 工程放 `.tmp/`，不把 `vendor/`、`node_modules/` 提交入库。
+4. 密钥、证书、`.env` 明文不得入库、不得写入文档或日志、不得放进临时文件长期留存；凭据只进 `.env`（不入库）或 Vault。
+5. 不覆盖、不删除用户已有文件；改写前先读，删除前先确认不是用户成果。
+6. 只读区不得改动：`xcwk-server/`、旧库数据、`docs/03-需求&业务文档/原型与UI/`、`.trae/attachments/`。
+7. 任务结束时自检 `git status` 与目录列表，出现不该有的新文件即归位到 `.tmp/`；只清理本次产生的一次性中间件。
+8. `docs/10-临时产物文档/` 仅保留 `README.md`/`.gitkeep`，临时文档放 `.tmp/` 或该目录（已被 `.gitignore` 忽略）。
+
+---
+
+## 三、项目技术栈（未经用户明确同意，不得更换）
+
+- **后端**：PHP 8.2 + ThinkPHP 8.1.x，新建 `server/`；POC 已通过（ThinkPHP 8.1.4）；若后续 POC 不通过按 D-016 回退 ThinkPHP 6.1.x 并记录证据。旧 `xcwk-server` 只读。
+- **数据库**：MySQL 8，新库 `bxb_v2`（当前 DDL 不启用表前缀，P0-04 待确认），新表不带 `app_id`；迁移用 DDL + `schema_migrations`。
+- **管理后台**：Vue 3 + Vite + TypeScript + Pinia + Element Plus，目录 `admin/`；只调用 `/adminapi`。
+- **C 端**：uni-app x + 蒸汽模式（vapor）+ uni-ui-x + TypeScript + Pinia，目录 `ZWXC-Star/`；vapor-first 且兼容 VDOM；HBuilderX 版本以实际构建环境为准。**保留现有布局与视觉风格，只做新契约/新后端适配**（接口、字段、登录支付平台层封装），不重做视觉风格，不引入与现状不符的新内容模型。
+- **支付**：微信支付 API v3 + 支付宝，按端路由与分期（D-016）：
+  - 阶段 1B：微信小程序微信支付 JSAPI；
+  - 阶段 2：H5 微信支付 + 支付宝 WAP；
+  - 阶段 3：App 微信支付 + 支付宝。
+  - 退款先人工；微信/支付宝回调、幂等、对账按 provider 分开实现，统一 `PaymentProvider`。
+- **端与入口口径**：iOS 小程序首发隐藏购买入口；Android 微信小程序首发正常展示购买入口；会员与单篇并存；`membership_unlocks_all` 默认关且只影响新授予；iOS App 支付策略阶段 3 再定。
+- **存储**：COS 私有桶 + CDN；应用机只存 key，签名直传、短时签名 URL 下载。
+- **检索**：先用 MySQL 全文（ngram）+ `resource_meta_index`；不引入 Elasticsearch/Meilisearch。
+- **任务与运维**：MySQL 任务表 + cron/worker 单实例；Redis 可选（默认不启用，待确认）；4C/4G/40GB 单机；不引入 Docker/K8s、微服务、本地大模型、重型监控，不在应用机做转码/杀毒/浏览器自动化。
+- 需要更换框架、组件库、状态管理或支付渠道时，先出方案并更新决策台账、等用户确认，不得直接改。
+
+---
+
+## 四、数据、资源与权益规则
+
+1. **资源模型**：单 `resource` 主表 + 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`；差异字段写 `extra JSON`；不建子类型扩展表。`storage_kind=hosted/link_only`，未授权资源强制 `link_only`。（`resource_channel` 去留见待决 CF-01；迁移 `0005` 已按 D-016 暂建该表，通道可见性按 `resource.extra.channels`+ `publish_task` 落地，待拍板后统一。）
+2. **核心表**：初始 12 张核心表已冻结（D-018 P0-01 A）；`contracts/db/core-12.sql` 为 DDL 汇总真源（文件名沿用），`server/database/migrations/` 为迁移真源（表清单与数量以实际文件为准，不含 `schema_migrations` 系统表），ERD 见 `docs/04-架构&技术设计文档/ERD-核心12表.md`；其余表按阶段增量评审。所有 schema 变更走 `server/database/migrations/` 并登记 `schema_migrations`。
+3. **订单**：显式 `biz_type`（`resource/vip/score/topic`）；`order_no` 唯一，仅作展示，业务分派不得解析单号前缀。
+4. **权益**：订单、会员、后台补发都显式写 `entitlement`；唯一键 `(user_id,resource_id,source_type,source_id)`；访问判定为「免费 → 有效权益 → 拒绝」，不临时按会员等级现算；退款/下架写 `revoked` 保留记录，不物理删除。
+5. **开关**：`membership_unlocks_all` 默认关；开启只影响新授予，不回收已购；变更写 `setting_version` 与审计。
+6. **外链**：只存链接不存文件；不进微信小程序（接口过滤 `storage_kind=link_only`）；域名白名单 + 服务端签名跳转/复制 + 每日巡检 + 免责声明；列表响应不返回原始 URL。
+7. **发布**：后台手动勾选端（默认仅 H5 可见，小程序需显式勾选），写 `resource_channel` 并生成 `publish_task`；幂等键 `(resource_id,channel,platform)`；不做定时自动同步。
+8. **金额**：接口金额用整数分（如 `amount_cents`、`price_cents`），库表用 `decimal(10,2)`；禁止浮点运算。
+9. **业务边界**：搜索先用 MySQL 全文；源码支持压缩包 + 仓库链接（不做 License 识别与安全扫描）；信息差不设过期、无 TTL；得到大脑只读导入笔记作为素材，不向得到大脑写回文章、不作为发布通道；退款先人工。
+
+---
+
+## 五、接口、契约与迁移规则（固定，不得擅改）
+
+### 5.1 契约真源
+
+- C 端：仓库根 `openapi.yaml`（草案未冻结）；管理端：`contracts/admin.yaml`（草案未冻结，版本/冻结见待决 P0-02）；契约版本一律以文件头 `info.version` 为准。变更顺序固定：先改契约并递增版本 → 后端实现 → 前端 `types/*.ts`、`api/*.ts` 对齐 → PR 说明引用 ADR 编号与契约版本。
+- 禁止先写实现再补契约；禁止前端猜字段；同一字段在契约与代码中必须同名；缺失字段先补契约。
+- 版本规则：破坏性变更升主版本，新增可选字段升次版本，文案/示例修正升修订号，版本号只增不减。
+- 后端配套未完成前可 Mock，但 Mock 字段必须与契约一致，并在交付说明中标注。
+
+### 5.2 统一响应与错误
+
+- 统一响应：`{ "code": 0, "message": "ok", "data": {}, "request_id": "req_..." }`；`code=0` 成功，非 0 由契约定义；`message` 不返回堆栈、SQL、密钥；`request_id` 全链路关联日志与审计。
+- HTTP 状态与业务码按 `docs/05-开发文档/开发规范与接口约定.md` 执行；错误码按模块分段，每阶段冻结版本，不在实现中随意新增或复用。
+- 分页统一 `page`（从 1 开始）/ `page_size`；排序字段白名单；筛选枚举由契约固定，未知枚举返回 422。
+
+### 5.3 鉴权与权限
+
+- C 端：微信登录签发 JWT，有效期 30 天；请求头 `Authorization: <token>`（无 `Bearer` 前缀）；登录过期清 token 并跳登录页；未解锁资源不返回下载地址、全文或签名 URL。
+- 管理端：Session + CSRF；Cookie `HttpOnly`/`Secure`/`SameSite`；密码用 `password_hash`，禁用固定盐 md5。
+- RBAC：`admin_user → user_role → role_permission → permission.perm_code`；角色为超管 / 运营（**D-022 合并原"内容编辑 + 审核员"**，发布直接生效不设独立审核步骤）；数据范围为本人 / 指定分类 / 全部；支付配置仅超管可编辑；敏感操作（改价、退款、提现、支付配置、批量下架等）二次确认并写审计；超管不绕过审计。
+- 审计：`audit_log` 记录操作人、动作、对象类型/ID、前后值、IP、UA、`request_id`、时间；只追加、敏感字段脱敏、保留 12 个月、按月归档。
+
+### 5.4 支付与幂等
+
+- 微信支付 API v3；按 `provider + scene` 存 `payment_config`，密钥/证书 AES-256-GCM 加密、掩码显示、仅超管可编辑、变更审计、每项可做连通性测试。
+- 回调按 provider 分开验签，校验金额与订单状态；`payment_record.transaction_id` 唯一，重复回调只履约一次；回调丢失按 `out_trade_no` 主动查单补单；每日对账写 `pay_reconcile_diff`；退款回写订单与权益，先人工处理。
+- 幂等依据：支付回调 `transaction_id` 唯一；创建订单 `order_no` 唯一；权益授予唯一键；发布任务 `(resource_id,channel,platform)` 唯一；通用写接口支持 `Idempotency-Key`（保存时长待确认）。
+
+### 5.5 存储与下载
+
+- 上传：后端发签名、前端直传 COS 私有桶；回调校验 `key`、大小、SHA-256；按哈希去重/秒传；类型、大小、MIME 校验；应用机不落地媒体原件。
+- 下载：短时签名 URL；私有桶禁止直接访问；列表不返回原始对象地址；未解锁不返回签名 URL。
+
+### 5.6 迁移与种子规则
+
+1. DDL 真源为 `contracts/db/core-12.sql`（变更先评审），迁移放 `server/database/migrations/` 按编号顺序执行并登记 `schema_migrations`；种子执行入口为 `php think db:seed`（`server/app/command/DbSeed.php`，说明见 `server/database/seeds/README.md`）；脚本必须幂等（`CREATE TABLE IF NOT EXISTS`、`INSERT IGNORE`、条件更新等），可重复执行。
+2. 自动流程禁止 `DROP`、`TRUNCATE`；删表/删列走 ADR 与人工审批；破坏性变更分两次发布（先兼容新增，再清理旧结构）。
+3. 迁移前备份；预发先演练；失败立即停止并恢复到迁移前快照。迁移与发布解耦：先迁移、后的代码；新库为空库 + 种子。
+4. 种子数据必须可一键重建、可重复执行；无历史数据迁移，不向旧库 `bxb` 写入。
+5. 菜单/权限/配置类种子需可重复执行，变更点写决策台账或 PR 说明。
+6. 新增后端接口必须同步更新契约（`openapi.yaml` 或 `contracts/admin.yaml`）与路由、鉴权配置。
+
+---
+
+## 六、前端硬规则
+
+### 6.1 C 端（`ZWXC-Star/`，uni-app x）
+
+1. 只用组合式 API（`<script setup lang="ts">`），禁止选项式 API、禁止 mixin。
+2. vapor-first、VDOM 兼容：代码必须同时能在 App（蒸汽）与 Web/小程序（VDOM）运行。
+3. 平台差异（登录、支付、分享、客服、更新、权限、iOS 购买入口隐藏）只能写在 `ZWXC-Star/platform/` 与 `ZWXC-Star/common/`；`pages/` 内禁止出现 `#ifdef` 与端判断；端标识统一由 `platform/env.ts` 产出。
+4. 只用 class 选择器；禁止 tag/id/属性/关系选择器；禁止 `scoped`；文字必须写在 `<text>` 内，`view` 只做容器；显式声明 `flex-direction`；单位优先 `px`；颜色/字号/间距/圆角/层级走 tokens/CSS 变量，不散落硬编码。
+5. uni-ui-x 只通过 `uni_modules` 引入，禁止修改官方组件源码；缺口组件自研 `components/ui-*`；不引入第三方 Vue 组件库；长列表统一走 `components/list-wrap`。
+6. 唯一请求入口 `common/request.ts`；页面禁止直接 `uni.request`；接口按域放 `api/*.ts`、类型放 `types/*.ts`，页面只调 `api` 层；字段以契约为准；Pinia 只放全局态（用户、配置、应用状态）。
+7. 所有页面注册到 `pages.json`；新增页面同时补路由、入口、空壳页面、API 方法占位；全量骨架优先；保留现有布局与视觉风格，主流程不回退。
+8. 支付与登录封装在 `platform/pay.ts`、`platform/auth.ts`：微信小程序走微信 JSAPI；H5 走公众号 OAuth + 微信/支付宝（阶段 2）；App 支付阶段 3；鸿蒙/其它小程序无支付时引导微信小程序或 H5。iOS 小程序隐藏购买入口由平台层统一控制，页面不自行判断端。
+9. 外链资源（`link_only`）不进入小程序；小程序页面不展示其入口或原始链接。
+10. 构建与验证：前端改动收尾默认跑三端编译（`publish web`、`publish mp-weixin`、`publish app --type appResource`），任一失败视为未完成；产物 `unpackage/` 不进 git；性能结论必须用 release 正式包，注明设备、端、构建方式。
+11. 管理后台原型 HTML（后台 V2）只作视觉/交互参考，不直接搬 HTML 或 mock 数据。
+
+### 6.2 管理后台（`admin/`，Vue 3 SPA）
+
+1. Vue 3 Composition API + `<script setup lang="ts">`+ TypeScript `strict`+ Pinia + Element Plus；只调用 `/adminapi`。
+2. 路由与菜单权限码对齐 `contracts/admin.yaml` 与后端 `perm_code`；无权限菜单隐藏、接口返回 403；敏感操作二次确认。
+3. 交付前至少跑 `npm ci && npm run build`；构建产物不进 git；不在生产机构建。
+
+---
+
+## 七、AI 协作流程（每次任务强制执行）
+
+1. **开工前**：读本文件、`docs/02-进度&过程管理文档/决策台账.md`、相关已批准计划与待决事项；先复述「目标 / 边界 / 验收」。旧 `docs/04-架构&技术设计文档/CODE_WIKI.md`、`docs/05-开发文档/PROJECT_MAP.md` 仍指向旧工程，仅作只读参考，不作为新工程事实源。
+2. **复杂任务先计划**：多文件、跨层、架构类改动，先出方案并等确认；不得跳过方案直接大改。
+3. **先给影响面**：列出要改的文件/目录、要保留的接口、回退点；不擅自动只读区（`xcwk-server/` 等）。
+4. **最小改动**：只做需求内的事，不顺手重构、不预建抽象层、不加未要求的配置/开关。
+5. **批量前先验证一个**：跨文件重复改动，先改 1 个文件验证，再批量。
+6. **按需验证**：用户没明确要求时，不跑全量测试/lint/typecheck/基线；只做单条复现或用例对比，并说明本次没跑哪些检查。
+7. **失败两次即停**：同一方案连续失败两次，停手讲思路、两个备选与代价后再试。
+8. **不编造**：不确定的信息标注“推测/待确认”；版本号、接口字段、性能数据必须给出处或实测依据；不替用户补业务规则。
+9. **长任务**：先输出「进展 + 待办」；交接写入 `.tmp/HANDOFF-<任务名>.md`（进展 / 待办 / 相关文件:行号），待办清空后归档不直接删除。
+10. **收尾自检**：只清理本次任务产生的一次性中间件，并在交付说明分列「本次清理」与「本次保留」。
+11. **验证阶段不替用户决策**：只给选项、利弊与代价，不自行延伸或改写项目方向，不引入与项目实际不符的内容模型、命名与业务假设。
+12. **规则与实现冲突**：以源码/数据库/契约实际状态为准，先报告冲突点与「文件:行号」，按流程申请修订决策台账或规则，不静默沿用旧说法。
+13. **发布与推送边界**：不擅自部署、不推送生产；各角色可推送自己负责的短期分支，`main` 的写入与仓库连接由运维执行（见第八节）；生产发布必须取得用户明确同意。
+
+### 成本约束
+
+1. **一个交付物只开一个任务**：后续修正、补验收、改字段都在原任务里续聊，不重开任务；新建任务要重新 clone、重读规范与契约、重摸环境，成本最高。
+2. **派活写死范围**：派活时必须写死「读什么、改什么、怎么验」——具体文件路径或行号、契约版本、验收命令，并明确禁止全仓扫描和自行探索。
+3. **回执限死格式**：只回结论 + 证据（`文件:行号` 或命令输出摘要）+ 剩余风险，禁止贴全文 diff、完整日志、逐条复述操作。
+4. **环境限制前置声明**：沙箱缺 php/composer/mysql/HBuilderX 时，任务里直接写明禁止尝试安装，改走契约与静态检查。
+5. **并行只在无依赖时使用**：并行任务各自独立 clone，成本线性叠加；只在真正无依赖时并行，合并始终串行。
+6. **验收按差异跑**：测试只跑契约变化点加受影响用例，架构师复核只看 diff，不做全量回归和全仓阅读。
+7. **需求一次问清**：需求一次问清再派活，避免跑到一半返工翻倍。
+8. **引用粒度写死**：引用代码必须给「文件路径 + 行号区间」（如 `AGENTS.md:169-179`），禁止整文件投喂、禁止整仓扫描。
+9. **大目录排除**：`node_modules`、`dist`、`build`、`.git`、`.uploads` 等依赖/构建产物目录不进上下文、不读取。
+10. **清理授权**：残留分支、临时文件、共享盘交接物，只要确认不影响运行——不丢独有提交、不触碰生产路径、不动他人未合并的工作——执行方或运维可直接清理，事后报告，无需逐次等待用户确认。
+
+---
+
+## 八、分支模型与合并闸门
+
+1. **唯一长驻分支**：全仓库只保留 `main` 一条长驻分支，`main` 同时是唯一主干与发布分支。不再保留、也不再新建 `stage2/integration`、`stage3/integration` 或任何 `stageN/integration` 集成分支（2026-12-18 用户拍板，D-029）。
+2. **短期工作分支与推送权限**：开发从 `main` 当前 HEAD 开出短期分支，只用 `feature/*`、`fix/*`、`docs/*`、`test/*` 四类前缀（本地→云端临时交接例外见第 8 条 `handoff/*`）。各角色可以把自己负责的短期分支推到远程；`main` 的写入（合并与推送）只允许运维执行，禁止任何人直接 push `main`，禁止 `--force`，禁止把 feature 推成第二条主干。交付方式优先推分支，bundle 与共享盘只在没有远端凭据时使用。分支生命周期：合并后由运维立即删除远端与本地分支；未合并的短期分支超过 7 天需在周报里说明去留。
+3. **派活合同**：派活时 `base_sha`= 派活时 `main`HEAD；交付必须回报分支名与 `head_sha`；`main` 变动后需先对齐新 `main` 再交付；运维只接受 `base_sha` 是 `origin/main` 祖先的提交。默认预算 `30–50 积分 / 20 分钟`，小任务取下限；同一方案失败两次即停（见第七节第 7 条）。
+4. **运维合并闸门**（逐条执行，缺一不可）：
+   - 显式 `git fetch origin` 并刷新 `origin/main`；
+   - 执行 `git merge-base --is-ancestor $BASE origin/main`，返回非 0 立即拒绝；
+   - 执行 `git diff --stat $BASE..$HEAD` 做越界检查，超出任务声明范围的文件拒绝合并；
+   - 用 `git merge --no-ff $HEAD` 合入 `main`，保留合并记录，合并后立即删除已合入短期分支的远端与本地分支；
+   - push 后回报 `main` 新 SHA；
+   - 禁止任何人直接 push `main`，禁止 `--force`，禁止把工作分支推成第二条主干或覆盖主干。
+5. **合并串行与广播**：同一时间只允许一个合并任务写 `main`；合并成功后广播新 `main`SHA；在跑任务对齐新 SHA 后再交付，不得基于旧基线直接合并。
+6. **阶段收口冻结**：新阶段开始前先合完所有开放分支并跑完阶段门禁；冻结期内不收新分支，只处理解除门禁阻塞的 `fix/*`。
+7. **违反即停**：发现并行集成分支、或 `base_sha` 不是 `main` 祖先、或出现越界改动，立即停止合并并报告，不得自行补合并或改写历史。
+8. **`handoff/*` 例外**：`handoff/*` 仅用于本地→云端临时交接，不属于工作分支，不作为 PR 或合并来源；禁止合并 `handoff/*`，禁止将 `handoff/*` 推送到 `main`；取件后立即删除远程与本地 `handoff/*` 分支（清理授权见第七节成本约束）；交接报告与截图不得包含密码、token、证书等敏感信息。
+9. **发布与 tag**：发布统一在 `main` 上用 tag（`vX.Y.Z`）标记，不再靠发布分支隔离；发布前确认 `main` 已通过阶段验收与待决事项收口，由运维打附注 tag 并回报 tag 与 commit SHA；tag 只增不改、不移动、不覆盖。
+
+---
+
+## 九、禁止清单（出现即判不合格）
+
+- 擅自更换后端框架、后台前端框架、C 端组件库、状态管理、支付渠道或工程目录；擅自把新后端建回 `xcwk-server/`。
+- 修改只读区：`xcwk-server/`、旧库数据、原型 HTML 目录、`.trae/attachments/`。
+- 新表带 `app_id`/`tenant_id`；破坏单资源表模型新增子类型扩展表；绕过 `entitlement` 现算会员权限；把 `membership_unlocks_all` 默认打开或回收已购。
+- 接口金额用浮点；契约未改先写实现；前端猜字段；按 `order_no` 前缀分派业务。
+- 使用选项式 API、mixin、`scoped`、关系选择器，或在 `view` 上写文字样式；在 `pages/` 写 `#ifdef`/端判断；页面直接 `uni.request`。
+- 修改 `uni_modules` 官方组件源码；引入第三方 Vue 组件库；把原型 HTML/mock 数据搬进生产代码。
+- 使用星辰微库以外的品牌名；在项目根或源码树留下临时文件、调试脚本、备份文件、预览截图。
+- 删除/覆盖用户已有文件，或未经确认删除数据；自动脚本执行 `DROP`/`TRUNCATE`。
+- 未经要求跑全量测试/基线，或用 debug 包性能数据下结论；编造接口字段、版本要求、性能数字。
+- 以「了解项目」为由通读 `xcwk-server/vendor/`、`runtime/`、`wxapp/`、`public/static`（`cms/` 除外）、`public/assets/`、旧 `openapi.yaml` 全文；或整篇加载只读旧文档。
+- 在想法/方案验证阶段替用户做决策，或引入与项目实际不符的内容模型、命名与业务假设。
+- 未经用户同意部署、发布生产或直推 `main`；新建或保留并行集成分支（`stageN/integration`）。
+
+---
+
+## 十、开工 / 收尾自检清单
+
+**开工**
+- [ ] 已读本文件、决策台账与相关计划/待决事项
+- [ ] 已复述目标 / 边界 / 验收
+- [ ] 已列出影响文件清单、只读区边界与回退点
+- [ ] 已确认本次临时文件路径在 `.tmp/<任务名>/`
+
+**收尾**
+- [ ] 未修改 `xcwk-server/`、旧库、原型目录与 `.trae/attachments/`
+- [ ] 未在项目根/源码树留下临时文件、预览截图、mock 数据
+- [ ] 仅清理本次任务的一次性中间件，未删除用户成果与交接记录
+- [ ] 已分列「本次清理路径」与「本次保留路径」
+- [ ] 契约、迁移/种子、前端/后端改动按需验证并在交付说明写清未跑项
+- [ ] 前端改动已跑三端编译（或说明未跑原因）
+- [ ] 已汇总改动（文件:行号）、验证结果、未完成项与待决事项
+
+---
+
+## 十一、给 AI 的一句话指令（可直接粘贴）
+
+> 在本项目（星辰微库，工作目录即仓库根）开发时：品牌只用「星辰微库」；新后端在 `server/`（PHP 8.2 + ThinkPHP 8.1.x，POC 不通过回退 6.1.x；旧 `xcwk-server/` 只读不改），管理后台在 `admin/`（Vue 3 + Element Plus），C 端 `ZWXC-Star/`（uni-app x 蒸汽模式 + uni-ui-x + TS + Pinia）；契约优先，C 端 `openapi.yaml`、管理端 `contracts/admin.yaml`，统一响应 `{code,message,data,request_id}`、分页 `page/page_size`、接口金额整数分、库表 `decimal(10,2)`；新表不带 `app_id`，单应用单租户，初始核心 12 张表已冻结（`core-12.sql` 为 DDL 汇总真源，表清单以文件为准），单 `resource`+ 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`，订单显式 `biz_type`，`membership_unlocks_all` 默认关且只影响新授予；支付微信 API v3 + 支付宝分期（1B 小程序微信 JSAPI；阶段 2 H5 微信 + 支付宝 WAP；阶段 3 App 微信 + 支付宝），退款先人工，iOS 小程序隐藏购买入口、Android 首发正常；登录只用微信、不做独立注册；COS 私有桶 + CDN、应用机只存 key、签名 URL 下载；搜索先用 MySQL 全文；信息差不设过期；源码支持压缩包 + 仓库链接；得到大脑只读导入；迁移放 `server/database/migrations/`、种子走 `php think db:seed`，均幂等并登记 `schema_migrations`、新库空库 + 种子、无历史迁移；临时产物一律进 `.tmp/<任务名>/`，不碰只读区；不擅自部署、不推送生产；复杂改动先计划、先列影响面、先验证一个再批量；收尾分列「本次清理」与「本次保留」路径。

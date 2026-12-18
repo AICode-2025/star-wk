@@ -1,0 +1,335 @@
+<template>
+	<pc-shell>
+		<view class="art-page v3-tokens" :class="isPc ? 'art-page--pc' : ''">
+			<view class="art-wrap" :class="isPc ? 'art-wrap--pc' : ''">
+				<!-- 页头：资讯主线 -->
+				<view class="art-head" :style="'padding-top:' + (statusBarHeight + 6) + 'px;'">
+					<view class="art-head-main">
+						<text class="art-kicker">STAR LIBRARY · NEWS</text>
+						<text class="art-h1">资讯</text>
+						<text class="art-sub">共 {{ total }} 篇 · 每日更新项目拆解与赚钱信息差</text>
+					</view>
+				</view>
+
+				<!-- 周报固定入口：资讯 tab 顶部固定位，不占底部 tab -->
+				<view class="art-weekly-entry" hover-class="art-weekly-entry--hover" @click="goWeekly">
+					<view class="art-weekly-left">
+						<view class="art-weekly-badge">
+							<text class="art-weekly-badge-txt">W</text>
+						</view>
+						<view class="art-weekly-main">
+							<text class="art-weekly-kicker">WEEKLY · 周报</text>
+							<text class="art-weekly-title">周报聚合</text>
+							<text class="art-weekly-desc">按期号倒序阅读每周精选</text>
+						</view>
+					</view>
+					<view class="art-weekly-go">
+						<text class="art-weekly-go-txt">全部周报</text>
+						<ui-icon name="arrow-right" :size="12" color="#b08a3e" />
+					</view>
+				</view>
+
+				<!-- 资讯列表：GET /articles（默认 published_at:desc） -->
+				<view class="art-panel">
+					<view v-if="loading && list.length === 0" class="art-state">
+						<ui-skeleton :rows="8" />
+					</view>
+					<view v-else-if="errorText !== '' && list.length === 0" class="art-state">
+						<ui-error :text="errorText" @retry="reload" />
+					</view>
+					<view v-else-if="list.length === 0" class="art-state">
+						<ui-empty text="暂无资讯内容" />
+					</view>
+					<view v-else class="art-rows">
+						<v3-article-card
+							v-for="(item, index) in list"
+							:key="item.article_id"
+							:item="item"
+							:index="(page - 1) * PAGE_SIZE + index"
+							@tap="goDetail(item.article_id)"
+						/>
+					</view>
+					<view v-if="list.length > 0" class="art-loadmore">
+						<ui-loadmore
+							:status="loadStatus"
+							:icon="true"
+							:line="true"
+							loadmoreText="加载更多"
+							loadingText="加载中..."
+							nomoreText="没有更多了"
+							@loadmore="loadMore"
+						/>
+					</view>
+				</view>
+			</view>
+
+			<app-tabbar v-if="!isPc" :active="2" :placeholder="true" />
+		</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** 资讯列表页（tabBar 第 3 项「资讯」）：数据源 GET /articles（openapi.yaml）。
+	 *  顶部固定周报入口 → /pages/weekly/index；详情 → /pages/article/detail。
+	 *  旧专题页 pages/topic/index 保留但不再作为资讯 tab。
+	 */
+	import { ref } from 'vue'
+	import { onLoad, onShow, onPullDownRefresh, onReachBottom, onResize } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import AppTabbar from '../../components/app-tabbar/app-tabbar.uvue'
+	import V3ArticleCard from '../../components/v3-article-card/v3-article-card.uvue'
+	import { listArticles } from '../../api/article'
+	import { usePc } from '../../common/usePc'
+	import { hideNativeTabbar } from '../../common/tabbar'
+	import type { ArticleListItem } from '../../types/article'
+
+	const PAGE_SIZE = 20
+
+	const { isPc } = usePc()
+	const statusBarHeight = ref<number>(0)
+	const list = ref<ArticleListItem[]>([])
+	const total = ref<number>(0)
+	const page = ref<number>(1)
+	const loading = ref<boolean>(false)
+	const loadStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const errorText = ref<string>('')
+
+	/** 请求序号：下拉刷新与分页并发时丢弃过期响应 */
+	let requestSeq = 0
+
+	function loadList(reset: boolean): void {
+		if (!reset && (loading.value || loadStatus.value === 'nomore')) return
+		const seq = reset ? ++requestSeq : requestSeq
+		if (reset) {
+			page.value = 1
+			list.value = []
+			total.value = 0
+			errorText.value = ''
+		}
+		loading.value = true
+		loadStatus.value = 'loading'
+		listArticles({ page: page.value, page_size: PAGE_SIZE, sort: 'published_at:desc' }, { toastError: false })
+			.then((res) => {
+				if (seq !== requestSeq) return
+				const rows = res.list || []
+				if (reset) list.value = rows
+				else list.value = list.value.concat(rows)
+				total.value = Number(res.total || 0)
+				const loaded = list.value.length
+				if (rows.length < PAGE_SIZE || loaded >= total.value) {
+					loadStatus.value = 'nomore'
+				} else {
+					loadStatus.value = 'loadmore'
+					page.value = (Number(res.page) || page.value) + 1
+				}
+				errorText.value = ''
+			})
+			.catch((err: unknown) => {
+				if (seq !== requestSeq) return
+				if (reset) list.value = []
+				errorText.value = err instanceof Error ? err.message : '加载失败'
+				loadStatus.value = 'loadmore'
+			})
+			.finally(() => {
+				if (seq !== requestSeq) return
+				loading.value = false
+			})
+	}
+
+	function reload(): void {
+		loadList(true)
+	}
+
+	function loadMore(): void {
+		loadList(false)
+	}
+
+	function goDetail(articleId: number): void {
+		if (!articleId) return
+		uni.navigateTo({ url: '/pages/article/detail?id=' + articleId })
+	}
+
+	function goWeekly(): void {
+		uni.navigateTo({ url: '/pages/weekly/index' })
+	}
+
+	onLoad(() => {
+		try {
+			const info = uni.getWindowInfo()
+			statusBarHeight.value = Number(info.statusBarHeight || 0)
+		} catch (e) {
+			statusBarHeight.value = 0
+		}
+		loadList(true)
+	})
+
+	onShow(() => {
+		hideNativeTabbar()
+	})
+
+	onResize((options) => {
+		isPc.value = options.size.windowWidth >= 1280
+	})
+
+	onPullDownRefresh(() => {
+		loadList(true)
+		uni.stopPullDownRefresh()
+	})
+
+	onReachBottom(() => {
+		loadMore()
+	})
+</script>
+
+<style>
+	.art-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v3-bg);
+	}
+	.art-page--pc {
+		align-items: center;
+	}
+	.art-wrap {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 14px 80px 14px;
+	}
+	.art-wrap--pc {
+		max-width: 720px;
+		align-self: center;
+	}
+
+	/* 页头 */
+	.art-head {
+		flex-direction: row;
+		align-items: flex-end;
+		justify-content: space-between;
+		padding-bottom: 10px;
+	}
+	.art-head-main {
+		flex-direction: column;
+		flex: 1;
+	}
+	.art-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		letter-spacing: 1.4px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.art-h1 {
+		margin-top: 2px;
+		font-size: 19px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.art-sub {
+		margin-top: 2px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+
+	/* 周报顶部固定入口 */
+	.art-weekly-entry {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 12px 14px 12px 14px;
+		margin-bottom: 10px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-gold-line);
+		border-radius: 14px;
+		background-image: linear-gradient(120deg, var(--v3-gold-soft) 0%, var(--v3-panel) 70%);
+	}
+	.art-weekly-entry--hover {
+		background-color: var(--v3-panel-2);
+	}
+	.art-weekly-left {
+		flex-direction: row;
+		align-items: center;
+		flex: 1;
+	}
+	.art-weekly-badge {
+		width: 36px;
+		height: 36px;
+		border-radius: 10px;
+		background-color: var(--v3-gold);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.art-weekly-badge-txt {
+		font-family: var(--v3-font-mono);
+		font-size: 15px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+	.art-weekly-main {
+		flex: 1;
+		flex-direction: column;
+		margin-left: 10px;
+	}
+	.art-weekly-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		letter-spacing: 1px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.art-weekly-title {
+		margin-top: 2px;
+		font-size: 15px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.art-weekly-desc {
+		margin-top: 2px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+	.art-weekly-go {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 8px;
+	}
+	.art-weekly-go-txt {
+		font-size: 11px;
+		color: var(--v3-gold);
+		font-weight: bold;
+		margin-right: 2px;
+	}
+
+	/* 列表面板 */
+	.art-panel {
+		width: 100%;
+		flex-direction: column;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 14px;
+		overflow: hidden;
+	}
+	.art-state {
+		flex-direction: column;
+		align-items: center;
+		padding: 40px 16px 40px 16px;
+	}
+	.art-rows {
+		width: 100%;
+		flex-direction: column;
+	}
+	.art-loadmore {
+		height: 44px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+</style>

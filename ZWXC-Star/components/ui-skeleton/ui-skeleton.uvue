@@ -1,0 +1,26 @@
+<template>
+	<view class="ui-skeleton uni-app-x-tokens">
+		<view class="ui-skeleton-row" v-for="i in rows" :key="i">
+			<view class="ui-skeleton-block"></view>
+			<view class="ui-skeleton-lines">
+				<view class="ui-skeleton-line"></view>
+				<view class="ui-skeleton-line short"></view>
+			</view>
+		</view>
+	</view>
+</template>
+<script setup lang="ts">
+	/** 参考源 templete/detail/detail-simple.wxml:31、detail-doc.wxml:31 的 u-skeleton（loading="{{loadingSkeleton}}" rows="20"）。
+	 *  参照 u-skeleton 为 uView 骨架屏组件；H5 自研等价实现，rows 对齐参照的 20 行。
+	 */
+	const props = defineProps<{ rows?: number }>()
+	const rows = props.rows || 20
+</script>
+<style>
+	.ui-skeleton { flex-direction: column; padding: 12px; }
+	.ui-skeleton-row { flex-direction: row; align-items: center; margin-bottom: 12px; }
+	.ui-skeleton-block { width: 64px; height: 64px; background-color: var(--color-divider); border-radius: var(--radius-sm); }
+	.ui-skeleton-lines { flex-direction: column; flex: 1; margin-left: 12px; }
+	.ui-skeleton-line { height: 12px; background-color: var(--color-divider); border-radius: var(--radius-sm); margin-bottom: 8px; }
+	.ui-skeleton-line.short { width: 60%; }
+</style>

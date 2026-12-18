@@ -1,0 +1,720 @@
+<template>
+	<!-- 创作中心：等价参考源 pages/author/authorCenter.wxml（101 行）+ authorCenter.wxss（108 行）
+	     结构：120px 主题背景（头像/昵称/认证胶囊）→ 数据看板卡（付费订单·创作收入·两枚按钮）
+	           → 创作收入卡（累计笔数 + 明细行 + 空态/加载更多）→ 收入说明弹窗 → 创作类型底部面板 -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page-author uni-app-x-tokens">
+		<view class="top-block" :style="topBlockStyle">
+			<view class="avatar">
+				<view class="userinfo">
+					<image class="avatar-img" :src="avatarUrl" mode="aspectFill" />
+					<view class="nickname">
+						<view class="nickname__name">
+							<text class="nickname__txt">{{ nickname }}</text>
+						</view>
+						<view class="vip">
+							<view class="vip__btn" :style="vipBtnStyle">
+								<ui-icon name="level" :size="16" :color="vipBtnTextColor" />
+								<text class="vip__btn-txt" :style="vipBtnTextStyle">认证创作者</text>
+							</view>
+							<view v-if="isVerify === 1" class="vip__btn-verify" :style="vipVerifyStyle">
+								<ui-icon name="lock-open" :size="16" :color="vipVerifyIconColor" />
+								<text class="vip__btn-verify-txt" :style="vipVerifyTextStyle">免审核</text>
+							</view>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view class="author-block">
+			<view v-if="isAuthor === 1" class="spread-block">
+				<view class="spread-block__title">
+					<view class="spread-block__title-left">
+						<ui-icon name="twitter" :size="24" color="#1a7f62" />
+						<text class="spread-block__title-txt">数据看板</text>
+					</view>
+					<view class="spread-block__title-right">
+						<view class="tag tag--warning" @click="gotoWithdraw">
+							<text class="tag__txt">去提现</text>
+						</view>
+						<view class="tag tag--info" @click="gotoWithdrawApply">
+							<text class="tag__txt">申请提现</text>
+						</view>
+						<view class="tag tag--info" @click="showIncomeIntro = true">
+							<text class="tag__txt">收入说明</text>
+						</view>
+					</view>
+				</view>
+				<view class="spread-block__body">
+					<view class="spread-block__col spread-block__col--line">
+						<text class="spread-block__label">付费订单</text>
+						<text class="spread-block__value">{{ orderCount }}单</text>
+					</view>
+					<view class="spread-block__col">
+						<text class="spread-block__label">创作收入</text>
+						<text class="spread-block__value">￥{{ incomeTotal }}</text>
+					</view>
+				</view>
+				<view class="spread-block__share">
+					<view class="share-btn" @click="gotoContent">
+						<ui-icon name="file-text" :size="16" color="#019541" />
+						<text class="share-btn__txt">{{ sucaiCountLabel }}</text>
+					</view>
+					<view class="share-btn" @click="showWriteType = true">
+						<ui-icon name="edit-pen" :size="16" color="#ff723f" />
+						<text class="share-btn__txt">开始创作</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view class="income-block">
+			<view class="income-block__title">
+				<view class="income-block__title-left">
+					<ui-icon name="rmb-circle" :size="24" color="#019541" />
+					<text class="income-block__title-txt">创作收入</text>
+				</view>
+				<text class="income-block__total">累计：{{ total }}笔</text>
+			</view>
+			<view class="income-block__list">
+				<view v-if="incomeList.length > 0" class="income-list">
+					<view v-for="(item, index) in incomeList" :key="index" class="income-item">
+						<view class="income-item__main">
+							<text class="income-item__title">{{ item.incomeTitle }}</text>
+							<text class="income-item__label">{{ item.incomeLabel }}</text>
+						</view>
+						<view class="income-item__value">
+							<text class="income-item__money">￥{{ item.incomeMoney }}</text>
+							<text class="income-item__time">{{ item.incomeTime }}</text>
+						</view>
+					</view>
+				</view>
+				<view v-if="incomeList.length === 0" class="income-empty">
+					<ui-empty text="您暂时没有创作收入哦" />
+				</view>
+				<view v-if="incomeList.length > 0" class="loadmore">
+					<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+				</view>
+			</view>
+		</view>
+
+		<!-- 收入说明 -->
+		<view v-if="showIncomeIntro" class="modal-mask" @click="showIncomeIntro = false">
+			<view class="modal modal--wide" @click.stop>
+				<view class="intro-scroll">
+					<rich-text v-if="incomeIntro !== ''" class="intro-rich" :nodes="incomeIntro"></rich-text>
+					<text v-else class="intro-empty-txt">暂无收入说明</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 创作类型（参考源 u-action-sheet） -->
+		<view v-if="showWriteType" class="modal-mask modal-mask--bottom" @click="showWriteType = false">
+			<view class="sheet" @click.stop>
+				<view class="sheet__title">
+					<text class="sheet__title-txt">选择创作类型</text>
+				</view>
+				<view class="sheet__body">
+					<view v-for="(act, i) in actionList" :key="i" class="sheet__item" @click="selectWriteType(act)">
+						<text class="sheet__item-name">{{ act.name }}</text>
+						<text class="sheet__item-sub">{{ act.subname }}</text>
+					</view>
+				</view>
+				<view class="sheet__cancel" @click="showWriteType = false">
+					<text class="sheet__cancel-txt">取消</text>
+				</view>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import { useThemeStore, assetUrl } from '../../stores/theme'
+	import { useUserStore } from '../../stores/user'
+	import { findRebateRecordList } from '../../api/rebateRecord'
+	import { refreshUserInfo } from '../../api/user'
+	import { findList } from '../../api/sucai'
+	import { addViewLog } from '../../api/viewLog'
+	import { getMiniprogramConfig } from '../../api/miniProgram'
+	import { formatDate } from '../../common/format'
+	import type { UserInfo } from '../../types/models'
+
+	interface WriteAction {
+		name: string
+		subname: string
+		type: number
+	}
+	interface IncomeRow {
+		incomeTitle: string
+		incomeLabel: string
+		incomeMoney: string
+		incomeTime: string
+	}
+
+	/** 后端只写 rebate_type 1/2/3（SucaiOrder.php:419-439），3 = 创作者分成，即「创作收入」真源；
+	 *  参考源传 5，后端从不产生该类型，照抄会永远空列表，此处按后端实际类型取 3。 */
+	const REBATE_AUTHOR = 3
+	const LIMIT = 5
+
+	const theme = useThemeStore()
+	const userStore = useUserStore()
+
+	const isAuthor = ref<number>(0)
+	const isVerify = ref<number>(0)
+	const orderCount = ref<number>(0)
+	const sucaiCount = ref<number>(0)
+	const total = ref<number>(0)
+	const incomeTotal = ref<string>('0.00')
+	const incomeList = ref<IncomeRow[]>([])
+	const page = ref<number>(1)
+	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const loading = ref<boolean>(false)
+	const showIncomeIntro = ref<boolean>(false)
+	const showWriteType = ref<boolean>(false)
+	const incomeIntro = ref<string>('')
+	const actionList = ref<WriteAction[]>([
+		{ name: '图文', subname: '创作图文类型的素材', type: 1 },
+		{ name: '视频', subname: '创作视频类型的素材', type: 2 },
+		{ name: '音频', subname: '创作音频类型的素材', type: 3 },
+		{ name: '文档', subname: '创作文档类型的素材', type: 4 },
+		{ name: '网盘', subname: '创作网盘类型的素材', type: 5 }
+	])
+
+	const info = computed<UserInfo | null>(() => userStore.userinfo)
+	const userId = computed<number>(() => {
+		const u = info.value
+		return u === null ? 0 : Number(u.user_id)
+	})
+	const nickname = computed<string>(() => {
+		const u = info.value
+		const n = u === null ? '' : u.nickname
+		return n === undefined || n === null || n === '' ? '创作者' : String(n)
+	})
+	const avatarUrl = computed<string>(() => {
+		const u = info.value
+		const h = u === null ? '' : u.headimg
+		return assetUrl(h === undefined || h === null ? '' : String(h))
+	})
+	const sucaiCountLabel = computed<string>(() => '内容管理(' + sucaiCount.value + '条)')
+	const topBlockStyle = computed<string>(() => {
+		const bg = theme.img('my_top_backimg')
+		if (bg === '') return 'background-color:#1a7f62;'
+		return `background-image:url('${bg}');background-repeat:no-repeat;`
+			+ 'background-position-x:center;background-position-y:center;background-size:100% 100%;'
+	})
+	const vipBtnTextColor = computed<string>(() => theme.s('c_my_vip_level_btn_text', '#333333'))
+	const vipBtnStyle = computed<string>(() => 'color:' + theme.s('c_my_vip_level_btn_text', '#333333')
+		+ ';background-color:' + theme.s('c_my_vip_level_btn_background', '#1a7f62') + ';')
+	const vipBtnTextStyle = computed<string>(() => 'color:' + theme.s('c_my_vip_level_btn_text', '#333333') + ';')
+	const vipVerifyIconColor = computed<string>(() => theme.s('c_my_vip_level_btn_background', '#1a7f62'))
+	const vipVerifyStyle = computed<string>(() => 'color:' + theme.s('c_my_vip_level_btn_background', '#1a7f62')
+		+ ';background-color:' + theme.s('c_my_vip_level_btn_text', '#333333') + ';')
+	const vipVerifyTextStyle = computed<string>(() => 'color:' + theme.s('c_my_vip_level_btn_background', '#1a7f62') + ';')
+
+	/** 参考源 substr 过滤器：超 10 字截断加省略号 */
+	function subStr(v: string): string {
+		return v.length > 10 ? v.slice(0, 10) + '...' : v
+	}
+
+	function readUserFlags(): void {
+		const u = info.value
+		if (u === null) { isAuthor.value = 0; isVerify.value = 0; return }
+		const raw = u as unknown as Record<string, unknown>
+		isAuthor.value = Number(raw['is_author'] === undefined ? 0 : raw['is_author']) || 0
+		isVerify.value = Number(raw['is_author_verify'] === undefined ? 0 : raw['is_author_verify']) || 0
+	}
+
+	function fetchSucaiCount(): void {
+		if (userId.value <= 0) return
+		findList({ user_id: userId.value, page: 1, limit: 1 }).then((r) => {
+			sucaiCount.value = Number(r.total === undefined ? 0 : r.total)
+		}).catch(() => {})
+	}
+
+	function fetchIncome(reset: boolean): void {
+		if (loading.value) return
+		if (!reset && status.value !== 'loadmore') return
+		loading.value = true
+		status.value = 'loading'
+		const reqPage = reset ? 1 : page.value
+		findRebateRecordList({ page: reqPage, limit: LIMIT, rebate_type: REBATE_AUTHOR }).then((res) => {
+			const raw = res as unknown as Record<string, unknown>
+			const rowsRaw = res.data === undefined ? [] : res.data
+			const rows: IncomeRow[] = []
+			for (let i = 0; i < rowsRaw.length; i++) {
+				const row = rowsRaw[i] as unknown as Record<string, unknown>
+				const type = Number(row['rebate_type'] === undefined ? 0 : row['rebate_type'])
+				const item = String(row['rebate_item'] === undefined ? '' : row['rebate_item'])
+				const money = Number(row['rebate_money'] === undefined ? 0 : row['rebate_money'])
+				const time = Number(row['create_time'] === undefined ? 0 : row['create_time'])
+				rows.push({
+					incomeTitle: type === 3 ? '解锁素材' : '开通会员',
+					incomeLabel: subStr(item),
+					incomeMoney: (Math.round(money * 100) / 100).toFixed(2),
+					incomeTime: formatDate(time)
+				})
+			}
+			incomeList.value = reset ? rows : incomeList.value.concat(rows)
+			total.value = Number(raw['total'] === undefined ? 0 : raw['total'])
+			const sum = Number(raw['totalMoney'] === undefined ? 0 : raw['totalMoney'])
+			incomeTotal.value = (Math.round(sum * 100) / 100).toFixed(2)
+			// 后端 getAuthorOrderCount 只出数字且 api 层无该方法；付费订单数与分成记录一一对应，用同一 total
+			orderCount.value = total.value
+			if (rows.length === 0 || incomeList.value.length >= total.value) {
+				status.value = 'nomore'
+			} else {
+				page.value = reqPage + 1
+				status.value = 'loadmore'
+			}
+			loading.value = false
+		}).catch(() => {
+			loading.value = false
+			status.value = 'nomore'
+		})
+	}
+
+	function loadConfig(): void {
+		getMiniprogramConfig().then((r) => {
+			const list = r.data === undefined ? [] : r.data
+			for (let i = 0; i < list.length; i++) {
+				const name = list[i].name
+				if (name === 'author_income_intro') incomeIntro.value = String(list[i].data)
+				if (name === 'author_write_type') {
+					const allow = String(list[i].data).split(',')
+					const filtered: WriteAction[] = []
+					for (let k = 0; k < actionList.value.length; k++) {
+						const act = actionList.value[k]
+						if (allow.indexOf(String(act.type)) >= 0) filtered.push(act)
+					}
+					if (filtered.length > 0) actionList.value = filtered
+				}
+			}
+		}).catch(() => {})
+	}
+
+	function gotoWithdraw(): void {
+		uni.navigateTo({ url: '/pagesSub/user/withdraw-record' })
+	}
+	/** 提现申请入口：创作收入提现走 pagesSub/user/withdraw（仅提交申请，不做打款） */
+	function gotoWithdrawApply(): void {
+		if (!userStore.isLogin) {
+			uni.showToast({ title: '请先登录', icon: 'none' })
+			return
+		}
+		uni.navigateTo({ url: '/pagesSub/user/withdraw' })
+	}
+	function gotoContent(): void {
+		uni.navigateTo({ url: '/pagesSub/author/content' })
+	}
+	function selectWriteType(act: WriteAction): void {
+		showWriteType.value = false
+		uni.navigateTo({ url: '/pagesSub/author/write?type=' + act.type + '&name=' + act.name })
+	}
+
+	onLoad(() => {
+		addViewLog({ view_page: '创作中心页' }).catch(() => {})
+		theme.load()
+		userStore.hydrate()
+		readUserFlags()
+		if (!userStore.isLogin) {
+			uni.showToast({ title: '请先登录', icon: 'none' })
+			return
+		}
+		if (userStore.userinfo === null) {
+			refreshUserInfo().then((r) => {
+				if (r.info !== null) { userStore.updateUser(r.info); readUserFlags() }
+			}).catch(() => {})
+		}
+		page.value = 1
+		fetchIncome(true)
+		fetchSucaiCount()
+		loadConfig()
+	})
+
+	onShow(() => {
+		readUserFlags()
+		fetchSucaiCount()
+	})
+
+	onReachBottom(() => {
+		if (status.value === 'loadmore') fetchIncome(false)
+	})
+</script>
+
+<style>
+	.page-author {
+		flex-direction: column;
+		flex: 1;
+		background-color: var(--color-bg-page);
+	}
+	.top-block {
+		height: 120px;
+		width: 100%;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.avatar {
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: center;
+		width: 90%;
+	}
+	.userinfo {
+		flex-direction: row;
+		justify-content: center;
+		align-items: center;
+	}
+	.avatar-img {
+		height: 50px;
+		width: 50px;
+		border-radius: 50%;
+	}
+	.nickname {
+		margin-left: 14px;
+		flex-direction: column;
+	}
+	.nickname__name {
+		flex-direction: row;
+		align-items: center;
+	}
+	.nickname__txt {
+		font-size: 16px;
+		color: #ffffff;
+		font-weight: 900;
+	}
+	.vip {
+		margin-top: 7px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.vip__btn {
+		width: 90px;
+		height: 25px;
+		border-radius: 30px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.vip__btn-txt {
+		margin-left: 2px;
+		font-size: 12px;
+	}
+	.vip__btn-verify {
+		margin-left: 7px;
+		width: 90px;
+		height: 25px;
+		border-radius: 30px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.vip__btn-verify-txt {
+		margin-left: 2px;
+		font-size: 12px;
+	}
+	.author-block {
+		width: 100%;
+		flex-direction: column;
+		align-items: center;
+	}
+	.spread-block {
+		background-color: #ffffff;
+		margin-top: 5px;
+		width: 90%;
+		border-radius: 10px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #efefef;
+		flex-direction: column;
+	}
+	.spread-block__title {
+		height: 50px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #efefef;
+	}
+	.spread-block__title-left {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 7px;
+	}
+	.spread-block__title-txt {
+		margin-left: 7px;
+		font-size: 14px;
+		color: #303133;
+	}
+	.spread-block__title-right {
+		flex-direction: row;
+		align-items: center;
+		margin-right: 7px;
+	}
+	.tag {
+		border-radius: 20px;
+		border-width: 1px;
+		border-style: solid;
+		padding: 1px 7px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.tag--warning {
+		border-color: #ff9900;
+	}
+	.tag--info {
+		border-color: #909399;
+		margin-left: 7px;
+	}
+	.tag__txt {
+		font-size: 12px;
+		color: #909399;
+	}
+	.spread-block__body {
+		height: 90px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #efefef;
+		width: 100%;
+	}
+	.spread-block__col {
+		width: 45%;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.spread-block__col--line {
+		border-right-width: 1px;
+		border-right-style: solid;
+		border-right-color: #e7e7e7;
+	}
+	.spread-block__label {
+		font-size: 14px;
+		color: #d6d6d6;
+	}
+	.spread-block__value {
+		font-size: 16px;
+		color: #303133;
+		margin-top: 4px;
+	}
+	.spread-block__share {
+		height: 40px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+	}
+	.share-btn {
+		width: 45%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.share-btn__txt {
+		margin-left: 4px;
+		font-size: 14px;
+		color: #242528;
+	}
+	.income-block {
+		width: 100%;
+		margin-top: 14px;
+		margin-bottom: 28px;
+		flex-direction: column;
+		align-items: center;
+	}
+	.income-block__title {
+		width: 90%;
+		height: 50px;
+		background-color: #ffffff;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		border-top-left-radius: 10px;
+		border-top-right-radius: 10px;
+	}
+	.income-block__title-left {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 7px;
+	}
+	.income-block__title-txt {
+		margin-left: 7px;
+		font-size: 14px;
+		color: #303133;
+	}
+	.income-block__total {
+		margin-right: 14px;
+		color: #d0d0d0;
+		font-size: 12px;
+	}
+	.income-block__list {
+		width: 90%;
+		background-color: #ffffff;
+		border-bottom-left-radius: 10px;
+		border-bottom-right-radius: 10px;
+		flex-direction: column;
+	}
+	.income-list {
+		flex-direction: column;
+	}
+	.income-item {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 7px 14px;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f5f5f5;
+	}
+	.income-item__main {
+		flex-direction: column;
+		margin-top: 7px;
+	}
+	.income-item__title {
+		font-size: 15px;
+		color: #303133;
+	}
+	.income-item__label {
+		font-size: 12px;
+		color: #d6d6d6;
+		margin-top: 2px;
+	}
+	.income-item__value {
+		flex-direction: column;
+		align-items: flex-end;
+		width: 45%;
+	}
+	.income-item__money {
+		color: #ff723f;
+		padding: 2px;
+		font-size: 14px;
+		width: 100%;
+		text-align: right;
+	}
+	.income-item__time {
+		font-size: 12px;
+		color: #d6d6d6;
+	}
+	.income-empty {
+		height: 300px;
+		flex-direction: column;
+	}
+	.loadmore {
+		flex-direction: column;
+	}
+
+	/* 弹层：与 pages/mine/index.uvue 保持同一套规范 */
+	.modal-mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.4);
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		z-index: 1000;
+	}
+	.modal-mask--bottom {
+		justify-content: flex-end;
+	}
+	.modal {
+		width: 325px;
+		border-radius: 6px;
+		background-color: #ffffff;
+		flex-direction: column;
+		overflow: hidden;
+	}
+	.modal--wide {
+		width: 325px;
+		padding: 12px;
+	}
+	.intro-scroll {
+		height: 300px;
+		width: 100%;
+	}
+	.intro-rich {
+		font-size: 13px;
+	}
+	.intro-empty-txt {
+		font-size: 13px;
+		color: #909399;
+	}
+	.sheet {
+		width: 100%;
+		background-color: #ffffff;
+		flex-direction: column;
+		border-top-left-radius: 12px;
+		border-top-right-radius: 12px;
+	}
+	.sheet__title {
+		height: 48px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f2f2f2;
+	}
+	.sheet__title-txt {
+		font-size: 15px;
+		color: #909399;
+	}
+	.sheet__body {
+		flex-direction: column;
+	}
+	.sheet__item {
+		height: 60px;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f7f7f7;
+	}
+	.sheet__item-name {
+		font-size: 20px;
+		color: #ff723f;
+	}
+	.sheet__item-sub {
+		font-size: 12px;
+		color: #909399;
+		margin-top: 3px;
+	}
+	.sheet__cancel {
+		height: 50px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.sheet__cancel-txt {
+		font-size: 16px;
+		color: #606266;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-author.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

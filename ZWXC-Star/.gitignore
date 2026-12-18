@@ -1,0 +1,8 @@
+# 鸿蒙本地签名配置与证书：含证书路径 / 密码 / 别名，禁止入库
+# 由 DevEco Studio / HBuilderX 本地生成或从 Vault 注入，见 docs/android-harmony-build.md
+harmony-configs/build-profile.json5
+harmony-configs/SigningConfig/
+harmony-configs/**/*.cer
+harmony-configs/**/*.p12
+harmony-configs/**/*.p7b
+harmony-configs/**/*.csr

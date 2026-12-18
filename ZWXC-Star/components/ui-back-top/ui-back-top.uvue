@@ -1,0 +1,61 @@
+<template>
+	<!-- 等价 uview-ui u-back-top：fixed 右下、圆形、白底阴影，icon 与文字上下叠放 -->
+	<view
+		v-if="visible"
+		class="ui-back-top"
+		:style="wrapStyle"
+		@click="onClick"
+	>
+		<ui-icon name="arrow-up" :size="18" :color="theme.s('c_back2top_text', '#606266')" />
+		<text v-if="text !== ''" class="ui-back-top-text" :style="textStyle">{{ text }}</text>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed, ref } from 'vue'
+	import { onPageScroll } from '@dcloudio/uni-app'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+	import { useThemeStore } from '../../stores/theme'
+
+	const props = defineProps<{
+		/** 滚动超过该值才显示，参考源首页传 bottom=150 指的是距底部距离 */
+		scrollTop?: number
+		bottom?: number
+		right?: number
+		text?: string
+	}>()
+
+	const theme = useThemeStore()
+	const visible = ref<boolean>(false)
+
+	const wrapStyle = computed<string>(() => {
+		const b = props.bottom === undefined ? 150 : props.bottom
+		const r = props.right === undefined ? 20 : props.right
+		const bg = theme.s('c_back2top_background', '#ffffff')
+		return `bottom:${b}px;right:${r}px;background-color:${bg};`
+	})
+	const textStyle = computed<string>(() => 'color:' + theme.s('c_back2top_text', '#606266') + ';')
+
+	onPageScroll((e) => { visible.value = e.scrollTop > 200 })
+
+	function onClick(): void {
+		uni.pageScrollTo({ scrollTop: 0, duration: 300 })
+	}
+</script>
+
+<style>
+	.ui-back-top {
+		position: fixed;
+		width: 40px;
+		height: 40px;
+		border-radius: 20px;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		z-index: 99;
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+	}
+	.ui-back-top-text {
+		font-size: 12px;
+	}
+</style>

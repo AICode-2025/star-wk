@@ -1,0 +1,210 @@
+<template>
+	<!-- 我购买的：参考源无独立页面，按整体设计语言自建
+	     结构：素材白卡列表（左标题两行截断 + 已购标签 / 右金额，下方时间）→ loadmore → 空态
+	     数据口径：GET /orders?status=fulfilled&biz_type=resource（openapi.yaml），
+	     仅展示已履约的资源订单；金额 amount_cents 整数分。旧 findPurchasedList 的 unlock_type
+	     （paid/score/vip_unlock）与积分/会员额度解锁记录在新契约无对应字段，不在本页展示。 -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="purchased uni-app-x-tokens">
+		<view class="purchased-block">
+			<view v-for="item in rows" :key="item.order_id" class="purchased-item">
+				<view class="purchased-item__top">
+					<view class="purchased-item__left">
+						<text class="purchased-item__title">{{ itemTitle(item) }}</text>
+						<view class="unlock-tag">
+							<text class="unlock-tag__txt">已购</text>
+						</view>
+					</view>
+					<view class="purchased-item__right">
+						<text class="purchased-item__price">￥{{ formatCents(item.amount_cents) }}</text>
+					</view>
+				</view>
+				<view class="purchased-item__bottom">
+					<text class="purchased-item__time">{{ purchasedTime(item) }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="rows.length > 0" class="loadmore">
+			<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+		</view>
+		<view v-if="rows.length === 0 && !loading">
+			<ui-empty text="还没有购买记录" />
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import { useUserStore } from '../../stores/user'
+	import { listMyOrders } from '../../api/orders'
+	import type { Order } from '../../types/trade'
+	import { formatCents, formatDateShort } from '../../common/format'
+	import { apiErrorMessage } from '../../common/errorMap'
+
+	type PurchasedRow = Order
+
+	const LIMIT = 10
+
+	const userStore = useUserStore()
+
+	const rows = ref<PurchasedRow[]>([])
+	const page = ref<number>(1)
+	const total = ref<number>(0)
+	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const loading = ref<boolean>(false)
+	const appeared = ref<boolean>(false)
+
+	function itemTitle(item: PurchasedRow): string {
+		const title = String(item.biz_title ?? '')
+		return title === '' ? '资源已下架' : title
+	}
+
+	/** 已购时间优先 paid_at，缺失时回落 updated_at */
+	function purchasedTime(item: PurchasedRow): string {
+		const paid = item.paid_at
+		if (paid !== null && paid !== undefined && String(paid) !== '') return formatDateShort(paid)
+		return formatDateShort(item.updated_at)
+	}
+	/** 分页：page/page_size 按契约，满 total 转 nomore，未满续页 */
+	function loadRows(): void {
+		if (loading.value) return
+		loading.value = true
+		status.value = 'loading'
+		listMyOrders({ page: page.value, page_size: LIMIT, status: 'fulfilled', biz_type: 'resource' }, { toastError: false }).then((r) => {
+			const list = r.list || []
+			total.value = Number(r.total ?? 0)
+			list.forEach((row: PurchasedRow) => { rows.value.push(row) })
+			if (rows.value.length >= total.value) {
+				status.value = 'nomore'
+			} else {
+				status.value = 'loadmore'
+				page.value = page.value + 1
+			}
+			loading.value = false
+		}).catch((e: unknown) => {
+			status.value = 'loadmore'
+			loading.value = false
+			uni.showToast({ title: apiErrorMessage(e, '已购加载失败'), icon: 'none' })
+		})
+	}
+
+	function loadFirst(): void {
+		if (loading.value) return
+		page.value = 1
+		total.value = 0
+		rows.value = []
+		status.value = 'loadmore'
+		loadRows()
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		loadFirst()
+	})
+
+	/** 首次 onShow 紧随 onLoad，跳过；解锁后返回本页时刷新列表 */
+	onShow(() => {
+		userStore.hydrate()
+		if (!appeared.value) {
+			appeared.value = true
+			return
+		}
+		loadFirst()
+	})
+
+	onReachBottom(() => {
+		if (status.value === 'loadmore') loadRows()
+	})
+</script>
+
+<style>
+	.purchased {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+		padding-bottom: 12px;
+	}
+	.purchased-block {
+		flex-direction: column;
+		padding: 10px 12px 0 12px;
+	}
+	.purchased-item {
+		flex-direction: column;
+		padding: 12px;
+		margin-bottom: 10px;
+		border-radius: 10px;
+		background-color: #ffffff;
+	}
+	.purchased-item__top {
+		flex-direction: row;
+		align-items: flex-start;
+		justify-content: space-between;
+	}
+	.purchased-item__left {
+		flex: 1;
+		flex-direction: column;
+	}
+	.purchased-item__title {
+		font-size: 14px;
+		color: #333333;
+		height: 40px;
+		line-height: 20px;
+		overflow: hidden;
+	}
+	.unlock-tag {
+		margin-top: 8px;
+		width: 40px;
+		height: 20px;
+		border-radius: 10px;
+		background-color: #f1f1f1;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.unlock-tag__txt {
+		font-size: 11px;
+		color: #606266;
+	}
+	.purchased-item__right {
+		flex-direction: column;
+		align-items: flex-end;
+		margin-left: 10px;
+	}
+	.purchased-item__price {
+		font-size: 16px;
+		color: #1a7f62;
+	}
+	.purchased-item__bottom {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 10px;
+	}
+	.purchased-item__time {
+		font-size: 12px;
+		color: #b5b5b5;
+	}
+	.loadmore {
+		flex-direction: row;
+		padding: 6px 0;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.purchased.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

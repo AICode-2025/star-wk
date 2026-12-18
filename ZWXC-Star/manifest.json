@@ -1,0 +1,102 @@
+{
+    "name" : "星辰微库",
+    "appid" : "__UNI__9A589DB",
+    "description" : "星辰微库——精选资源收集分享，你的随身资料库",
+    "versionName" : "1.0.0",
+    "versionCode" : 100,
+    "uni-app-x" : {
+        "vapor" : true,
+        "styleIsolationVersion" : "2",
+        "vapor-render-target" : "bytecode",
+        "vapor-default-script-lang" : "ts"
+    },
+    /* 原生 App 标识（包名 / Bundle ID 占位）：com.xingchen.weiku 为 2026-12-10 决策值，
+       上架前须与微信开放平台、微信/支付宝支付商户绑定核对，上架后不可再改。
+       签名证书 / 密码 / 别名不入库，由 HBuilderX 打包界面或 CI 从环境变量 / Vault 注入
+       （见 docs/android-harmony-build.md）。 */
+    "app" : {
+        "distribute" : {
+            "android" : {
+                "packagename" : "com.xingchen.weiku"
+            },
+            "ios" : {
+                "appid" : "com.xingchen.weiku"
+            }
+        }
+    },
+    /* 微信小程序：appid 已配置为星辰微库小程序（不得更换为他方 AppID，见 docs/上线配置清单.md） */
+    "mp-weixin" : {
+        "appid" : "wxec8fe618e6d870ab",
+        "setting" : {
+            "urlCheck" : true,
+            "minified" : true,
+            "postcss" : true
+        },
+        "usingComponents" : true,
+        /* 组件按需注入：微信「代码质量」要求开启，减小主包体积 */
+        "lazyCodeLoading" : "requiredComponents"
+    },
+    /* H5：hash 路由，避免服务器 rewrite（AGENTS.md 4.6-28） */
+    "h5" : {
+        "router" : {
+            "mode" : "hash"
+        },
+        "title" : "星辰微库"
+    },
+    /* 鸿蒙：bundleName 占位与 Android 包名保持一致；签名配置不写入本文件，
+       由本地 harmony-configs/build-profile.json5 提供（DevEco Studio/HBuilderX 生成或 Vault 注入，禁止入库）；
+       权限在本地 harmony-configs/entry/src/main/module.json5 的 requestPermissions 声明。 */
+    "app-harmony" : {
+        "distribute" : {
+            "bundleName" : "com.xingchen.weiku",
+            "modules" : {},
+            "deviceTypes" : [ "phone", "2in1", "tablet", "tv", "wearable", "car" ],
+            "deviceArchs" : [ "arm64-v8a" ]
+        }
+    },
+    /* Android（HBuilderX 4.71+ 源码视图位于 app-android.distribute）：
+       minSdkVersion 23 / targetSdkVersion 36 对齐 uni-app x 蒸汽模式默认基线；
+       permissions 仅补充网络必需权限，不申请存储/相机/定位等敏感权限；
+       icons / splashScreens 为运营素材占位，上线前按上线配置清单补齐。 */
+    "app-android" : {
+        "distribute" : {
+            "modules" : {},
+            "minSdkVersion" : 23,
+            "targetSdkVersion" : 36,
+            "abiFilters" : [ "arm64-v8a" ],
+            "permissions" : [
+                "<uses-permission android:name=\"android.permission.INTERNET\"/>",
+                "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>"
+            ],
+            "icons" : {
+                "hdpi" : "",
+                "xhdpi" : "",
+                "xxhdpi" : "",
+                "xxxhdpi" : ""
+            },
+            "splashScreens" : {
+                "default" : {}
+            }
+        }
+    },
+    "app-ios" : {
+        "distribute" : {
+            "modules" : {},
+            "icons" : {},
+            "splashScreens" : {}
+        }
+    },
+    "uniStatistics" : {
+        "enable" : false
+    },
+    "web" : {
+        "router" : {
+            "mode" : ""
+        },
+        "optimization" : {
+            "treeShaking" : {
+                "enable" : true
+            }
+        }
+    }
+}

@@ -1,0 +1,794 @@
+<template>
+
+		<!-- 我的内容：等价参考源 pages/author/authorContent.wxml（124 行）+ authorContent.wxss（175 行）
+	     结构：分类 tab 条（白底横向滚动）→ 排序筛选条（发布时间/下载次数/分享次数）
+	           → 素材白卡列表（作者行 + 标题 + 多图/视频/音频/文档/网盘 + 操作条）→ loadmore / 空态 -->
+	
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="index-page uni-app-x-tokens">
+		<view class="tab-bar">
+			<scroll-view class="tab-scroll" scroll-x>
+				<view class="tab-row">
+					<view v-for="(cat, i) in catList" :key="i" class="tab" @click="catClick(i)">
+						<text class="tab__txt" :class="i === currentIndex ? 'tab__txt--on' : ''">{{ cat.name }}</text>
+					</view>
+				</view>
+			</scroll-view>
+		</view>
+
+		<view v-if="catList.length > 0" class="filter-block">
+			<view v-for="(f, i) in filters" :key="i" class="filter-block__item" @click="sucaiSort(f.field)">
+				<text class="filter-block__txt" :class="filterType === f.field ? 'filter-block__txt--on' : ''">{{ f.label }}</text>
+				<view class="filter-block__arrow">
+					<ui-icon
+						:name="filterType === f.field && filterOrder === 'asc' ? 'arrow-up' : 'arrow-down'"
+						:size="14"
+						:color="filterType === f.field ? '#1a7f62' : '#b3b3b3'"
+					/>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="sucaiList.length > 0" class="sucai-list">
+			<view v-for="(item, idx) in sucaiList" :key="idx" class="sucai-item">
+				<view class="author">
+					<view class="author__left">
+						<image class="author__img" :src="authorAvatar(item)" mode="aspectFill" />
+						<view class="author__name">
+							<text class="author__nickname">{{ authorNickname(item) }}</text>
+							<view class="author__stat">
+								<ui-icon name="eye" :size="12" color="#b5b5b5" />
+								<text class="author__stat-txt">{{ numText(item.view_count) }}</text>
+								<view class="author__stat-gap"></view>
+								<ui-icon name="share" :size="12" color="#b5b5b5" />
+								<text class="author__stat-txt">{{ numText(item.share_count) }}</text>
+								<view class="author__stat-gap"></view>
+								<ui-icon name="download" :size="12" color="#b5b5b5" />
+								<text class="author__stat-txt">{{ numText(item.download_count) }}</text>
+							</view>
+						</view>
+					</view>
+					<view class="sucai-status">
+						<view class="status__btn" :class="item.sucai_status === 1 ? 'status__btn--on' : 'status__btn--wait'">
+							<text class="status__btn-txt">{{ item.sucai_status === 1 ? '已发布' : '审核中' }}</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="content">
+					<text class="content__txt">{{ contentText(item) }}</text>
+				</view>
+
+				<view v-if="imagesOf(item).length > 1" class="file-list">
+					<scroll-view class="file-scroll" scroll-x>
+						<view class="file-row">
+							<image
+								v-for="(img, ii) in imagesOf(item)"
+								:key="ii"
+								class="file-img"
+								:src="img.url"
+								mode="aspectFill"
+								@click="previewImages(item, ii)"
+							/>
+						</view>
+					</scroll-view>
+				</view>
+				<view v-else-if="imagesOf(item).length === 1" class="single-block">
+					<image class="single-img" :src="imagesOf(item)[0].url" mode="widthFix" @click="previewImages(item, 0)" />
+				</view>
+
+				<view v-if="item.sucai_type_id === 3 && audioUrl(item) !== ''" class="audio-block">
+					<ui-free-audio
+						:url="audioUrl(item)"
+						:audioCover="coverOfItem(item)"
+						:audioTitle="item.title"
+						:mode="1"
+						:isUnlock="true"
+					></ui-free-audio>
+				</view>
+
+				<view v-if="item.sucai_type_id === 4" class="doc-block" @click="openDoc(item)">
+					<view class="doc-icon" :style="docIconStyle(item)">
+						<text class="doc-icon__txt" :style="docIconTextStyle(item)">{{ docIconText(item) }}</text>
+					</view>
+					<view class="doc-main">
+						<text class="doc-title">{{ item.title }}</text>
+						<text class="doc-sub">点击查看文档详情</text>
+					</view>
+					<view class="doc-arrow">
+						<ui-icon name="arrow-right" :size="16" color="#b5b5b5" />
+					</view>
+				</view>
+
+				<video
+					v-if="item.sucai_type_id === 2 && videoUrl(item) !== ''"
+					class="video"
+					:src="videoUrl(item)"
+					:controls="true"
+					:enableProgressGesture="true"
+					:showCenterPlayBtn="true"
+					:showMuteBtn="true"
+				></video>
+
+				<view v-if="item.sucai_type_id === 5" class="pan-block">
+					<view class="pan-row">
+						<text class="pan-label">网盘链接</text>
+						<view class="pan-value">
+							<text class="pan-value__txt">{{ panLink(item) === '' ? '未返回网盘链接' : panLink(item) }}</text>
+						</view>
+						<view class="pan-btn" @click="copyText(panLink(item), '链接')">
+							<text class="pan-btn__txt">复制链接</text>
+						</view>
+					</view>
+					<view class="pan-row pan-row--gap">
+						<text class="pan-label">网盘密码</text>
+						<view class="pan-value">
+							<text class="pan-value__txt">{{ panCode(item) === '' ? '未返回提取码' : panCode(item) }}</text>
+						</view>
+						<view class="pan-btn" @click="copyText(panCode(item), '提取码')">
+							<text class="pan-btn__txt">复制密码</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="operation-block">
+					<view class="operation-block__save-btn">
+						<ui-icon name="rmb-circle" :size="18" color="#1a7f62" />
+						<text class="operation-block__save-txt">{{ incomeOf(item) }}元(分润)</text>
+					</view>
+					<view class="operation-block__download-btn" @click="editSucai(item)">
+						<ui-icon name="edit-pen" :size="18" color="#3c9cff" />
+						<text class="operation-block__download-txt">编辑素材</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="sucaiList.length === 0 && !loading" class="empty-block">
+			<ui-empty text="没有找到您要的素材哦" />
+		</view>
+
+		<view v-if="sucaiList.length > 0" class="loadmore">
+			<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+		</view>
+
+		<ui-back-top />
+
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiBackTop from '../../components/ui-back-top/ui-back-top.uvue'
+	import UiFreeAudio from '../../components/ui-free-audio/ui-free-audio.uvue'
+	import { useUserStore } from '../../stores/user'
+	import { getAuthorSucaiList, getAuthorSucaiCount } from '../../api/sucai'
+	import { addViewLog } from '../../api/viewLog'
+	import { findCatList } from '../../api/sucaiCat'
+	import { findDocIconList } from '../../api/docIcon'
+	import { formatNumber } from '../../common/format'
+	import { parseImages } from '../../common/sucaiView'
+	import type { SucaiItem, SucaiImage, UserBrief } from '../../types/models'
+
+	interface CatRow {
+		sucai_cat_id: number
+		name: string
+	}
+	interface FilterRow {
+		label: string
+		field: string
+	}
+	interface DocIconRow {
+		ext: string
+		text: string
+		color: string
+		textColor: string
+	}
+
+	const LIMIT = 8
+	const DEFAULT_DOC_ICON = { text: '文件', color: '#1a7f62', textColor: '#333333' }
+
+	const userStore = useUserStore()
+
+	const catList = ref<CatRow[]>([{ sucai_cat_id: 0, name: '全部' }])
+	const currentIndex = ref<number>(0)
+	const filters = ref<FilterRow[]>([
+		{ label: '发布时间', field: 'create_time' },
+		{ label: '下载次数', field: 'download_count' },
+		{ label: '分享次数', field: 'share_count' }
+	])
+	const filterType = ref<string>('create_time')
+	const filterOrder = ref<string>('desc')
+	const sucaiList = ref<SucaiItem[]>([])
+	const docIcons = ref<DocIconRow[]>([])
+	const page = ref<number>(1)
+	const total = ref<number>(0)
+	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const loading = ref<boolean>(false)
+	const appeared = ref<boolean>(false)
+
+	const userId = computed<number>(() => {
+		const u = userStore.userinfo
+		return u === null ? 0 : Number(u.user_id)
+	})
+
+	/* ------------------------------ 行渲染取值 ------------------------------ */
+
+	function authorOf(item: SucaiItem): UserBrief | null {
+		const raw = item as unknown as Record<string, unknown>
+		const u = raw['user']
+		return u === undefined || u === null ? null : (u as UserBrief)
+	}
+	function authorNickname(item: SucaiItem): string {
+		const u = authorOf(item)
+		const n = u === null || u.nickname === undefined ? '' : String(u.nickname)
+		return n === '' ? '创作者' : n
+	}
+	function authorAvatar(item: SucaiItem): string {
+		const u = authorOf(item)
+		const h = u === null || u.headimg === undefined ? '' : String(u.headimg)
+		return h
+	}
+	function numText(v?: number): string {
+		return formatNumber(Number(v === undefined ? 0 : v))
+	}
+	/** 列表接口 LIST_FIELD 不含 sucai_content（Sucai.php:24-28），有值时用内容，无值时回落标题 */
+	function contentText(item: SucaiItem): string {
+		const raw = item as unknown as Record<string, unknown>
+		const c = raw['sucai_content']
+		const content = c === undefined || c === null ? '' : String(c)
+		return content === '' ? item.title : content
+	}
+	function imagesOf(item: SucaiItem): SucaiImage[] {
+		return parseImages(item.sucai_images)
+	}
+	function coverOfItem(item: SucaiItem): string {
+		const imgs = imagesOf(item)
+		return imgs.length > 0 ? imgs[0].url : ''
+	}
+	function videoUrl(item: SucaiItem): string {
+		return item.sucai_video === undefined || item.sucai_video === null ? '' : String(item.sucai_video)
+	}
+	function audioUrl(item: SucaiItem): string {
+		return item.sucai_audio === undefined || item.sucai_audio === null ? '' : String(item.sucai_audio)
+	}
+	/** LIST_FIELD 不含 sucai_pan / sucai_pan_code，缺字段时给出明确提示而不是空串 */
+	function panLink(item: SucaiItem): string {
+		const raw = item as unknown as Record<string, unknown>
+		const v = raw['sucai_pan']
+		return v === undefined || v === null ? '' : String(v)
+	}
+	function panCode(item: SucaiItem): string {
+		const raw = item as unknown as Record<string, unknown>
+		const v = raw['sucai_pan_code']
+		return v === undefined || v === null ? '' : String(v)
+	}
+	function incomeOf(item: SucaiItem): string {
+		const raw = item as unknown as Record<string, unknown>
+		const v = raw['rebaterecord_sum']
+		const n = Number(v === undefined || v === null ? 0 : v)
+		return (Math.round(n * 100) / 100).toFixed(2)
+	}
+	function docExtOf(title: string): string {
+		const dot = title.lastIndexOf('.')
+		if (dot < 0 || dot === title.length - 1) return ''
+		return title.slice(dot).toLowerCase()
+	}
+	function docIconRow(item: SucaiItem): DocIconRow {
+		const ext = docExtOf(item.title)
+		for (let i = 0; i < docIcons.value.length; i++) {
+			if (docIcons.value[i].ext === ext) return docIcons.value[i]
+		}
+		return { ext: ext, text: DEFAULT_DOC_ICON.text, color: DEFAULT_DOC_ICON.color, textColor: DEFAULT_DOC_ICON.textColor }
+	}
+	function docIconText(item: SucaiItem): string {
+		return docIconRow(item).text
+	}
+	function docIconStyle(item: SucaiItem): string {
+		return 'background-color:' + docIconRow(item).color + ';'
+	}
+	function docIconTextStyle(item: SucaiItem): string {
+		const row = docIconRow(item)
+		const size = row.text.length > 2 ? '16px' : '22px'
+		return 'font-size:' + size + ';color:' + row.textColor + ';'
+	}
+
+	/* ------------------------------ 交互 ------------------------------ */
+
+	function previewImages(item: SucaiItem, index: number): void {
+		const urls: string[] = []
+		const imgs = imagesOf(item)
+		for (let i = 0; i < imgs.length; i++) urls.push(imgs[i].url)
+		if (urls.length === 0) return
+		uni.previewImage({ urls: urls, current: urls[index] })
+	}
+	function copyText(v: string, label: string): void {
+		if (v === '') {
+			uni.showToast({ title: '未获取到' + label, icon: 'none' })
+			return
+		}
+		uni.setClipboardData({
+			data: v,
+			success: () => { uni.showToast({ title: label + '已复制', icon: 'none' }) }
+		})
+	}
+	function openDoc(item: SucaiItem): void {
+		uni.navigateTo({ url: '/pages/sucai/detail?id=' + item.sucai_id })
+	}
+	function editSucai(item: SucaiItem): void {
+		const typeName = item.sucai_type_id === 2 ? '视频'
+			: item.sucai_type_id === 3 ? '音频'
+				: item.sucai_type_id === 4 ? '文档'
+					: item.sucai_type_id === 5 ? '网盘' : '图文'
+		const url = '/pagesSub/author/write?name=' + typeName + '&type=' + item.sucai_type_id
+			+ '&isSucai=1&sucai=' + encodeURIComponent(JSON.stringify(item))
+		uni.navigateTo({ url: url })
+	}
+	function catClick(index: number): void {
+		if (index === currentIndex.value) return
+		currentIndex.value = index
+		resetAndLoad()
+	}
+	/** 参考源 sucaiSort：同字段再点切换升降序，换字段回到 desc */
+	function sucaiSort(field: string): void {
+		if (filterType.value === field) {
+			filterOrder.value = filterOrder.value === 'desc' ? 'asc' : 'desc'
+		} else {
+			filterType.value = field
+			filterOrder.value = 'desc'
+		}
+		resetAndLoad()
+	}
+
+	/* ------------------------------ 数据 ------------------------------ */
+
+	function loadCats(): void {
+		findCatList({ limit: 100, sucai_cat_status: 1 }).then((r) => {
+			const rows = r.data === undefined ? [] : r.data
+			const out: CatRow[] = [{ sucai_cat_id: 0, name: '全部' }]
+			for (let i = 0; i < rows.length; i++) {
+				const pid = Number(rows[i].pid === undefined ? 0 : rows[i].pid)
+				if (pid === 0) out.push({ sucai_cat_id: rows[i].sucai_cat_id, name: rows[i].sucai_cat_name })
+			}
+			catList.value = out
+		}).catch(() => {})
+	}
+	function loadDocIcons(): void {
+		findDocIconList().then((r) => {
+			const rows = r.data === undefined ? [] : r.data
+			const out: DocIconRow[] = []
+			for (let i = 0; i < rows.length; i++) {
+				const raw = rows[i] as unknown as Record<string, unknown>
+				const ext = String(raw['doc_ext'] === undefined ? '' : raw['doc_ext']).toLowerCase()
+				out.push({
+					ext: ext,
+					text: String(raw['doc_icon_text'] === undefined ? '' : raw['doc_icon_text']),
+					color: String(raw['doc_icon_color'] === undefined ? '' : raw['doc_icon_color']),
+					textColor: String(raw['doc_icon_text_color'] === undefined ? '#333333' : raw['doc_icon_text_color'])
+				})
+			}
+			docIcons.value = out
+		}).catch(() => {})
+	}
+
+	/** 作者作品列表：用 getAuthorSucaiList（Sucai.php:325），它现已与 getMySucaiList 参数同构
+	 *  （支持 sucai_cat_id / sucai_content / order），差别只在 user_id 是作者而非解锁者。 */
+	function loadList(): void {
+		if (loading.value) return
+		if (status.value !== 'loadmore') return
+		loading.value = true
+		status.value = 'loading'
+		const catId = catList.value[currentIndex.value].sucai_cat_id
+		getAuthorSucaiList({
+			page: page.value,
+			limit: LIMIT,
+			user_id: userId.value,
+			sucai_cat_id: catId,
+			order: filterType.value + ' ' + filterOrder.value
+		}).then((r) => {
+			const rows = r.data === undefined ? [] : r.data
+			sucaiList.value = sucaiList.value.concat(rows)
+			total.value = Number(r.total === undefined ? 0 : r.total)
+			if (rows.length === 0 || sucaiList.value.length >= total.value) {
+				status.value = 'nomore'
+			} else {
+				page.value = page.value + 1
+				status.value = 'loadmore'
+			}
+			loading.value = false
+		}).catch(() => {
+			loading.value = false
+			status.value = 'nomore'
+		})
+	}
+	function resetAndLoad(): void {
+		page.value = 1
+		total.value = 0
+		sucaiList.value = []
+		status.value = 'loadmore'
+		loading.value = false
+		loadList()
+	}
+
+	onLoad(() => {
+		addViewLog({ view_page: '内容管理页' }).catch(() => {})
+		userStore.hydrate()
+		loadCats()
+		loadDocIcons()
+		resetAndLoad()
+	})
+
+	/** 从发布/编辑页返回时刷新第一页 */
+	onShow(() => {
+		userStore.hydrate()
+		if (!appeared.value) {
+			appeared.value = true
+			return
+		}
+		resetAndLoad()
+	})
+
+	onReachBottom(() => {
+		if (status.value === 'loadmore') loadList()
+	})
+</script>
+
+<style>
+	.index-page {
+		flex-direction: column;
+		flex: 1;
+		background-color: var(--color-bg-page);
+	}
+	.tab-bar {
+		flex-direction: column;
+		background-color: #ffffff;
+		z-index: 10;
+	}
+	.tab-scroll {
+		height: 44px;
+	}
+	.tab-row {
+		flex-direction: row;
+		align-items: center;
+		height: 44px;
+	}
+	.tab {
+		height: 44px;
+		padding-left: 15px;
+		padding-right: 15px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.tab__txt {
+		font-size: 14px;
+		color: #606266;
+	}
+	.tab__txt--on {
+		color: #303133;
+		font-weight: bold;
+		font-size: 16px;
+	}
+	.filter-block {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 40px;
+		background-color: #ffffff;
+		border-bottom-width: 1px;
+		border-bottom-style: dashed;
+		border-bottom-color: #f3f3f3;
+	}
+	.filter-block__item {
+		width: 31%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.filter-block__txt {
+		font-size: 14px;
+		color: #b3b3b3;
+	}
+	.filter-block__txt--on {
+		color: #606266;
+	}
+	.filter-block__arrow {
+		margin-left: 7px;
+		margin-top: 2px;
+		flex-direction: column;
+	}
+	.filter-block__arrow--on {
+		transform: rotate(180deg);
+	}
+	.sucai-list {
+		flex-direction: column;
+		margin-top: 7px;
+	}
+	.sucai-item {
+		flex-direction: column;
+		margin-bottom: 7px;
+		padding: 3px 14px;
+		background-color: #ffffff;
+	}
+	.author {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		height: 50px;
+		margin-top: 7px;
+	}
+	.author__left {
+		flex-direction: row;
+		align-items: center;
+		flex: 1;
+	}
+	.author__img {
+		height: 40px;
+		width: 40px;
+		border-radius: 50%;
+		background-color: #f2f2f2;
+	}
+	.author__name {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		margin-left: 14px;
+	}
+	.author__nickname {
+		font-size: 16px;
+		color: #333333;
+		font-weight: 500;
+	}
+	.author__stat {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		margin-top: 4px;
+	}
+	.author__stat-txt {
+		font-size: 12px;
+		color: #b5b5b5;
+		margin-left: 4px;
+	}
+	.author__stat-gap {
+		width: 10px;
+		height: 1px;
+	}
+	.sucai-status {
+		flex-direction: row;
+		align-items: center;
+	}
+	.status__btn {
+		border-radius: 20px;
+		border-width: 1px;
+		border-style: solid;
+		padding: 1px 7px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.status__btn--on {
+		border-color: #19be6b;
+	}
+	.status__btn--wait {
+		border-color: #ff9900;
+	}
+	.status__btn-txt {
+		font-size: 12px;
+		color: #606266;
+	}
+	.content {
+		margin-top: 7px;
+		margin-bottom: 7px;
+		flex-direction: column;
+	}
+	.content__txt {
+		font-size: 14px;
+		color: #474747;
+	}
+	.file-list {
+		margin-top: 7px;
+		margin-bottom: 7px;
+		flex-direction: column;
+	}
+	.file-scroll {
+		width: 100%;
+	}
+	.file-row {
+		flex-direction: row;
+		align-items: center;
+	}
+	.file-img {
+		height: 80px;
+		width: 80px;
+		margin-right: 7px;
+		border-radius: 5px;
+		background-color: #f2f2f2;
+	}
+	.single-block {
+		margin-top: 7px;
+		margin-bottom: 7px;
+		overflow: hidden;
+		flex-direction: column;
+	}
+	.single-img {
+		width: 100%;
+		max-height: 200px;
+		border-radius: 5px;
+	}
+	.audio-block {
+		margin-top: 7px;
+		margin-bottom: 7px;
+		flex-direction: column;
+	}
+	.doc-block {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		height: 50px;
+		width: 100%;
+		margin-top: 7px;
+		margin-bottom: 7px;
+		background-color: #fafafa;
+		border-radius: 5px;
+	}
+	.doc-icon {
+		min-width: 50px;
+		height: 50px;
+		margin-right: 7px;
+		border-top-left-radius: 5px;
+		border-bottom-left-radius: 5px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.doc-icon__txt {
+		font-weight: bold;
+	}
+	.doc-main {
+		flex: 1;
+		flex-direction: column;
+	}
+	.doc-title {
+		font-size: 12px;
+		color: #333333;
+	}
+	.doc-sub {
+		font-size: 11px;
+		color: #b5b5b5;
+		margin-top: 2px;
+	}
+	.doc-arrow {
+		flex-direction: column;
+		margin-right: 10px;
+	}
+	.video {
+		width: 100%;
+		margin-top: 7px;
+		margin-bottom: 7px;
+		border-radius: 5px;
+	}
+	.pan-block {
+		flex-direction: column;
+		margin-top: 7px;
+	}
+	.pan-row {
+		flex-direction: row;
+		align-items: center;
+		height: 40px;
+		background-color: #f7f7f7;
+		border-radius: 20px;
+		padding-left: 12px;
+		padding-right: 4px;
+	}
+	.pan-row--gap {
+		margin-top: 7px;
+	}
+	.pan-label {
+		font-size: 12px;
+		color: #909399;
+		width: 60px;
+	}
+	.pan-value {
+		flex: 1;
+		flex-direction: column;
+		overflow: hidden;
+	}
+	.pan-value__txt {
+		font-size: 13px;
+		color: #333333;
+	}
+	.pan-btn {
+		height: 28px;
+		padding-left: 10px;
+		padding-right: 10px;
+		border-radius: 14px;
+		background-color: #1a7f62;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.pan-btn__txt {
+		font-size: 12px;
+		color: #000000;
+	}
+	.operation-block {
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-end;
+		margin-bottom: 7px;
+		margin-top: 7px;
+		width: 100%;
+	}
+	.operation-block__save-btn {
+		width: 90px;
+		height: 30px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #1a7f62;
+		border-radius: 30px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.operation-block__save-txt {
+		margin-left: 2px;
+		font-size: 12px;
+		color: #606266;
+	}
+	.operation-block__download-btn {
+		margin-left: 7px;
+		width: 90px;
+		height: 30px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #3c9cff;
+		border-radius: 30px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.operation-block__download-txt {
+		margin-left: 2px;
+		font-size: 12px;
+		color: #3c9cff;
+	}
+	.empty-block {
+		flex-direction: column;
+		margin-top: 28px;
+	}
+	.loadmore {
+		flex-direction: column;
+		padding-bottom: 12px;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.index-page-author.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.index-page.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

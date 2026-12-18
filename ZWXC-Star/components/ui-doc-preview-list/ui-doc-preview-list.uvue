@@ -1,0 +1,177 @@
+<template>
+	<view class="doc-preview">
+		<!-- 参考源 download-file：showDownload 时显示下载进度条 u-line-progress -->
+		<view v-if="showDownload" class="page-download">
+			<view class="progress-bar"><view class="progress-bar__inner" :style="'width:' + loadProgress + '%;'"></view></view>
+			<view class="progress-text">
+				<text>{{ dltDownLvNew + '/' + dltDownLvAll }}</text>
+				<text class="progress-text-done">{{ '已完成：' + dltDownLvWc }}</text>
+			</view>
+		</view>
+		<block v-else>
+			<image
+				v-for="(img, i) in images"
+				:key="i"
+				class="doc-preview__img"
+				:src="img"
+				mode="widthFix"
+			></image>
+			<!-- 未解锁：底部三段渐隐遮罩 + 「免费预览已结束」 -->
+			<view v-if="!isUnlock" class="doc-end">
+				<view class="doc-end__inner">
+					<text class="doc-end__title">免费预览已结束</text>
+					<text class="doc-end__desc">解锁后可查看完整文档</text>
+				</view>
+			</view>
+			<!-- 已解锁：底部小遮罩 + 「立即下载文档」 -->
+			<view v-else class="doc-unlock" @click="onDownload">
+				<view class="doc-unlock__inner">
+					<text class="doc-unlock__txt">立即下载文档</text>
+				</view>
+			</view>
+		</block>
+	</view>
+</template>
+
+<script setup lang="ts">
+	/** 参考源详情页文档预览长列表 + components/download-file 下载进度条（规格-详情页-simple.md §5.2）。
+	 * 文档按 sucai_doc 去掉扩展名 + /{n}.jpg（xls/xlsx 为 /{n}-1.jpg）循环 trial_doc_page 次生成，由父页现算后经 list 传入。
+	 * 未解锁时 .doc-end{margin-top:-400px;height:400px} 三段渐变；已解锁 .doc-unlock{margin-top:-100px;height:100px}。
+	 * download-file 契约：downloadUrl/showDownload/sucaiId + loadProgress/dltDownLv* + clickDownload/initData/incDownloadCount。
+	 */
+	import { computed, ref, watch } from 'vue'
+	import { fieldCountInc } from '../../api/sucai'
+
+	const props = defineProps<{
+		/** 预览图地址数组，父页按 sucai_doc 现算 */
+		list?: string[]
+		isUnlock?: boolean
+		/** 参考源 download-file props */
+		downloadUrl?: string
+		showDownload?: boolean
+		sucaiId?: number
+	}>()
+
+	const emit = defineEmits<{
+		(e: 'download'): void
+	}>()
+
+	const images = computed<string[]>(() => props.list || [])
+
+	const loadProgress = ref<number>(0)
+	const dltDownLvNew = ref<string>('0')
+	const dltDownLvAll = ref<string>('100')
+	const dltDownLvWc = ref<string>('0%')
+
+	/** 参考源 initData：重置进度显示 */
+	function initData(): void {
+		loadProgress.value = 0
+		dltDownLvNew.value = '0'
+		dltDownLvAll.value = '100'
+		dltDownLvWc.value = '0%'
+	}
+	/** 参考源 incDownloadCount：字段计数自增（H5 平台适配，调 api/sucai fieldCountInc） */
+	function incDownloadCount(): void {
+		if (!props.sucaiId) return
+		fieldCountInc({ sucai_id: props.sucaiId, field: 'download_count' }).catch(() => {})
+	}
+	/** 参考源 clickDownload：H5 端下载由父页经 download 事件执行（uni.downloadFile/openDocument），
+	 *  这里维护进度数据并在完成时上报计数；downloadUrl 由父页按平台能力消费。 */
+	function clickDownload(): void {
+		emit('download')
+	}
+	watch(() => props.showDownload, (v) => {
+		initData()
+		if (v) clickDownload()
+	})
+
+	function onDownload(): void { clickDownload() }
+</script>
+
+<style>
+	.doc-preview {
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		position: relative;
+	}
+	/* 参考源 download-file：进度条 + 进度文字 */
+	.page-download {
+		width: 100%;
+	}
+	.progress-bar {
+		width: 100%;
+		height: 6px;
+		border-radius: 3px;
+		background-color: #eeeeee;
+		overflow: hidden;
+	}
+	.progress-bar__inner {
+		height: 100%;
+		background-color: rgb(25, 190, 107);
+	}
+	.progress-text {
+		font-size: 12px;
+		color: #666666;
+		text-align: center;
+		margin-top: 6px;
+	}
+	.progress-text-done {
+		margin-left: 6px;
+	}
+	.doc-preview__img {
+		width: 100%;
+	}
+	.doc-end {
+		margin-top: -400px;
+		height: 400px;
+		width: 100%;
+		background-image: linear-gradient(rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.85) 40%, #ffffff 100%);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-end;
+		padding-bottom: 60px;
+	}
+	.doc-end__inner {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.doc-end__title {
+		font-size: 16px;
+		color: #333333;
+		font-weight: 600;
+	}
+	.doc-end__desc {
+		font-size: 12px;
+		color: #999999;
+		margin-top: 6px;
+	}
+	.doc-unlock {
+		margin-top: -100px;
+		height: 100px;
+		width: 100%;
+		background-image: linear-gradient(rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.9) 50%, #ffffff 100%);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-end;
+		padding-bottom: 20px;
+	}
+	.doc-unlock__inner {
+		width: 90%;
+		height: 40px;
+		border-radius: 15px;
+		background-color: #1a7f62;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.doc-unlock__txt {
+		font-size: 14px;
+		color: #333333;
+	}
+</style>

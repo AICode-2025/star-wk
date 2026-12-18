@@ -1,0 +1,114 @@
+<template>
+	<!-- 等价 uview-ui u-swiper：swiper 高度默认 150px（参考源首页 .swiper 高 130px）、
+	     radius 10 → 圆角 10px，indicator line 模式，keyName 指定图片字段 -->
+	<view class="ui-swiper" :style="wrapStyle">
+		<swiper
+			class="ui-swiper-swiper"
+			:circular="circular"
+			:autoplay="autoplay"
+			:interval="interval"
+			:duration="duration"
+			@change="onChange"
+		>
+			<swiper-item v-for="(item, index) in list" :key="index" class="ui-swiper-item" @click="onClick(index)">
+				<image class="ui-swiper-img" :src="imageOf(item)" mode="aspectFill" :style="imgStyle" />
+			</swiper-item>
+		</swiper>
+		<view v-if="indicator && list.length > 0" class="ui-swiper-indicator">
+			<view
+				v-for="(item, index) in list"
+				:key="index"
+				class="ui-swiper-dot"
+				:class="current === index ? 'is-line' : ''"
+			></view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed, ref } from 'vue'
+
+	const props = defineProps<{
+		list?: Array<Record<string, unknown>>
+		keyName?: string
+		indicator?: boolean
+		indicatorMode?: 'line' | 'dot' | 'none'
+		circular?: boolean
+		autoplay?: boolean
+		interval?: number
+		duration?: number
+		height?: number
+		radius?: number
+	}>()
+	const emit = defineEmits<{ (e: 'click', index: number): void }>()
+
+	const current = ref<number>(0)
+	const circular = computed(() => props.circular === true)
+	const autoplay = computed(() => props.autoplay !== false)
+	const interval = computed(() => (props.interval === undefined ? 3000 : props.interval))
+	const duration = computed(() => (props.duration === undefined ? 300 : props.duration))
+	const indicator = computed(() => props.indicator !== false)
+
+	const wrapStyle = computed<string>(() => {
+		const h = props.height === undefined ? 150 : props.height
+		const r = props.radius === undefined ? 0 : props.radius
+		return `height:${h}px;border-radius:${r}px;`
+	})
+	const imgStyle = computed<string>(() => {
+		const r = props.radius === undefined ? 0 : props.radius
+		return `border-radius:${r}px;`
+	})
+
+	/** 参考源 swiperList 元素里图片字段是 swiper_image（keyName="swiper_image"） */
+	function imageOf(item: Record<string, unknown>): string {
+		const key = props.keyName || 'image'
+		const v = item[key]
+		if (v !== undefined && v !== null && v !== '') return String(v)
+		const alt = item['image'] || item['swiper_image'] || item['url']
+		return alt ? String(alt) : ''
+	}
+
+	function onChange(e: { detail: { current: number } }): void { current.value = e.detail.current }
+	function onClick(index: number): void { emit('click', index) }
+</script>
+
+<style>
+	.ui-swiper {
+		position: relative;
+		width: 100%;
+		overflow: hidden;
+	}
+	.ui-swiper-swiper {
+		width: 100%;
+		height: 100%;
+	}
+	.ui-swiper-item {
+		width: 100%;
+		height: 100%;
+	}
+	.ui-swiper-img {
+		width: 100%;
+		height: 100%;
+		background-color: #f1f1f1;
+	}
+	.ui-swiper-indicator {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 10px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.ui-swiper-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 3px;
+		margin: 0 3px;
+		background-color: rgba(255, 255, 255, 0.5);
+	}
+	.ui-swiper-dot.is-line {
+		width: 16px;
+		background-color: #ffffff;
+	}
+</style>

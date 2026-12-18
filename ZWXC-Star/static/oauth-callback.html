@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+	<title>星辰微库</title>
+	<style>
+		html, body {
+			height: 100%;
+			margin: 0;
+			padding: 0;
+			background-color: #FFFFFF;
+		}
+		.wrap {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			height: 100%;
+			font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", sans-serif;
+		}
+		.tip {
+			font-size: 14px;
+			color: #8A8A8A;
+		}
+	</style>
+</head>
+<body>
+	<div class="wrap">
+		<p class="tip" id="tip">正在返回…</p>
+	</div>
+	<script>
+		/* H5 微信网页授权静态回调页（D-015）：
+		 * 微信在 redirect_uri 后追加 ?code=...&state=...，这里只做参数搬运，回跳到应用 hash 路由；
+		 * 不直接让 redirect_uri 指向 hash 路由，避免 query 拼进 # 片段导致解析依赖浏览器实现。
+		 * 缺参（含用户拒绝授权）统一带 oauth_error=1 回登录页。 */
+		(function () {
+			var tip = document.getElementById('tip')
+			var code = ''
+			var state = ''
+			try {
+				var params = new URLSearchParams(location.search)
+				code = params.get('code') || ''
+				state = params.get('state') || ''
+			} catch (e) {
+				code = ''
+				state = ''
+			}
+
+			/* 静态页可能部署在子目录：从 pathname 里截掉 /static/oauth-callback.html 作为站点前缀 */
+			var marker = '/static/oauth-callback.html'
+			var idx = location.pathname.indexOf(marker)
+			var base = idx >= 0 ? location.pathname.substring(0, idx) : ''
+
+			var target = base + '/#/pages/login/index'
+			if (code !== '' && state !== '') {
+				target += '?code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(state)
+			} else {
+				target += '?oauth_error=1'
+			}
+
+			/* code/state 单次有效：统一用 replace，避免返回键再次触发回调 */
+			location.replace(target)
+		})()
+	</script>
+</body>
+</html>

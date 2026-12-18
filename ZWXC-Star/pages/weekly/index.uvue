@@ -1,0 +1,250 @@
+<template>
+	<pc-shell>
+		<view class="wk-page v3-tokens" :class="isPc ? 'wk-page--pc' : ''">
+			<view class="wk-wrap" :class="isPc ? 'wk-wrap--pc' : ''">
+				<!-- 页头：周报聚合页（入口在资讯 tab 顶部固定位，不占 tab） -->
+				<view class="wk-head" :style="'padding-top:' + (isPc ? 6 : statusBarHeight + 6) + 'px;'">
+					<view v-if="!isPc" class="wk-back" @click="goBack">
+						<ui-icon name="arrow-left" :size="20" color="#17231d" />
+					</view>
+					<view class="wk-head-main">
+						<text class="wk-kicker">STAR LIBRARY · WEEKLY</text>
+						<text class="wk-h1">周报</text>
+						<text class="wk-sub">按期号倒序 · 共 {{ total }} 期</text>
+					</view>
+				</view>
+
+				<!-- 周报列表：GET /weeklies（默认 issue_no:desc） -->
+				<view class="wk-panel">
+					<view v-if="loading && list.length === 0" class="wk-state">
+						<ui-skeleton :rows="6" />
+					</view>
+					<view v-else-if="errorText !== '' && list.length === 0" class="wk-state">
+						<ui-error :text="errorText" @retry="reload" />
+					</view>
+					<view v-else-if="list.length === 0" class="wk-state">
+						<ui-empty text="暂无周报" />
+					</view>
+					<view v-else class="wk-rows">
+						<v3-article-card
+							v-for="(item, index) in list"
+							:key="item.article_id"
+							:item="item"
+							:index="(page - 1) * PAGE_SIZE + index"
+							@tap="goDetail(item.article_id)"
+						/>
+					</view>
+					<view v-if="list.length > 0" class="wk-loadmore">
+						<ui-loadmore
+							:status="loadStatus"
+							:icon="true"
+							:line="true"
+							loadmoreText="加载更多"
+							loadingText="加载中..."
+							nomoreText="没有更多了"
+							@loadmore="loadMore"
+						/>
+					</view>
+				</view>
+			</view>
+		</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** 周报聚合页：GET /weeklies（openapi.yaml），按期号倒序（issue_no:desc）。
+	 *  详情复用资讯详情页 /pages/article/detail?id={article_id}&type=weekly（GET /weeklies/{article_id}）。
+	 */
+	import { ref } from 'vue'
+	import { onLoad, onPullDownRefresh, onReachBottom, onResize } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import V3ArticleCard from '../../components/v3-article-card/v3-article-card.uvue'
+	import { listWeeklies } from '../../api/article'
+	import { usePc } from '../../common/usePc'
+	import type { ArticleListItem } from '../../types/article'
+
+	const PAGE_SIZE = 20
+
+	const { isPc } = usePc()
+	const statusBarHeight = ref<number>(0)
+	const list = ref<ArticleListItem[]>([])
+	const total = ref<number>(0)
+	const page = ref<number>(1)
+	const loading = ref<boolean>(false)
+	const loadStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const errorText = ref<string>('')
+
+	let requestSeq = 0
+
+	function loadList(reset: boolean): void {
+		if (!reset && (loading.value || loadStatus.value === 'nomore')) return
+		const seq = reset ? ++requestSeq : requestSeq
+		if (reset) {
+			page.value = 1
+			list.value = []
+			total.value = 0
+			errorText.value = ''
+		}
+		loading.value = true
+		loadStatus.value = 'loading'
+		listWeeklies({ page: page.value, page_size: PAGE_SIZE, sort: 'issue_no:desc' }, { toastError: false })
+			.then((res) => {
+				if (seq !== requestSeq) return
+				const rows = res.list || []
+				if (reset) list.value = rows
+				else list.value = list.value.concat(rows)
+				total.value = Number(res.total || 0)
+				const loaded = list.value.length
+				if (rows.length < PAGE_SIZE || loaded >= total.value) {
+					loadStatus.value = 'nomore'
+				} else {
+					loadStatus.value = 'loadmore'
+					page.value = (Number(res.page) || page.value) + 1
+				}
+				errorText.value = ''
+			})
+			.catch((err: unknown) => {
+				if (seq !== requestSeq) return
+				if (reset) list.value = []
+				errorText.value = err instanceof Error ? err.message : '加载失败'
+				loadStatus.value = 'loadmore'
+			})
+			.finally(() => {
+				if (seq !== requestSeq) return
+				loading.value = false
+			})
+	}
+
+	function reload(): void {
+		loadList(true)
+	}
+
+	function loadMore(): void {
+		loadList(false)
+	}
+
+	function goDetail(articleId: number): void {
+		if (!articleId) return
+		uni.navigateTo({ url: '/pages/article/detail?id=' + articleId + '&type=weekly' })
+	}
+
+	function goBack(): void {
+		const pages = getCurrentPages()
+		if (pages.length > 1) uni.navigateBack({ delta: 1 })
+		else uni.switchTab({ url: '/pages/article/index' })
+	}
+
+	onLoad(() => {
+		try {
+			const info = uni.getWindowInfo()
+			statusBarHeight.value = Number(info.statusBarHeight || 0)
+		} catch (e) {
+			statusBarHeight.value = 0
+		}
+		loadList(true)
+	})
+
+	onResize((options) => {
+		isPc.value = options.size.windowWidth >= 1280
+	})
+
+	onPullDownRefresh(() => {
+		loadList(true)
+		uni.stopPullDownRefresh()
+	})
+
+	onReachBottom(() => {
+		loadMore()
+	})
+</script>
+
+<style>
+	.wk-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v3-bg);
+	}
+	.wk-page--pc {
+		align-items: center;
+	}
+	.wk-wrap {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 14px 40px 14px;
+	}
+	.wk-wrap--pc {
+		max-width: 720px;
+		align-self: center;
+	}
+	.wk-head {
+		flex-direction: row;
+		align-items: center;
+		padding-bottom: 10px;
+	}
+	.wk-back {
+		width: 32px;
+		height: 32px;
+		margin-right: 8px;
+		border-radius: 16px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		background-color: var(--v3-panel);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.wk-head-main {
+		flex: 1;
+		flex-direction: column;
+	}
+	.wk-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		letter-spacing: 1.4px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.wk-h1 {
+		margin-top: 2px;
+		font-size: 19px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.wk-sub {
+		margin-top: 2px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+	.wk-panel {
+		width: 100%;
+		flex-direction: column;
+		margin-top: 4px;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 14px;
+		overflow: hidden;
+	}
+	.wk-state {
+		flex-direction: column;
+		align-items: center;
+		padding: 40px 16px 40px 16px;
+	}
+	.wk-rows {
+		width: 100%;
+		flex-direction: column;
+	}
+	.wk-loadmore {
+		height: 44px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+</style>

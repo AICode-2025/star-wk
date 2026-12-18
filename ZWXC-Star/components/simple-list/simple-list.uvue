@@ -1,0 +1,266 @@
+<template>
+	<!-- 等价参考源 components/simple-list（index_template == 2）：
+	     一行 1 卡：左图 45%、右内容 55%，卡高 120px、圆角 10px、外距 12px/6px -->
+	<view class="simple-list">
+		<view v-for="(item, index) in rows" :key="item.sucai_id" class="item" @click="goSucai(item)">
+			<view class="cover">
+				<image class="cover-img" :src="item._cover" mode="aspectFill" />
+				<view v-if="item.is_top === 1" class="top" :style="topStyle"><text class="top__txt">{{ theme.s('txt_suggest_text', '推荐') }}</text></view>
+			</view>
+			<view class="content">
+				<view class="row1">
+					<text class="type-icon">{{ item._typeName }}</text>
+					<view class="author" @click.stop="gotoUserpage(item)">
+						<text class="author-name">{{ item._nickname }}</text>
+						<image class="author-avatar" :src="item._avatar" mode="aspectFill" />
+					</view>
+				</view>
+				<text class="simple-content">{{ item._content }}</text>
+				<view class="row3">
+					<view v-if="item._price.showPrice" class="price-group">
+						<view v-if="item._price.showMoney" class="price-group">
+							<text class="price-symbol">￥</text>
+							<text class="price-num">{{ item._price.priceText }}</text>
+							<text v-if="item._price.scoreText !== ''" class="price-unit">积分</text>
+						</view>
+						<text v-else-if="item._price.scoreText !== ''" class="price-num">{{ item._price.scoreText + '积分' }}</text>
+						<text v-else class="price-num">{{ item._price.priceText }}</text>
+						<text v-if="item._price.virtualPrice !== ''" class="price-origin">￥{{ item._price.virtualPrice }}</text>
+					</view>
+					<text v-if="item._price.isVip" class="vip-sucai-tag">{{ theme.s('txt_vip_sucai_tag', 'VIP专享') }}</text>
+					<view class="view-wrap">
+						<ui-icon name="eye" :size="12" color="#b5b5b5" />
+						<text class="view-num">{{ item._viewText }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+	import { useThemeStore, assetUrl } from '../../stores/theme'
+	import { formatNumber } from '../../common/format'
+	import { parseImages, subNickname, priceView } from '../../common/sucaiView'
+	import type { PriceView } from '../../common/sucaiView'
+	import type { SucaiItem } from '../../types/models'
+
+	interface Row extends SucaiItem {
+		_cover: string
+		_content: string
+		_nickname: string
+		_avatar: string
+		_typeName: string
+		_viewText: string
+		_price: PriceView
+	}
+
+	// 参照 simple-list.js props：sucaiList[] / myStyle:null / userinfo:{} / miniprogramConfig:null / platform:'android'
+	// 名称与默认值对齐；H5 运行时配置统一由 theme store 提供，未传 prop 时回落到 theme（平台适配）
+	const props = defineProps<{
+		sucaiList?: SucaiItem[]
+		myStyle?: Record<string, string> | null
+		userinfo?: Record<string, unknown> | null
+		miniprogramConfig?: Array<{ name: string; data: string }> | Record<string, string> | null
+		platform?: string
+	}>()
+	const theme = useThemeStore()
+
+	/** 参照 getMiniConfig：H5 由 theme store 统一加载 miniprogramConfig，返回等价最小配置视图 */
+	function getMiniConfig(): { is_show_price: number; detail_template: number; doc_preview: number } {
+		return {
+			is_show_price: theme.mpNum('is_show_price', 1),
+			detail_template: theme.mpNum('detail_template', 1),
+			doc_preview: theme.mpNum('doc_preview', 0)
+		}
+	}
+	const isShowPrice = computed<number>(() => getMiniConfig().is_show_price)
+	const platform = computed<string>(() => props.platform || 'android')
+	const globalCover = computed<string>(() => theme.img('sucai_cover'))
+
+	function toAsset(url: string): string {
+		if (!url) return ''
+		return assetUrl(url)
+	}
+
+	const rows = computed<Row[]>(() => {
+		const list = props.sucaiList || []
+		return list.map((raw) => {
+			const item = raw as Row
+			const imgs = parseImages(raw.sucai_images)
+			item._cover = imgs.length > 0 && imgs[0].url ? toAsset(imgs[0].url) : globalCover.value
+			item._content = (raw.sucai_content || raw.title || '').replace(/<[^>]+>/g, '')
+			const u = raw.user || raw.author
+			item._nickname = subNickname(u ? u.nickname : '')
+			item._avatar = toAsset(u && u.headimg ? u.headimg : '')
+			item._typeName = raw.sucai_type_name || ''
+			item._viewText = formatNumber(Number(raw.view_count || 0))
+			item._price = priceView(raw, isShowPrice.value)
+			// 参照 wxml：platform=ios 不展示货币价，只展示积分/限时免费
+			if (platform.value === 'ios' && item._price.showPrice && item._price.showMoney) {
+				const score = Number(raw.sucai_score || 0)
+				item._price.showMoney = false
+				item._price.scoreText = score > 0 ? String(score) : ''
+				item._price.priceText = score > 0 ? '' : '限时免费'
+				item._price.virtualPrice = ''
+			}
+			return item
+		})
+	})
+
+	const topStyle = computed<string>(() => {
+		const bg = theme.s('c_suggest_background_color', '#1a7f62')
+		const color = theme.s('c_suggest_text_color', '#333333')
+		return `background-color:${bg};color:${color};`
+	})
+
+	/** 参照 goSucai：detail_template=1 去 detail-simple，否则 detail-doc；H5 两者合并为详情页 */
+	function goSucai(item: SucaiItem): void {
+		uni.navigateTo({ url: '/pages/sucai/detail?id=' + item.sucai_id })
+	}
+	/** 参照 gotoUserpage：/pages/resource/userpage?user_id= → H5 作者主页 */
+	function gotoUserpage(item: SucaiItem): void {
+		const u = (item.user || item.author) as Record<string, unknown> | undefined
+		const uid = Number(u && u.user_id ? u.user_id : item.user_id)
+		if (uid > 0) uni.navigateTo({ url: '/pages/author/home?user_id=' + uid })
+	}
+</script>
+
+<style>
+	.simple-list {
+		flex-direction: column;
+	}
+	.item {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin: 12px 6px;
+		background-color: #ffffff;
+		border-radius: 10px;
+		height: 120px;
+		font-size: 12px;
+	}
+	.cover {
+		position: relative;
+		width: 45%;
+		height: 120px;
+	}
+	.cover-img {
+		width: 100%;
+		height: 120px;
+		border-radius: 10px 0 0 10px;
+		background-color: #f1f1f1;
+	}
+	.top {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 40px;
+		height: 20px;
+		border-radius: 10px 0 10px 0;
+		font-size: 12px;
+		text-align: center;
+		line-height: 20px;
+	}
+	.top__txt {
+		font-size: 12px;
+		line-height: 20px;
+	}
+	.content {
+		width: 55%;
+		height: 120px;
+		padding: 0 12px;
+		flex-direction: column;
+		justify-content: center;
+	}
+	.row1 {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		height: 20px;
+	}
+	.type-icon {
+		width: 40px;
+		height: 20px;
+		border-radius: 10px;
+		background-color: #f1f1f1;
+		color: #606266;
+		font-size: 12px;
+		text-align: center;
+		line-height: 20px;
+	}
+	.author {
+		flex-direction: row;
+		align-items: center;
+	}
+	.author-name {
+		font-size: 12px;
+		color: #b5b5b5;
+	}
+	.author-avatar {
+		width: 25px;
+		height: 25px;
+		border-radius: 50%;
+		margin-left: 6px;
+		background-color: #f1f1f1;
+	}
+	.simple-content {
+		margin-top: 5px;
+		width: 100%;
+		height: 50px;
+		line-height: 25px;
+		overflow: hidden;
+		font-size: 14px;
+		color: #333333;
+	}
+	.row3 {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		height: 20px;
+		margin-top: 5px;
+	}
+	.price-group {
+		flex-direction: row;
+		align-items: flex-end;
+	}
+	.price-symbol {
+		font-size: 12px;
+		color: #e54d42;
+	}
+	.price-num {
+		font-size: 14px;
+		color: #e54d42;
+	}
+	.price-unit {
+		font-size: 12px;
+		color: #e54d42;
+	}
+	.price-origin {
+		font-size: 12px;
+		color: #afafaf;
+		text-decoration: line-through;
+		margin-left: 12px;
+	}
+	.vip-sucai-tag {
+		width: 60px;
+		height: 20px;
+		border-radius: 15px;
+		font-size: 12px;
+		text-align: center;
+		line-height: 20px;
+		color: #e8c89a;
+		background-color: #2b2b2b;
+	}
+	.view-wrap {
+		flex-direction: row;
+		align-items: center;
+	}
+	.view-num {
+		font-size: 12px;
+		color: #b5b5b5;
+		margin-left: 3px;
+	}
+</style>

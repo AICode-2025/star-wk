@@ -1,0 +1,312 @@
+<template>
+
+		<!-- 作者订单：参考源无独立页面，按 authorContent 的同一视觉语言自建
+	     结构：概览白卡（累计笔数 / 累计成交额）→ 订单白卡列表（订单号 + 素材 + 时间 / 成交金额）
+	           → loadmore → 空态
+	     数据口径：后端 SucaiOrder/findList 只查「自己买的」订单（SucaiOrder.php:147 where user_id=uid），
+	     没有「作者收到的订单」列表接口；作者收到的每一笔成交都会在 rebate_record 落一条
+	     rebate_type=3 的创作者分成记录（SucaiOrder.php:438），故本页用 api 层的
+	     findRebateRecordList({rebate_type:3}) 作为成交流水口径，字段取原表行
+	     （order_no / rebate_money / sucai_id / rebate_item / create_time，RebateRecord.php:28-39）。 -->
+	
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="order-page uni-app-x-tokens">
+		<view class="overview">
+			<view class="overview__col">
+				<text class="overview__label">累计成交</text>
+				<text class="overview__value">{{ total }}笔</text>
+			</view>
+			<view class="overview__col overview__col--line">
+				<text class="overview__label">累计成交额</text>
+				<text class="overview__value">￥{{ sumMoney }}</text>
+			</view>
+		</view>
+
+		<view v-if="list.length > 0" class="order-list">
+			<view v-for="(item, idx) in list" :key="idx" class="order-item" @click="openSucai(item)">
+				<view class="order-item__top">
+					<view class="order-item__left">
+						<text class="order-item__title">{{ item.itemText }}</text>
+						<text class="order-item__no">订单号：{{ item.orderNo }}</text>
+					</view>
+					<view class="order-item__right">
+						<text class="order-item__money">￥{{ item.money }}</text>
+						<text class="order-item__tag">创作分成</text>
+					</view>
+				</view>
+				<view class="order-item__bottom">
+					<text class="order-item__time">{{ item.time }}</text>
+					<view class="order-item__link">
+						<text class="order-item__link-txt">查看素材</text>
+						<ui-icon name="arrow-right" :size="12" color="#b5b5b5" />
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="list.length === 0 && !loading" class="empty-block">
+			<ui-empty text="您暂时没有创作订单哦" />
+		</view>
+
+		<view v-if="list.length > 0" class="loadmore">
+			<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+		</view>
+
+		<ui-back-top />
+
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref } from 'vue'
+	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiBackTop from '../../components/ui-back-top/ui-back-top.uvue'
+	import { useUserStore } from '../../stores/user'
+	import { findRebateRecordList } from '../../api/rebateRecord'
+	import { formatDate } from '../../common/format'
+
+	interface OrderRow {
+		sucaiId: number
+		orderNo: string
+		itemText: string
+		money: string
+		time: string
+	}
+
+	/** 创作者分成（SucaiOrder.php:438 addRebate(..., 3, ...)） */
+	const REBATE_AUTHOR = 3
+	const LIMIT = 10
+
+	const userStore = useUserStore()
+
+	const list = ref<OrderRow[]>([])
+	const page = ref<number>(1)
+	const total = ref<number>(0)
+	const sumMoney = ref<string>('0.00')
+	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const loading = ref<boolean>(false)
+	const appeared = ref<boolean>(false)
+
+	function money2(v: unknown): string {
+		const n = Number(v === undefined || v === null ? 0 : v)
+		return (Math.round(n * 100) / 100).toFixed(2)
+	}
+
+	function loadList(): void {
+		if (loading.value) return
+		if (status.value !== 'loadmore') return
+		loading.value = true
+		status.value = 'loading'
+		findRebateRecordList({ page: page.value, limit: LIMIT, rebate_type: REBATE_AUTHOR }).then((res) => {
+			const raw = res as unknown as Record<string, unknown>
+			const rowsRaw = res.data === undefined ? [] : res.data
+			const rows: OrderRow[] = []
+			for (let i = 0; i < rowsRaw.length; i++) {
+				const row = rowsRaw[i] as unknown as Record<string, unknown>
+				const item = String(row['rebate_item'] === undefined ? '' : row['rebate_item'])
+				rows.push({
+					sucaiId: Number(row['sucai_id'] === undefined ? 0 : row['sucai_id']) || 0,
+					orderNo: String(row['order_no'] === undefined ? '' : row['order_no']),
+					itemText: item === '' ? '素材成交' : item,
+					money: money2(row['rebate_money']),
+					time: formatDate(Number(row['create_time'] === undefined ? 0 : row['create_time']))
+				})
+			}
+			list.value = list.value.concat(rows)
+			total.value = Number(raw['total'] === undefined ? 0 : raw['total'])
+			sumMoney.value = money2(raw['totalMoney'])
+			if (rows.length === 0 || list.value.length >= total.value) {
+				status.value = 'nomore'
+			} else {
+				page.value = page.value + 1
+				status.value = 'loadmore'
+			}
+			loading.value = false
+		}).catch(() => {
+			loading.value = false
+			status.value = 'nomore'
+		})
+	}
+
+	function resetAndLoad(): void {
+		page.value = 1
+		total.value = 0
+		sumMoney.value = '0.00'
+		list.value = []
+		status.value = 'loadmore'
+		loading.value = false
+		loadList()
+	}
+
+	function openSucai(item: OrderRow): void {
+		if (item.sucaiId <= 0) {
+			uni.showToast({ title: '素材已下架', icon: 'none' })
+			return
+		}
+		uni.navigateTo({ url: '/pages/sucai/detail?id=' + item.sucaiId })
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		resetAndLoad()
+	})
+
+	onShow(() => {
+		userStore.hydrate()
+		if (!appeared.value) {
+			appeared.value = true
+			return
+		}
+		resetAndLoad()
+	})
+
+	onReachBottom(() => {
+		if (status.value === 'loadmore') loadList()
+	})
+</script>
+
+<style>
+	.order-page {
+		flex-direction: column;
+		flex: 1;
+		background-color: var(--color-bg-page);
+		padding-bottom: 12px;
+	}
+	.overview {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 90%;
+		align-self: center;
+		height: 90px;
+		margin-top: 10px;
+		background-color: #ffffff;
+		border-radius: 10px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #efefef;
+	}
+	.overview__col {
+		width: 45%;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.overview__col--line {
+		border-left-width: 1px;
+		border-left-style: solid;
+		border-left-color: #e7e7e7;
+	}
+	.overview__label {
+		font-size: 14px;
+		color: #d6d6d6;
+	}
+	.overview__value {
+		font-size: 18px;
+		color: #ff723f;
+		margin-top: 6px;
+		font-weight: bold;
+	}
+	.order-list {
+		flex-direction: column;
+		margin-top: 10px;
+	}
+	.order-item {
+		flex-direction: column;
+		margin-bottom: 7px;
+		padding: 12px 14px;
+		background-color: #ffffff;
+	}
+	.order-item__top {
+		flex-direction: row;
+		align-items: flex-start;
+		justify-content: space-between;
+	}
+	.order-item__left {
+		flex: 1;
+		flex-direction: column;
+	}
+	.order-item__title {
+		font-size: 15px;
+		color: #333333;
+	}
+	.order-item__no {
+		font-size: 12px;
+		color: #b5b5b5;
+		margin-top: 4px;
+	}
+	.order-item__right {
+		flex-direction: column;
+		align-items: flex-end;
+		margin-left: 10px;
+	}
+	.order-item__money {
+		font-size: 16px;
+		color: #ff723f;
+	}
+	.order-item__tag {
+		font-size: 11px;
+		color: #b5b5b5;
+		margin-top: 4px;
+	}
+	.order-item__bottom {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 10px;
+		border-top-width: 1px;
+		border-top-style: dashed;
+		border-top-color: #f3f3f3;
+		padding-top: 8px;
+	}
+	.order-item__time {
+		font-size: 12px;
+		color: #b5b5b5;
+	}
+	.order-item__link {
+		flex-direction: row;
+		align-items: center;
+	}
+	.order-item__link-txt {
+		font-size: 12px;
+		color: #b5b5b5;
+		margin-right: 2px;
+	}
+	.empty-block {
+		flex-direction: column;
+		margin-top: 28px;
+	}
+	.loadmore {
+		flex-direction: column;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.order-page-author.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.order-page.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

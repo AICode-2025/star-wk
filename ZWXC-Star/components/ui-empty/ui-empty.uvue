@@ -1,0 +1,116 @@
+<template>
+	<!-- 等价 uview-ui u-empty（wxapp/uni_modules/uview-ui/components/u-empty）：
+	     show=false 不渲染；icon 为图片路径时按 width/height 渲染 image（参照 emptyDataImg 位图，
+	     即 static/images/data.png，与参照 vendor.js:9260 的 blob 完全一致）；
+	     icon 为空/非路径时按 mode 渲染 empty-<mode> 字形；文案缺省取 icons[mode] -->
+	<view v-if="show" class="ui-empty" :class="customClass" :style="wrapStyle">
+		<image
+			v-if="isSrc"
+			class="ui-empty-icon"
+			:src="iconSrc"
+			mode="widthFix"
+			:style="imgStyle"
+		></image>
+		<ui-icon
+			v-else
+			:name="modeIcon"
+			:size="iconSize"
+			:color="iconColor"
+		></ui-icon>
+		<text class="ui-empty-text" :style="textStyle">{{ showText }}</text>
+		<view v-if="$slots.default" class="ui-empty-wrap">
+			<slot></slot>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+
+	/** props 对齐 uview-ui u-empty（vendor.js:4186-4198 全局默认 + 组件 props） */
+	const props = defineProps<{
+		show?: boolean
+		icon?: string
+		text?: string
+		textColor?: string
+		textSize?: number | string
+		iconColor?: string
+		iconSize?: number | string
+		mode?: string
+		width?: number | string
+		height?: number | string
+		marginTop?: number | string
+		customClass?: string
+	}>()
+
+	/** 参考源 u-empty.js:64-80：mode → 缺省文案 */
+	const ICON_TEXTS: Record<string, string> = {
+		car: '购物车为空',
+		page: '页面不存在',
+		search: '没有搜索结果',
+		address: '没有收货地址',
+		wifi: '没有WiFi',
+		order: '订单为空',
+		coupon: '没有优惠券',
+		favor: '暂无收藏',
+		permission: '无权限',
+		history: '无历史记录',
+		news: '无新闻列表',
+		message: '消息列表为空',
+		list: '列表为空',
+		data: '数据为空',
+		comment: '暂无评论'
+	}
+
+	const show = computed<boolean>(() => props.show !== false)
+	const mode = computed<string>(() => props.mode || 'data')
+	const text = computed<string>(() => props.text || '')
+
+	/** 参照各页面均传 emptyDataImg 位图（vendor.js:9260，与 static/images/data.png 字节一致）；
+	 *  未传 icon 时沿用同一位图；传入非路径字形名时按 u-icon 分支渲染。 */
+	const iconSrc = computed<string>(() => props.icon || '/static/images/data.png')
+	/** 参考源 isSrc：icon 含 '/' 视为图片地址，否则按字形名渲染 */
+	const isSrc = computed<boolean>(() => iconSrc.value.indexOf('/') >= 0)
+	/** 参考源 u-empty.wxml:2：mode==='message' 用 chat 字形，否则 empty-<mode> */
+	const modeIcon = computed<string>(() => (mode.value === 'message' ? 'chat' : 'empty-' + mode.value))
+	const showText = computed<string>(() => (text.value ? text.value : (ICON_TEXTS[mode.value] || ICON_TEXTS['data'])))
+
+	const iconSize = computed<number>(() => (props.iconSize === undefined ? 90 : Number(props.iconSize)))
+	const iconColor = computed<string>(() => props.iconColor || '#c0c4cc')
+	const textColor = computed<string>(() => props.textColor || '#c0c4cc')
+	const textSize = computed<string>(() => unit(props.textSize, 14))
+
+	function unit(v: number | string | undefined, fallback: number): string {
+		if (v === undefined || v === null || v === '') return fallback + 'px'
+		return typeof v === 'number' ? v + 'px' : String(v)
+	}
+
+	const wrapStyle = computed<string>(() => `margin-top:${unit(props.marginTop, 0)};`)
+	/** 参考源 u-empty.wxml:3：图片分支按 width/height 渲染（默认 160） */
+	const imgStyle = computed<string>(() => `width:${unit(props.width, 160)};height:${unit(props.height, 160)};`)
+	const textStyle = computed<string>(() => `color:${textColor.value};font-size:${textSize.value};`)
+</script>
+
+<style>
+	.ui-empty {
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		padding: 20px 16px;
+	}
+	.ui-empty-icon {
+		margin-top: 14px;
+	}
+	.ui-empty-text {
+		margin-top: 10px;
+		font-size: 14px;
+		color: var(--color-text-light);
+	}
+	.ui-empty-wrap {
+		margin-top: 10px;
+		flex-direction: row;
+		justify-content: center;
+		align-items: center;
+	}
+</style>

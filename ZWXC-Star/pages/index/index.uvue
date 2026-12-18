@@ -1,0 +1,808 @@
+<template>
+	<pc-shell>
+	<view class="v3-page v3-tokens" :class="isPc ? 'v3-page--pc' : ''">
+		<view class="v3-wrap" :class="isPc ? 'v3-wrap--pc' : ''">
+			<!-- 页头：kicker + 标题 + 副标题 + 头像 -->
+			<view class="v3-page-head" :style="'padding-top:' + (statusBarHeight + 6) + 'px;'">
+				<view class="v3-page-title">
+					<text class="v3-kicker">STAR LIBRARY · HOME</text>
+					<text class="v3-h1">今日推荐</text>
+					<text class="v3-sub">素材 {{ total }} 份 · 资讯 {{ topicTotal }} 条 · 每 2 份素材穿插 1 条资讯</text>
+				</view>
+				<view class="v3-head-avatar" @click="goMine">
+					<text class="v3-head-avatar-txt">星</text>
+				</view>
+			</view>
+
+			<!-- 搜索行 -->
+			<view class="v3-search-row">
+				<view class="v3-searchbar" @click="goSearch">
+					<ui-icon name="search" :size="15" color="#8b9a91" />
+					<text class="v3-search-placeholder">搜索模板、表格、文档…</text>
+				</view>
+				<view class="v3-filter-btn" @click="openFilter">
+					<text class="v3-filter-btn-txt">筛选</text>
+					<view v-if="filterCount > 0" class="v3-filter-badge">
+						<text class="v3-filter-badge-txt">{{ filterCount }}</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- hero 轮播条 -->
+			<view class="v3-hero">
+				<view class="v3-hero-bar"></view>
+				<view class="v3-hero-body">
+					<text class="v3-hero-kicker">NEW ARRIVALS / 本周上新</text>
+					<text class="v3-hero-title">精选素材，一站配齐</text>
+					<text class="v3-hero-sub">海报、电商主图、短视频封面与公众号配图，下载即用</text>
+				</view>
+				<view class="v3-hero-dots">
+					<view class="v3-hero-dot v3-hero-dot--on"></view>
+					<view class="v3-hero-dot"></view>
+					<view class="v3-hero-dot"></view>
+				</view>
+			</view>
+
+			<!-- 排序条（只作用于素材卡；分类/类型浏览在「素材」tab） -->
+			<view class="v3-filter-block">
+				<view class="v3-filter-title">
+					<text class="v3-filter-idx">01</text>
+					<text class="v3-filter-name">最近更新</text>
+				</view>
+				<view class="v3-seg">
+					<view class="v3-seg-btn" :class="sort === 'created_at:desc' ? 'v3-seg-btn--on' : ''" @click="selectSort('created_at:desc')">
+						<text class="v3-seg-txt" :class="sort === 'created_at:desc' ? 'v3-seg-txt--on' : ''">最新</text>
+					</view>
+					<view class="v3-seg-btn" :class="sort === 'updated_at:desc' ? 'v3-seg-btn--on' : ''" @click="selectSort('updated_at:desc')">
+						<text class="v3-seg-txt" :class="sort === 'updated_at:desc' ? 'v3-seg-txt--on' : ''">更新</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 信息流面板 -->
+			<view class="v3-panel">
+				<view v-if="loading && list.length === 0" class="v3-state-wrap">
+					<ui-skeleton :rows="8" />
+				</view>
+				<view v-else-if="errorText !== '' && list.length === 0" class="v3-state-wrap">
+					<ui-error :text="errorText" @retry="reload" />
+				</view>
+				<view v-else-if="feedChunks.length === 0" class="v3-state-wrap">
+					<ui-empty mode="search" text="没有匹配的资料" />
+					<view class="v3-state-action" @click="resetFilters">
+						<text class="v3-state-action-txt">重置筛选</text>
+					</view>
+				</view>
+				<view v-else class="v3-rows">
+					<view v-for="chunk in feedChunks" :key="chunk.key" class="v3-chunk">
+						<v3-resource-card
+							v-for="(item, ii) in chunk.resources"
+							:key="item.resource_id"
+							:item="item"
+							:index="chunk.startIndex + ii"
+							@tap="goDetail(item.resource_id)"
+						/>
+						<!-- 资讯卡：2 素材 : 1 资讯混排（数据源 findTopicList，不新增接口） -->
+						<view v-if="chunk.hasTopic" class="v3-topic" @click="goTopic(chunk.topic.id)">
+							<image v-if="chunk.topic.cover !== ''" class="v3-topic-cover" :src="chunk.topic.cover" mode="aspectFill" />
+							<view class="v3-topic-body">
+								<view class="v3-topic-head">
+									<text class="v3-topic-kicker">INFO · 资讯</text>
+									<text class="v3-topic-more">阅读全文 →</text>
+								</view>
+								<text class="v3-topic-title">{{ chunk.topic.title }}</text>
+								<text v-if="chunk.topic.desc !== ''" class="v3-topic-desc">{{ chunk.topic.desc }}</text>
+							</view>
+						</view>
+					</view>
+				</view>
+				<view v-if="list.length > 0" class="v3-loadmore">
+					<ui-loadmore
+						:status="loadStatus"
+						:icon="true"
+						:line="true"
+						loadmoreText="加载更多"
+						loadingText="加载中..."
+						nomoreText="没有更多了"
+						@loadmore="loadMore"
+					/>
+				</view>
+			</view>
+		</view>
+
+		<!-- 筛选底部弹层（保留标签/类型筛选，容器套 .v2-tokens 以复用过滤面板配色变量） -->
+		<view v-if="showFilter" class="v3-mask" @click="closeFilter">
+			<view class="v3-sheet" :class="isPc ? 'v3-sheet--pc' : ''" @click.stop>
+				<view class="v3-sheet-head">
+					<text class="v3-sheet-title">筛选条件</text>
+					<text class="v3-sheet-done" @click="closeFilter">完成</text>
+				</view>
+				<scroll-view class="v3-sheet-body" scroll-y>
+					<view class="v2-tokens">
+						<v2-filter-panel
+							:categories="[]"
+							:tags="tags"
+							:selectedCategoryId="0"
+							:selectedTagId="selectedTagId"
+							:selectedType="selectedType"
+							:sort="sort"
+							@select-tag="selectTag"
+							@select-type="selectType"
+							@select-sort="selectSort"
+							@reset="resetFilters"
+						/>
+					</view>
+				</scroll-view>
+			</view>
+		</view>
+
+		<app-tabbar v-if="!isPc" :active="0" :placeholder="true" />
+		<ui-back-top v-if="!isPc" :bottom="120" />
+	</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** C 端首页（V3 · 后台内容中台扁平风）
+	 *  两段式：顶部 hero 推荐位 + 下方素材卡与资讯卡按 2:1 交替混排。
+	 *  数据源：GET /resources（素材）、GET /tags（筛选）、SucaiTopic/findList（资讯，沿用旧接口）。
+	 *  只展示后端返回的已发布免费资源；不做客户端二次权限现算。分类浏览在「素材」tab。
+	 */
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onReady, onPullDownRefresh, onReachBottom, onResize } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import UiBackTop from '../../components/ui-back-top/ui-back-top.uvue'
+	import AppTabbar from '../../components/app-tabbar/app-tabbar.uvue'
+	import V3ResourceCard from '../../components/v3-resource-card/v3-resource-card.uvue'
+	import V2FilterPanel from '../../components/v2-filter-panel/v2-filter-panel.uvue'
+	import { listResources, type ResourceListParams } from '../../api/resource'
+	import { listTags } from '../../api/tag'
+	import { findTopicList } from '../../api/sucaiTopic'
+	import { usePc } from '../../common/usePc'
+	import { hideNativeTabbar } from '../../common/tabbar'
+	import { assetUrl } from '../../stores/theme'
+	import type { ResourceListItem, ResourceSort, ResourceType, Tag } from '../../types/resource'
+	import type { TopicItem } from '../../types/models'
+
+	const PAGE_SIZE = 20
+	const TOPIC_PAGE_SIZE = 20
+
+	const { isPc } = usePc()
+	const statusBarHeight = ref<number>(0)
+	const tags = ref<Tag[]>([])
+
+	const list = ref<ResourceListItem[]>([])
+	const total = ref<number>(0)
+	const page = ref<number>(1)
+	const loading = ref<boolean>(false)
+	const loadStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const errorText = ref<string>('')
+
+	/** 资讯（原专题）数据：与素材卡按 2:1 混排 */
+	interface TopicRow {
+		id: number
+		title: string
+		desc: string
+		cover: string
+	}
+	interface FeedChunk {
+		key: string
+		startIndex: number
+		resources: ResourceListItem[]
+		topic: TopicRow
+		hasTopic: boolean
+	}
+
+	const topics = ref<TopicRow[]>([])
+	const topicTotal = ref<number>(0)
+	const topicPage = ref<number>(1)
+	const topicStatus = ref<'loadmore' | 'nomore'>('loadmore')
+	const topicLoading = ref<boolean>(false)
+
+	const selectedTagId = ref<number>(0)
+	const selectedType = ref<string>('')
+	const sort = ref<ResourceSort>('created_at:desc')
+	const showFilter = ref<boolean>(false)
+
+	/** 请求序号：快速切换筛选时丢弃过期响应 */
+	let requestSeq = 0
+
+	/** 2 素材 : 1 资讯 的分块视图模型 */
+	const feedChunks = computed<FeedChunk[]>(() => {
+		const out: FeedChunk[] = []
+		let ti = 0
+		for (let i = 0; i < list.value.length; i += 2) {
+			const resources = list.value.slice(i, i + 2)
+			const topic: TopicRow = { id: 0, title: '', desc: '', cover: '' }
+			let hasTopic = false
+			if (ti < topics.value.length) {
+				const t = topics.value[ti]
+				topic.id = t.id
+				topic.title = t.title
+				topic.desc = t.desc
+				topic.cover = t.cover
+				hasTopic = true
+				ti++
+			}
+			out.push({ key: 'chunk-' + i, startIndex: i, resources, topic, hasTopic })
+		}
+		return out
+	})
+
+	const filterCount = computed<number>(() => {
+		let count = 0
+		if (selectedTagId.value > 0) count += 1
+		if (selectedType.value !== '') count += 1
+		return count
+	})
+
+	function buildParams(): ResourceListParams {
+		const params: ResourceListParams = {
+			page: page.value,
+			page_size: PAGE_SIZE,
+			sort: sort.value
+		}
+		if (selectedTagId.value > 0) params.tag_id = selectedTagId.value
+		if (selectedType.value !== '') params.type = selectedType.value as ResourceType
+		return params
+	}
+
+	function loadList(reset: boolean): void {
+		if (!reset && (loading.value || loadStatus.value === 'nomore')) return
+		const seq = reset ? ++requestSeq : requestSeq
+		if (reset) {
+			page.value = 1
+			list.value = []
+			total.value = 0
+			errorText.value = ''
+		}
+		loading.value = true
+		loadStatus.value = 'loading'
+		listResources(buildParams())
+			.then((res) => {
+				if (seq !== requestSeq) return
+				if (reset) list.value = res.list
+				else list.value = list.value.concat(res.list)
+				total.value = res.total
+				const loaded = list.value.length
+				if (res.list.length < PAGE_SIZE || loaded >= res.total) {
+					loadStatus.value = 'nomore'
+				} else {
+					loadStatus.value = 'loadmore'
+					page.value = res.page + 1
+				}
+				errorText.value = ''
+				ensureTopics()
+			})
+			.catch((err: unknown) => {
+				if (seq !== requestSeq) return
+				if (reset) list.value = []
+				errorText.value = err instanceof Error ? err.message : '加载失败'
+				loadStatus.value = 'loadmore'
+			})
+			.finally(() => {
+				if (seq !== requestSeq) return
+				loading.value = false
+			})
+	}
+
+	function mapTopic(raw: TopicItem): TopicRow {
+		return {
+			id: Number(raw.sucai_topic_id || 0),
+			title: String(raw.sucai_topic_title || raw.title || ''),
+			desc: String(raw.sucai_topic_desc || raw.desc || ''),
+			cover: assetUrl(String(raw.sucai_topic_cover || raw.cover || ''))
+		}
+	}
+
+	function loadTopics(reset: boolean): void {
+		if (topicLoading.value) return
+		if (!reset && topicStatus.value === 'nomore') return
+		topicLoading.value = true
+		findTopicList({ page: reset ? 1 : topicPage.value, limit: TOPIC_PAGE_SIZE, sucai_topic_status: 1 })
+			.then((r) => {
+				const rows = (r.data || []).map(mapTopic)
+				if (reset) topics.value = rows
+				else topics.value = topics.value.concat(rows)
+				topicTotal.value = Number(r.total || 0)
+				topicPage.value = (reset ? 1 : topicPage.value) + 1
+				topicStatus.value = topics.value.length >= topicTotal.value ? 'nomore' : 'loadmore'
+			})
+			.catch(() => { topicStatus.value = 'nomore' })
+			.finally(() => { topicLoading.value = false })
+	}
+
+	/** 混排比例 2 素材 : 1 资讯；素材增长时按需补拉资讯 */
+	function ensureTopics(): void {
+		const needed = Math.floor(list.value.length / 2)
+		if (needed > topics.value.length && topicStatus.value === 'loadmore') loadTopics(false)
+	}
+
+	function loadTagOptions(): void {
+		listTags({ page: 1, page_size: 100, sort: 'tag_id:asc' }, { toastError: false })
+			.then((res) => { tags.value = res.list || [] })
+			.catch(() => {})
+	}
+
+	function reload(): void {
+		loadList(true)
+	}
+
+	function loadMore(): void {
+		loadList(false)
+	}
+
+	function selectTag(id: number): void {
+		if (selectedTagId.value === id) return
+		selectedTagId.value = id
+		loadList(true)
+	}
+
+	function selectType(type: string): void {
+		if (selectedType.value === type) return
+		selectedType.value = type
+		loadList(true)
+	}
+
+	function selectSort(value: ResourceSort): void {
+		if (sort.value === value) return
+		sort.value = value
+		loadList(true)
+	}
+
+	function resetFilters(): void {
+		const changed = selectedTagId.value !== 0 || selectedType.value !== '' || sort.value !== 'created_at:desc'
+		selectedTagId.value = 0
+		selectedType.value = ''
+		sort.value = 'created_at:desc'
+		if (changed) loadList(true)
+	}
+
+	function openFilter(): void {
+		showFilter.value = true
+	}
+
+	function closeFilter(): void {
+		showFilter.value = false
+	}
+
+	function goSearch(): void {
+		uni.navigateTo({ url: '/pages/search/index' })
+	}
+
+	function goMine(): void {
+		uni.switchTab({ url: '/pages/mine/index' })
+	}
+
+	function goDetail(resourceId: number): void {
+		if (!resourceId) return
+		uni.navigateTo({ url: '/pages/sucai/detail?id=' + resourceId })
+	}
+
+	function goTopic(topicId: number): void {
+		if (!topicId) return
+		uni.navigateTo({ url: '/pages/topic/detail?id=' + topicId })
+	}
+
+	onLoad(() => {
+		try {
+			const info = uni.getWindowInfo()
+			statusBarHeight.value = Number(info.statusBarHeight || 0)
+		} catch (e) {
+			statusBarHeight.value = 0
+		}
+		loadTagOptions()
+		loadTopics(true)
+		loadList(true)
+	})
+
+	onShow(() => {
+		hideNativeTabbar()
+	})
+
+	onReady(() => {
+		if (isPc.value) hideNativeTabbar()
+	})
+
+	onResize((options) => {
+		isPc.value = options.size.windowWidth >= 1280
+		if (isPc.value) hideNativeTabbar()
+	})
+
+	onPullDownRefresh(() => {
+		loadTagOptions()
+		loadTopics(true)
+		loadList(true)
+		uni.stopPullDownRefresh()
+	})
+
+	onReachBottom(() => {
+		loadMore()
+	})
+</script>
+
+<style>
+	.v3-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v3-bg);
+	}
+	.v3-page--pc {
+		align-items: center;
+	}
+	.v3-wrap {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 14px 80px 14px;
+	}
+	.v3-wrap--pc {
+		max-width: 720px;
+		align-self: center;
+	}
+
+	/* 页头 */
+	.v3-page-head {
+		flex-direction: row;
+		align-items: flex-end;
+		justify-content: space-between;
+		padding-bottom: 10px;
+	}
+	.v3-page-title {
+		flex-direction: column;
+		flex: 1;
+	}
+	.v3-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		letter-spacing: 1.4px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.v3-h1 {
+		margin-top: 2px;
+		font-size: 19px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.v3-sub {
+		margin-top: 2px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+	.v3-head-avatar {
+		width: 34px;
+		height: 34px;
+		border-radius: 17px;
+		background-color: var(--v3-primary-soft);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-primary-line);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.v3-head-avatar-txt {
+		font-size: 13px;
+		font-weight: bold;
+		color: var(--v3-primary-deep);
+	}
+
+	/* 搜索行 */
+	.v3-search-row {
+		flex-direction: row;
+		align-items: center;
+		margin-bottom: 10px;
+	}
+	.v3-searchbar {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		height: 36px;
+		padding: 0 12px 0 12px;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 8px;
+	}
+	.v3-search-placeholder {
+		margin-left: 8px;
+		font-size: 13px;
+		color: var(--v3-muted);
+	}
+	.v3-filter-btn {
+		flex-direction: row;
+		align-items: center;
+		height: 36px;
+		margin-left: 8px;
+		padding: 0 12px 0 12px;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 8px;
+	}
+	.v3-filter-btn-txt {
+		font-size: 12px;
+		color: var(--v3-text-2);
+	}
+	.v3-filter-badge {
+		margin-left: 4px;
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px 0 4px;
+		border-radius: 8px;
+		background-color: var(--v3-primary);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.v3-filter-badge-txt {
+		font-size: 10px;
+		color: #ffffff;
+		font-weight: bold;
+	}
+
+	/* hero 条 */
+	.v3-hero {
+		position: relative;
+		height: 112px;
+		border-radius: 14px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		overflow: hidden;
+		margin-bottom: 10px;
+		background-image: linear-gradient(120deg, #e9f3ed 0%, #ffffff 52%, #f8f3e7 100%);
+		flex-direction: column;
+		justify-content: center;
+	}
+	.v3-hero-bar {
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		width: 4px;
+		background-image: linear-gradient(180deg, #1a7f62 0%, #b08a3e 100%);
+	}
+	.v3-hero-body {
+		flex-direction: column;
+		padding: 0 18px 0 18px;
+	}
+	.v3-hero-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		letter-spacing: 1px;
+		color: var(--v3-gold);
+	}
+	.v3-hero-title {
+		margin-top: 4px;
+		font-size: 18px;
+		font-weight: bold;
+		color: var(--v3-primary-deep);
+	}
+	.v3-hero-sub {
+		margin-top: 4px;
+		font-size: 12px;
+		color: var(--v3-text-2);
+	}
+	.v3-hero-dots {
+		position: absolute;
+		right: 16px;
+		bottom: 12px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.v3-hero-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 3px;
+		margin-left: 4px;
+		background-color: #cfd9d2;
+	}
+	.v3-hero-dot--on {
+		width: 18px;
+		background-color: var(--v3-primary);
+	}
+
+	/* 混排块：每块 2 张素材卡 + 1 张资讯卡 */
+	.v3-chunk {
+		width: 100%;
+		flex-direction: column;
+	}
+
+	/* 资讯卡 */
+	.v3-topic {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 16px 14px 16px;
+		background-color: var(--v3-panel-2);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v3-line-2);
+	}
+	.v3-topic-cover {
+		width: 100%;
+		height: 112px;
+		border-radius: 10px;
+		margin-bottom: 8px;
+	}
+	.v3-topic-body {
+		flex-direction: column;
+	}
+	.v3-topic-head {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.v3-topic-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		letter-spacing: 1px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.v3-topic-more {
+		font-size: 11px;
+		color: var(--v3-primary-deep);
+	}
+	.v3-topic-title {
+		margin-top: 6px;
+		font-size: 15px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.v3-topic-desc {
+		margin-top: 4px;
+		font-size: 12px;
+		line-height: 20px;
+		color: var(--v3-text-2);
+	}
+
+	/* 排序条 */
+	.v3-filter-block {
+		height: 42px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.v3-filter-title {
+		flex-direction: row;
+		align-items: center;
+	}
+	.v3-filter-idx {
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-gold);
+		font-weight: bold;
+		margin-right: 6px;
+	}
+	.v3-filter-name {
+		font-size: 13px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.v3-seg {
+		flex-direction: row;
+		padding: 2px 2px 2px 2px;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 8px;
+	}
+	.v3-seg-btn {
+		height: 24px;
+		padding: 0 12px 0 12px;
+		border-radius: 6px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.v3-seg-btn--on {
+		background-color: var(--v3-primary-soft);
+	}
+	.v3-seg-txt {
+		font-size: 12px;
+		color: var(--v3-text-2);
+	}
+	.v3-seg-txt--on {
+		color: var(--v3-primary-deep);
+		font-weight: bold;
+	}
+
+	/* 面板 */
+	.v3-panel {
+		width: 100%;
+		flex-direction: column;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 14px;
+		overflow: hidden;
+	}
+	.v3-rows {
+		width: 100%;
+		flex-direction: column;
+	}
+	.v3-state-wrap {
+		flex-direction: column;
+		align-items: center;
+		padding: 40px 18px 40px 18px;
+	}
+	.v3-state-action {
+		margin-top: 12px;
+		padding: 6px 16px 6px 16px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 8px;
+		background-color: var(--v3-panel);
+	}
+	.v3-state-action-txt {
+		font-size: 12px;
+		color: var(--v3-primary-deep);
+	}
+	.v3-loadmore {
+		height: 44px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+
+	/* 筛选弹层 */
+	.v3-mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		z-index: 80;
+		flex-direction: column;
+		justify-content: flex-end;
+		background-color: rgba(18, 36, 28, 0.45);
+	}
+	.v3-sheet {
+		width: 100%;
+		flex-direction: column;
+		padding: 10px 12px 12px 12px;
+		background-color: var(--v3-panel);
+		border-radius: 14px 14px 0 0;
+	}
+	.v3-sheet--pc {
+		width: 460px;
+		max-width: 460px;
+		align-self: center;
+		margin-bottom: 48px;
+		border-radius: 14px;
+	}
+	.v3-sheet-head {
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding-bottom: 10px;
+		margin-bottom: 10px;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v3-line);
+	}
+	.v3-sheet-title {
+		font-size: 15px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.v3-sheet-done {
+		font-size: 13px;
+		color: var(--v3-primary-deep);
+		font-weight: bold;
+	}
+	.v3-sheet-body {
+		height: 380px;
+	}
+</style>

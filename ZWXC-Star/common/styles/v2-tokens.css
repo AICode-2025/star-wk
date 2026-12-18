@@ -1,0 +1,80 @@
+/* 星辰微库 · 「效率索引」令牌（C 端 V2）
+ * 2026-12-17：C 端视觉基线改为「后台内容中台扁平风 V3」，本文件变量值同步映射为
+ * V3 墨绿 + 香槟金（与 common/styles/v3-tokens.css 同值）；变量名保持不变，供既有 4 个 V2 页面
+ * （搜索、会员专区、会员、资源详情）与公共组件（resource-row / v2-filter-panel）零改动换肤。
+ * 注意：仅改值，不删改变量名。
+ */
+.v2-tokens {
+	/* 基础色 */
+	--v2-bg: #f4f6f3;
+	--v2-panel: #ffffff;
+	--v2-panel-2: #f8faf8;
+	--v2-ink: #17231d;
+	--v2-ink-2: #56665d;
+	--v2-muted: #8b9a91;
+	--v2-faint: #9aa8a0;
+	--v2-line: #e4ebe6;
+	--v2-line-2: #eef3ef;
+	--v2-accent: #1a7f62;
+	--v2-accent-ink: #12604a;
+	--v2-accent-soft: #e8f4ef;
+	--v2-hover: #f8faf8;
+	--v2-white: #ffffff;
+	--v2-mask: rgba(18, 36, 28, 0.45);
+	--v2-free: #12604a;
+	--v2-free-bg: #e8f4ef;
+	--v2-member: #8a6a28;
+	--v2-member-bg: #f7f1e4;
+	--v2-single: #a97a26;
+	--v2-single-bg: #faf2e1;
+	--v2-warn-bg: #faf2e1;
+	--v2-warn-border: #e9d9b8;
+	/* 缩略图渐变（按资源类型分类，V3 墨绿/香槟金色系） */
+	--v2-thumb-doc-a: #dcc38c;
+	--v2-thumb-doc-b: #f4ead3;
+	--v2-thumb-code-a: #649d86;
+	--v2-thumb-code-b: #c3ded1;
+	--v2-thumb-media-a: #8ea79b;
+	--v2-thumb-media-b: #d9e6df;
+	--v2-thumb-link-a: #aabfb4;
+	--v2-thumb-link-b: #e4ede8;
+	/* 阴影 */
+	--v2-shadow-card: rgba(18, 36, 28, 0.08);
+	/* 字号 */
+	--v2-font-2xs: 10px;
+	--v2-font-xs: 11px;
+	--v2-font-sm: 12px;
+	--v2-font-base: 13px;
+	--v2-font-md: 14px;
+	--v2-font-lg: 15px;
+	--v2-font-xl: 18px;
+	--v2-font-2xl: 21px;
+	--v2-font-3xl: 24px;
+	/* 间距 */
+	--v2-space-1: 2px;
+	--v2-space-2: 4px;
+	--v2-space-3: 6px;
+	--v2-space-4: 8px;
+	--v2-space-5: 10px;
+	--v2-space-6: 12px;
+	--v2-space-7: 14px;
+	--v2-space-8: 16px;
+	--v2-space-9: 18px;
+	--v2-space-10: 20px;
+	--v2-space-11: 24px;
+	--v2-space-12: 32px;
+	--v2-space-13: 40px;
+	--v2-space-14: 60px;
+	/* 圆角 */
+	--v2-radius-xs: 4px;
+	--v2-radius-sm: 6px;
+	--v2-radius-md: 8px;
+	--v2-radius-lg: 8px;
+	--v2-radius-xl: 10px;
+	--v2-radius-2xl: 14px;
+	--v2-radius-pill: 999px;
+	/* 层级 */
+	--v2-z-sticky: 30;
+	--v2-z-tabbar: 40;
+	--v2-z-mask: 80;
+}

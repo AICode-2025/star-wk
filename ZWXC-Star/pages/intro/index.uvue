@@ -1,0 +1,71 @@
+<template>
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page-intro">
+		<rich-text v-if="introHtml !== ''" class="intro" :nodes="introHtml"></rich-text>
+		<view v-else class="empty">
+			<ui-empty text="暂无平台简介"></ui-empty>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	/** 平台简介：参考源 pages/my/intro（wxml 5 行 / wxss 10 行 / js）。
+	 * 精确值：page 底色 #f3f3f3；.page-intro 白底、padding 2em 1em 1em（=32px 16px 16px）、min-height 100vh。
+	 * 数据来自 miniprogramConfig 的 `mini_intro` 富文本；参考源无该键时页面留白。
+	 */
+	import { ref } from 'vue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import { useThemeStore } from '../../stores/theme'
+	import { addViewLog } from '../../api/viewLog'
+
+	const theme = useThemeStore()
+	const introHtml = ref<string>('')
+
+	function load(): void {
+		// 参考源 pages/my/intro.js:init 先 addViewLog({view_page:"简介页"})，再取 mini_intro
+		addViewLog({ view_page: '简介页' }).catch(() => {})
+		theme.load().then(() => {
+			introHtml.value = theme.mp('mini_intro', '')
+		}).catch(() => {
+			introHtml.value = theme.mp('mini_intro', '')
+		})
+	}
+
+	onLoad(() => { load() })
+</script>
+
+<style>
+	.page-intro {
+		background-color: #ffffff;
+		padding: 32px 16px 16px 16px;
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+	}
+	.intro {
+		width: 100%;
+		font-size: 14px;
+		color: #333333;
+		line-height: 24px;
+	}
+	.empty {
+		padding-top: 40px;
+		display: flex;
+		flex-direction: column;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-intro.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

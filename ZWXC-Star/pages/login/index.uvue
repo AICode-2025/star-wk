@@ -1,0 +1,329 @@
+<template>
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="common-login-main uni-app-x-tokens">
+		<view class="mytop-box">
+			<image
+				v-if="avatarUrl !== ''"
+				class="mytop-avatar"
+				:src="avatarUrl"
+				mode="aspectFill"
+			></image>
+			<view v-else class="mytop-avatar mytop-avatar--empty">
+				<ui-icon name="account" :size="36" color="#FFFFFF"></ui-icon>
+			</view>
+			<view class="mytop-username">
+				<text class="mytop-username__txt">{{ nickname }}</text>
+			</view>
+			<view class="desc">
+				<text class="desc__txt">{{ descText }}</text>
+			</view>
+		</view>
+
+		<!-- 仅微信登录：小程序 uni.login → POST /auth/wechat-login；H5 公众号网页授权；无独立注册/短信/密码 -->
+		<view v-if="isMpWeixin" class="login-mp">
+			<view v-if="!loggingIn" class="btn" @click="onWechatLogin">
+				<text class="btn__txt">微信一键登录</text>
+			</view>
+			<view v-else class="btn btn--off">
+				<text class="btn__txt">正在登录…</text>
+			</view>
+			<text v-if="errorText !== ''" class="login-error">{{ errorText }}</text>
+		</view>
+
+		<view v-else-if="isH5Oauth" class="login-mp">
+			<view v-if="!loggingIn" class="btn" @click="onH5Login">
+				<text class="btn__txt">微信授权登录</text>
+			</view>
+			<view v-else class="btn btn--off">
+				<text class="btn__txt">正在前往微信授权…</text>
+			</view>
+			<text v-if="errorText !== ''" class="login-error">{{ errorText }}</text>
+		</view>
+
+		<view v-else class="login-guide">
+			<view class="login-guide__box">
+				<text class="login-guide__title">请在微信小程序中登录</text>
+				<text class="login-guide__desc">当前端暂不支持微信登录；星辰微库仅支持微信登录，无独立注册。</text>
+			</view>
+		</view>
+
+		<view class="cancel" @click="onCancel">
+			<text class="cancel__txt">暂不登录</text>
+		</view>
+</view>
+</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** 登录页：仅微信登录（不提供独立注册、短信、账号密码）。
+	 *  platform/auth 负责小程序 code 登录与 H5 公众号网页授权（authorize / callback）；
+	 *  成功后写 user store（token/user/purchase）。
+	 */
+	import { ref, computed } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import { useUserStore } from '../../stores/user'
+	import { useThemeStore, assetUrl } from '../../stores/theme'
+	import { auth } from '../../platform'
+	import { apiErrorMessage } from '../../common/errorMap'
+	import { getLoginRedirect, clearLoginRedirect } from '../../common/storage'
+	import { TAB_ROUTES } from '../../common/router'
+
+	const { isPc } = usePc()
+	const userStore = useUserStore()
+	const theme = useThemeStore()
+
+	const loginMode = ref<string>(auth.getLoginMode())
+	const isMpWeixin = computed<boolean>(() => loginMode.value === 'mp-weixin')
+	const isH5Oauth = computed<boolean>(() => loginMode.value === 'h5')
+	const loggingIn = ref<boolean>(false)
+	const errorText = ref<string>('')
+
+	const appName = computed<string>(() => theme.mp('app_name', theme.mp('pre_nickname', '星辰微库')))
+	const nickname = computed<string>(() => {
+		const u = userStore.userinfo
+		if (u && u.nickname) return String(u.nickname)
+		return '微信用户'
+	})
+	const avatarUrl = computed<string>(() => {
+		const u = userStore.userinfo
+		if (u && u.headimg) return assetUrl(String(u.headimg))
+		const profile = userStore.profile
+		if (profile && profile.avatar) return assetUrl(profile.avatar)
+		return ''
+	})
+	const descText = computed<string>(() => {
+		if (isMpWeixin.value) return '将使用微信登录' + appName.value + '平台'
+		if (isH5Oauth.value) return '将跳转微信授权登录' + appName.value + '平台'
+		return '当前端暂不支持微信登录，请在微信小程序中打开'
+	})
+
+	function afterLogin(): void {
+		const pages = getCurrentPages()
+		if (pages.length > 1) {
+			uni.navigateBack({ delta: 1 })
+			return
+		}
+		uni.switchTab({ url: '/pages/mine/index' })
+	}
+
+	function goAfterH5Login(): void {
+		const target = getLoginRedirect()
+		clearLoginRedirect()
+		if (target !== '') {
+			const path = target.split('?')[0]
+			if ((TAB_ROUTES as readonly string[]).indexOf(path) >= 0) {
+				uni.switchTab({ url: path })
+			} else {
+				uni.reLaunch({ url: target })
+			}
+			return
+		}
+		afterLogin()
+	}
+
+	function showLoginError(e: unknown, fallback: string): void {
+		loggingIn.value = false
+		const message = apiErrorMessage(e, fallback)
+		errorText.value = message
+		uni.showToast({ title: message, icon: 'none' })
+	}
+
+	function onWechatLogin(): void {
+		if (loggingIn.value) return
+		loggingIn.value = true
+		errorText.value = ''
+		auth.loginByWechat().then((data) => {
+			loggingIn.value = false
+			userStore.setSession(data)
+			// 登录响应含 user/purchase；再取 GET /auth/me 刷新会员摘要
+			userStore.refreshMe({ toastError: false })
+			uni.showToast({ title: '登录成功', icon: 'success' })
+			afterLogin()
+		}).catch((e: unknown) => {
+			showLoginError(e, '登录失败，请重试')
+		})
+	}
+
+	function onH5Login(): void {
+		if (loggingIn.value) return
+		loggingIn.value = true
+		errorText.value = ''
+		auth.startH5Oauth().catch((e: unknown) => {
+			showLoginError(e, '发起微信授权失败，请重试')
+		})
+	}
+
+	function handleH5Callback(code: string, state: string): void {
+		if (loggingIn.value) return
+		loggingIn.value = true
+		errorText.value = ''
+		auth.completeH5Oauth(code, state).then((data) => {
+			loggingIn.value = false
+			userStore.setSession(data)
+			// 登录响应含 user/purchase；再取 GET /auth/me 刷新会员摘要
+			userStore.refreshMe({ toastError: false })
+			uni.showToast({ title: '登录成功', icon: 'success' })
+			goAfterH5Login()
+		}).catch((e: unknown) => {
+			showLoginError(e, '微信授权登录失败，请重试')
+		})
+	}
+
+	function onCancel(): void {
+		const pages = getCurrentPages()
+		if (pages.length > 1) {
+			uni.navigateBack({ delta: 1 })
+			return
+		}
+		uni.switchTab({ url: '/pages/index/index' })
+	}
+
+	onLoad((opts) => {
+		userStore.hydrate()
+		theme.load()
+		if (!isH5Oauth.value) return
+		const oauthError = opts && opts.oauth_error ? String(opts.oauth_error) : ''
+		if (oauthError !== '' && oauthError !== '0') {
+			errorText.value = '微信授权已取消或未完成，请重新授权'
+			return
+		}
+		const code = opts && opts.code ? String(opts.code) : ''
+		const state = opts && opts.state ? String(opts.state) : ''
+		if (code !== '' || state !== '') {
+			handleH5Callback(code, state)
+		}
+	})
+</script>
+
+<style>
+	.common-login-main {
+		padding-top: 100px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		width: 100%;
+		flex: 1;
+		background-color: #ffffff;
+	}
+	.mytop-box {
+		display: flex;
+		width: 100%;
+		height: 100%;
+		align-items: center;
+		flex-direction: column;
+		justify-content: center;
+	}
+	.mytop-avatar {
+		overflow: hidden;
+		width: 65px;
+		height: 65px;
+		border-radius: 50%;
+		box-shadow: 3px 3px 10px rgba(0, 0, 0, 0.2);
+	}
+	.mytop-avatar--empty {
+		background-color: #c0c4cc;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.mytop-username {
+		margin-top: 20px;
+	}
+	.mytop-username__txt {
+		font-size: 17.5px;
+		color: #3e3e40;
+	}
+	.desc {
+		margin-top: 20px;
+	}
+	.desc__txt {
+		font-size: 14px;
+		color: #8a8a8a;
+		text-align: center;
+	}
+	.login-mp {
+		width: 260px;
+		margin-top: 28px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.btn {
+		margin-top: 40px;
+		margin-bottom: 20px;
+		width: 260px;
+		height: 36px;
+		background-color: #fa7627;
+		border-radius: 18px;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.btn--off {
+		background-color: #f7b98d;
+	}
+	.btn__txt {
+		font-size: 14px;
+		color: #ffffff;
+	}
+	.login-error {
+		margin-top: 6px;
+		font-size: 13px;
+		color: var(--color-error);
+		text-align: center;
+	}
+	.login-guide {
+		width: 260px;
+		margin-top: 28px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.login-guide__box {
+		width: 100%;
+		padding: 14px 16px;
+		border-radius: 10px;
+		background-color: #f6f7f9;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.login-guide__title {
+		font-size: 15px;
+		color: #3e3e40;
+		font-weight: bold;
+	}
+	.login-guide__desc {
+		margin-top: 8px;
+		font-size: 13px;
+		color: #8a8a8a;
+		line-height: 19px;
+		text-align: center;
+	}
+	.cancel {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		padding-bottom: 20px;
+	}
+	.cancel__txt {
+		font-size: 14px;
+		color: #fa7627;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.common-login-main.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+</style>

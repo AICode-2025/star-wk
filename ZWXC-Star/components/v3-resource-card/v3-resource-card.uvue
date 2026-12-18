@@ -1,0 +1,281 @@
+<template>
+	<view class="v3-card" hover-class="v3-card--hover" @click="onTap">
+		<view class="v3-card-head">
+			<view class="v3-avatar" :class="thumbClass">
+				<ui-icon :name="iconName" :size="16" color="#ffffff" />
+			</view>
+			<view class="v3-head-main">
+				<text class="v3-cat">{{ typeLabel }}</text>
+				<text v-if="subTypeLabel !== ''" class="v3-sub">{{ subTypeLabel }}</text>
+			</view>
+			<view class="v3-tags">
+				<view class="v3-tag" :class="tierClass">
+					<text class="v3-tag-txt">{{ tierLabel }}</text>
+				</view>
+				<view v-if="formatText !== ''" class="v3-tag v3-tag--gray">
+					<text class="v3-tag-txt">{{ formatText }}</text>
+				</view>
+			</view>
+		</view>
+		<view class="v3-meta">
+			<text class="v3-meta-idx">{{ indexText }}</text>
+			<text v-if="dateText !== ''" class="v3-meta-date">{{ dateText }}</text>
+		</view>
+		<text class="v3-title">{{ item.title }}</text>
+		<text v-if="summaryText !== ''" class="v3-summary">{{ summaryText }}</text>
+		<view v-if="showDoc" class="v3-doc">
+			<view class="v3-doc-icon">
+				<text class="v3-doc-icon-txt">{{ docIconText }}</text>
+			</view>
+			<view class="v3-doc-main">
+				<text class="v3-doc-name">{{ item.title }}</text>
+				<text class="v3-doc-sub">{{ docSubText }}</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+	import type { ResourceListItem } from '../../types/resource'
+	import {
+		RESOURCE_SUBTYPE_LABELS,
+		formatDateOnly,
+		resourceTypeLabel,
+		tierKey,
+		tierText,
+		typeIconName,
+		typeThumbClass
+	} from '../../common/resourceMeta'
+
+	/** C 端 V3 信息流卡：分类行 + 标签 + 等宽序号/日期 + 标题 + 摘要 + 文档块。
+	 *  只读 openapi 公开字段；不含关注按钮与操作栏。 */
+	const props = defineProps<{
+		item: ResourceListItem
+		index?: number
+	}>()
+
+	const emit = defineEmits<{ (e: 'tap'): void }>()
+
+	const indexText = computed<string>(() => {
+		const n = (props.index === undefined ? 0 : props.index) + 1
+		return 'NO.' + (n < 10 ? '0' + String(n) : String(n))
+	})
+	const typeLabel = computed<string>(() => resourceTypeLabel(props.item.type))
+	const subTypeLabel = computed<string>(() => {
+		const sub = props.item.subtype
+		if (!sub) return ''
+		const label = RESOURCE_SUBTYPE_LABELS[sub]
+		return label === undefined ? '' : label
+	})
+	const thumbClass = computed<string>(() => {
+		// typeThumbClass 返回 v2-thumb--doc|code|media|link，这里映射为 V3 头像底色
+		const k = typeThumbClass(props.item.type).replace('v2-thumb--', '')
+		return 'v3-avatar--' + k
+	})
+	const iconName = computed<string>(() => {
+		const n = typeIconName(props.item.type)
+		return n === '' ? 'file-text' : n
+	})
+	const tierLabel = computed<string>(() => tierText(props.item))
+	const tierClass = computed<string>(() => 'v3-tag--' + tierKey(props.item))
+	const formatText = computed<string>(() => {
+		const f = props.item.format
+		return f ? String(f).toUpperCase() : ''
+	})
+	const summaryText = computed<string>(() => {
+		const s = props.item.summary || props.item.subtitle || ''
+		return String(s).replace(/\s+/g, ' ').trim()
+	})
+	const dateText = computed<string>(() => formatDateOnly(props.item.updated_at || props.item.created_at))
+	const showDoc = computed<boolean>(() => {
+		const t = props.item.type
+		return t === 'document' || t === 'template' || t === 'archive' || t === 'software' || t === 'dataset'
+	})
+	const DOC_ICON: Record<string, string> = {
+		document: 'DOC',
+		template: 'TPL',
+		archive: 'ZIP',
+		software: 'APP',
+		dataset: 'DATA'
+	}
+	const docIconText = computed<string>(() => DOC_ICON[props.item.type] || 'FILE')
+	const docSubText = computed<string>(() => {
+		const parts: string[] = []
+		if (formatText.value !== '') parts.push(formatText.value)
+		if (props.item.storage_kind === 'link_only') parts.push('外链资源')
+		else parts.push('站内文件')
+		if (dateText.value !== '') parts.push(dateText.value)
+		return parts.join(' · ')
+	})
+
+	function onTap(): void {
+		emit('tap')
+	}
+</script>
+
+<style>
+	.v3-card {
+		flex-direction: column;
+		padding: 13px 14px 14px 14px;
+		background-color: var(--v3-panel);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v3-line-2);
+	}
+	.v3-card--hover {
+		background-color: var(--v3-panel-2);
+	}
+	.v3-card-head {
+		flex-direction: row;
+		align-items: center;
+	}
+	.v3-avatar {
+		width: 32px;
+		height: 32px;
+		border-radius: 8px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		background-image: linear-gradient(140deg, var(--v3-thumb-other-a), var(--v3-thumb-other-b));
+	}
+	.v3-avatar--doc {
+		background-image: linear-gradient(140deg, var(--v3-thumb-doc-a), var(--v3-thumb-doc-b));
+	}
+	.v3-avatar--media {
+		background-image: linear-gradient(140deg, var(--v3-thumb-media-a), var(--v3-thumb-media-b));
+	}
+	.v3-avatar--code {
+		background-image: linear-gradient(140deg, var(--v3-thumb-code-a), var(--v3-thumb-code-b));
+	}
+	.v3-avatar--link {
+		background-image: linear-gradient(140deg, var(--v3-thumb-other-a), var(--v3-thumb-other-b));
+	}
+	.v3-head-main {
+		flex: 1;
+		flex-direction: column;
+		margin-left: 10px;
+		min-width: 0;
+	}
+	.v3-cat {
+		font-size: 13px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.v3-sub {
+		margin-top: 1px;
+		font-size: 10.5px;
+		color: var(--v3-muted);
+	}
+	.v3-tags {
+		flex-direction: row;
+		align-items: center;
+	}
+	.v3-tag {
+		padding: 1px 7px;
+		border-radius: 999px;
+		margin-left: 4px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.v3-tag--free {
+		background-color: var(--v3-primary-soft);
+	}
+	.v3-tag--member {
+		background-color: var(--v3-gold-soft);
+	}
+	.v3-tag--single {
+		background-color: var(--v3-amber-soft);
+	}
+	.v3-tag--gray {
+		background-color: var(--v3-panel-2);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+	}
+	.v3-tag-txt {
+		font-size: 10.5px;
+		color: var(--v3-text-2);
+	}
+	.v3-meta {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 8px;
+	}
+	.v3-meta-idx {
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.v3-meta-date {
+		margin-left: 8px;
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-muted);
+	}
+	.v3-title {
+		margin-top: 6px;
+		font-size: 15px;
+		font-weight: bold;
+		color: var(--v3-text);
+		line-height: 22px;
+	}
+	.v3-summary {
+		margin-top: 4px;
+		font-size: 13px;
+		line-height: 22px;
+		color: var(--v3-text-2);
+		overflow: hidden;
+	}
+	.v3-doc {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 10px;
+		padding: 9px 11px 9px 11px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 8px;
+		background-color: var(--v3-panel-2);
+	}
+	.v3-doc-icon {
+		width: 34px;
+		height: 34px;
+		border-radius: 7px;
+		background-color: var(--v3-primary-soft);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-primary-line);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.v3-doc-icon-txt {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		font-weight: bold;
+		color: var(--v3-primary-deep);
+	}
+	.v3-doc-main {
+		flex: 1;
+		flex-direction: column;
+		margin-left: 10px;
+		min-width: 0;
+	}
+	.v3-doc-name {
+		font-size: 12.5px;
+		font-weight: bold;
+		color: var(--v3-text);
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.v3-doc-sub {
+		margin-top: 2px;
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-muted);
+	}
+</style>

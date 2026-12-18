@@ -1,0 +1,20 @@
+<template>
+	<view class="ui-error uni-app-x-tokens">
+		<text class="ui-error-text">{{ text }}</text>
+		<text class="ui-error-action" @click="onRetry">重试</text>
+	</view>
+</template>
+<script setup lang="ts">
+	/** 参考源 u-modal / u-toast 的错误提示分支（接口失败后 toast 报错）；
+	 *  H5 侧对需要「重试」动作的失败态提供本组件，普通 toast 仍走 uni.showToast。
+	 */
+	const props = defineProps<{ text?: string }>()
+	const emit = defineEmits<{ (e: 'retry'): void }>()
+	const text = props.text || '加载失败'
+	function onRetry(): void { emit('retry') }
+</script>
+<style>
+	.ui-error { flex-direction: column; align-items: center; justify-content: center; padding: 40px 16px; }
+	.ui-error-text { font-size: var(--font-base); color: var(--color-text-tips); }
+	.ui-error-action { font-size: var(--font-base); color: var(--color-brand); margin-top: 16px; }
+</style>

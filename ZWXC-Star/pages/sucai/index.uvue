@@ -1,0 +1,528 @@
+<template>
+	<pc-shell>
+	<view class="su-page v3-tokens" :class="isPc ? 'su-page--pc' : ''">
+		<view class="su-wrap" :class="isPc ? 'su-wrap--pc' : ''">
+			<!-- 页头：素材库入口（分类导航优先，区别于首页的混排信息流） -->
+			<view class="su-head" :style="'padding-top:' + (statusBarHeight + 6) + 'px;'">
+				<view class="su-head-main">
+					<text class="su-kicker">STAR LIBRARY · COLLECTION</text>
+					<text class="su-h1">素材库</text>
+					<text class="su-sub">共 {{ total }} 份资源 · 按分类浏览全部免费素材</text>
+				</view>
+			</view>
+
+			<!-- 搜索入口：复用 pages/search/index 的搜索页 -->
+			<view class="su-search-row">
+				<view class="su-searchbar" @click="goSearch">
+					<ui-icon name="search" :size="15" color="#8b9a91" />
+					<text class="su-search-ph">搜索素材标题、关键词</text>
+				</view>
+			</view>
+
+			<!-- 两级分类（由首页整体移到本页） -->
+			<view class="su-block">
+				<view class="su-block-head">
+					<text class="su-block-idx">01</text>
+					<text class="su-block-name">分类</text>
+				</view>
+				<scroll-view class="su-scroll" scroll-x>
+					<view class="su-chip-row">
+						<view class="su-chip" :class="selectedRootId === 0 ? 'su-chip--on' : ''" @click="selectRoot(0)">
+							<text class="su-chip-txt" :class="selectedRootId === 0 ? 'su-chip-txt--on' : ''">全部</text>
+						</view>
+						<view
+							v-for="cat in categories"
+							:key="cat.category_id"
+							class="su-chip"
+							:class="selectedRootId === cat.category_id ? 'su-chip--on' : ''"
+							@click="selectRoot(cat.category_id)"
+						>
+							<text class="su-chip-txt" :class="selectedRootId === cat.category_id ? 'su-chip-txt--on' : ''">{{ cat.name }}</text>
+						</view>
+					</view>
+				</scroll-view>
+				<scroll-view v-if="subCategories.length > 0" class="su-scroll su-scroll--sub" scroll-x>
+					<view class="su-chip-row">
+						<view class="su-chip su-chip--sub" :class="selectedSubId === 0 ? 'su-chip--on' : ''" @click="selectSub(0)">
+							<text class="su-chip-txt" :class="selectedSubId === 0 ? 'su-chip-txt--on' : ''">全部</text>
+						</view>
+						<view
+							v-for="sub in subCategories"
+							:key="sub.category_id"
+							class="su-chip su-chip--sub"
+							:class="selectedSubId === sub.category_id ? 'su-chip--on' : ''"
+							@click="selectSub(sub.category_id)"
+						>
+							<text class="su-chip-txt" :class="selectedSubId === sub.category_id ? 'su-chip-txt--on' : ''">{{ sub.name }}</text>
+						</view>
+					</view>
+				</scroll-view>
+			</view>
+
+			<!-- 类型 + 排序 -->
+			<view class="su-block">
+				<view class="su-block-head">
+					<text class="su-block-idx">02</text>
+					<text class="su-block-name">类型</text>
+					<view class="su-sort" @click="toggleSort">
+						<text class="su-sort-txt">{{ sortLabel }}</text>
+					</view>
+				</view>
+				<scroll-view class="su-scroll" scroll-x>
+					<view class="su-chip-row">
+						<view
+							v-for="opt in typeOptions"
+							:key="opt.value"
+							class="su-chip"
+							:class="selectedType === opt.value ? 'su-chip--on' : ''"
+							@click="selectType(opt.value)"
+						>
+							<text class="su-chip-txt" :class="selectedType === opt.value ? 'su-chip-txt--on' : ''">{{ opt.label }}</text>
+						</view>
+					</view>
+				</scroll-view>
+			</view>
+
+			<!-- 最新列表 -->
+			<view class="su-panel">
+				<view v-if="loading && list.length === 0" class="su-state">
+					<ui-skeleton :rows="8" />
+				</view>
+				<view v-else-if="errorText !== '' && list.length === 0" class="su-state">
+					<ui-error :text="errorText" @retry="reload" />
+				</view>
+				<view v-else-if="list.length === 0" class="su-state">
+					<ui-empty mode="search" text="该分类下暂无素材" />
+					<view class="su-state-action" @click="resetFilters">
+						<text class="su-state-action-txt">重置筛选</text>
+					</view>
+				</view>
+				<view v-else class="su-rows">
+					<v3-resource-card
+						v-for="(item, index) in list"
+						:key="item.resource_id"
+						:item="item"
+						:index="(page - 1) * PAGE_SIZE + index"
+						@tap="goDetail(item.resource_id)"
+					/>
+				</view>
+				<view v-if="list.length > 0" class="su-loadmore">
+					<ui-loadmore
+						:status="loadStatus"
+						:icon="true"
+						:line="true"
+						loadmoreText="加载更多"
+						loadingText="加载中..."
+						nomoreText="没有更多了"
+						@loadmore="loadMore"
+					/>
+				</view>
+			</view>
+		</view>
+
+		<app-tabbar v-if="!isPc" :active="1" :placeholder="true" />
+	</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** 素材页（tabBar 第 2 项）：分类导航优先的素材浏览入口。
+	 *  与首页的区别：首页是「hero 推荐位 + 素材/资讯 2:1 混排」的信息流；
+	 *  本页承接从首页移出的两级分类，只做 分类 + 类型 + 排序 的浏览与最新列表，不复制首页信息流。
+	 *  数据源：GET /resources、GET /categories/tree（openapi.yaml 公开字段）。
+	 */
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow, onPullDownRefresh, onReachBottom, onResize } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import AppTabbar from '../../components/app-tabbar/app-tabbar.uvue'
+	import V3ResourceCard from '../../components/v3-resource-card/v3-resource-card.uvue'
+	import { listResources, type ResourceListParams } from '../../api/resource'
+	import { getCategoryTree } from '../../api/category'
+	import { usePc } from '../../common/usePc'
+	import { hideNativeTabbar } from '../../common/tabbar'
+	import type { CategoryTreeNode, ResourceListItem, ResourceSort, ResourceType } from '../../types/resource'
+
+	const PAGE_SIZE = 20
+
+	/** 类型筛选：取值与 openapi ResourceType 一致 */
+	const typeOptions: { value: string; label: string }[] = [
+		{ value: '', label: '全部' },
+		{ value: 'image', label: '图文' },
+		{ value: 'video', label: '视频' },
+		{ value: 'audio', label: '音频' },
+		{ value: 'document', label: '文档' },
+		{ value: 'pan', label: '网盘' }
+	]
+
+	const { isPc } = usePc()
+	const statusBarHeight = ref<number>(0)
+	const categories = ref<CategoryTreeNode[]>([])
+	/** 两级分类：selectedRootId 一级，selectedSubId 二级（0 = 该级全部） */
+	const selectedRootId = ref<number>(0)
+	const selectedSubId = ref<number>(0)
+	const selectedType = ref<string>('')
+	const sort = ref<ResourceSort>('created_at:desc')
+
+	const list = ref<ResourceListItem[]>([])
+	const total = ref<number>(0)
+	const page = ref<number>(1)
+	const loading = ref<boolean>(false)
+	const loadStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const errorText = ref<string>('')
+
+	/** 请求序号：快速切换筛选时丢弃过期响应 */
+	let requestSeq = 0
+
+	const subCategories = computed<CategoryTreeNode[]>(() => {
+		if (selectedRootId.value === 0) return []
+		for (let i = 0; i < categories.value.length; i++) {
+			const c = categories.value[i]
+			if (c.category_id === selectedRootId.value) {
+				return Array.isArray(c.children) ? c.children : []
+			}
+		}
+		return []
+	})
+
+	/** 传给接口的分类 id：二级优先，其次一级 */
+	const activeCategoryId = computed<number>(() => {
+		return selectedSubId.value > 0 ? selectedSubId.value : selectedRootId.value
+	})
+
+	const sortLabel = computed<string>(() => (sort.value === 'updated_at:desc' ? '按更新' : '按最新'))
+
+	function buildParams(): ResourceListParams {
+		const params: ResourceListParams = {
+			page: page.value,
+			page_size: PAGE_SIZE,
+			sort: sort.value
+		}
+		if (activeCategoryId.value > 0) params.category_id = activeCategoryId.value
+		if (selectedType.value !== '') params.type = selectedType.value as ResourceType
+		return params
+	}
+
+	function loadList(reset: boolean): void {
+		if (!reset && (loading.value || loadStatus.value === 'nomore')) return
+		const seq = reset ? ++requestSeq : requestSeq
+		if (reset) {
+			page.value = 1
+			list.value = []
+			total.value = 0
+			errorText.value = ''
+		}
+		loading.value = true
+		loadStatus.value = 'loading'
+		listResources(buildParams())
+			.then((res) => {
+				if (seq !== requestSeq) return
+				if (reset) list.value = res.list
+				else list.value = list.value.concat(res.list)
+				total.value = res.total
+				const loaded = list.value.length
+				if (res.list.length < PAGE_SIZE || loaded >= res.total) {
+					loadStatus.value = 'nomore'
+				} else {
+					loadStatus.value = 'loadmore'
+					page.value = res.page + 1
+				}
+				errorText.value = ''
+			})
+			.catch((err: unknown) => {
+				if (seq !== requestSeq) return
+				if (reset) list.value = []
+				errorText.value = err instanceof Error ? err.message : '加载失败'
+				loadStatus.value = 'loadmore'
+			})
+			.finally(() => {
+				if (seq !== requestSeq) return
+				loading.value = false
+			})
+	}
+
+	function loadCategories(): void {
+		getCategoryTree({ toastError: false })
+			.then((res) => { categories.value = Array.isArray(res) ? res : [] })
+			.catch(() => {})
+	}
+
+	function reload(): void {
+		loadList(true)
+	}
+
+	function loadMore(): void {
+		loadList(false)
+	}
+
+	function selectRoot(id: number): void {
+		if (selectedRootId.value === id) return
+		selectedRootId.value = id
+		selectedSubId.value = 0
+		loadList(true)
+	}
+
+	function selectSub(id: number): void {
+		if (selectedSubId.value === id) return
+		selectedSubId.value = id
+		loadList(true)
+	}
+
+	function selectType(value: string): void {
+		if (selectedType.value === value) return
+		selectedType.value = value
+		loadList(true)
+	}
+
+	function toggleSort(): void {
+		sort.value = sort.value === 'created_at:desc' ? 'updated_at:desc' : 'created_at:desc'
+		loadList(true)
+	}
+
+	function resetFilters(): void {
+		const changed = selectedRootId.value !== 0 || selectedSubId.value !== 0 || selectedType.value !== '' || sort.value !== 'created_at:desc'
+		selectedRootId.value = 0
+		selectedSubId.value = 0
+		selectedType.value = ''
+		sort.value = 'created_at:desc'
+		if (changed) loadList(true)
+	}
+
+	function goSearch(): void {
+		uni.navigateTo({ url: '/pages/search/index' })
+	}
+
+	function goDetail(resourceId: number): void {
+		if (!resourceId) return
+		uni.navigateTo({ url: '/pages/sucai/detail?id=' + resourceId })
+	}
+
+	onLoad(() => {
+		try {
+			const info = uni.getWindowInfo()
+			statusBarHeight.value = Number(info.statusBarHeight || 0)
+		} catch (e) {
+			statusBarHeight.value = 0
+		}
+		loadCategories()
+		loadList(true)
+	})
+
+	onShow(() => {
+		hideNativeTabbar()
+	})
+
+	onResize((options) => {
+		isPc.value = options.size.windowWidth >= 1280
+	})
+
+	onPullDownRefresh(() => {
+		loadCategories()
+		loadList(true)
+		uni.stopPullDownRefresh()
+	})
+
+	onReachBottom(() => {
+		loadMore()
+	})
+</script>
+
+<style>
+	.su-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v3-bg);
+	}
+	.su-page--pc {
+		align-items: center;
+	}
+	.su-wrap {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 14px 80px 14px;
+	}
+	.su-wrap--pc {
+		max-width: 720px;
+		align-self: center;
+	}
+
+	/* 页头 */
+	.su-head {
+		flex-direction: row;
+		align-items: flex-end;
+		justify-content: space-between;
+		padding-bottom: 10px;
+	}
+	.su-head-main {
+		flex-direction: column;
+		flex: 1;
+	}
+	.su-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		letter-spacing: 1.4px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.su-h1 {
+		margin-top: 2px;
+		font-size: 19px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.su-sub {
+		margin-top: 2px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+
+	/* 搜索入口 */
+	.su-search-row {
+		flex-direction: row;
+		align-items: center;
+		margin-bottom: 10px;
+	}
+	.su-searchbar {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		height: 36px;
+		padding: 0 12px 0 12px;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 8px;
+	}
+	.su-search-ph {
+		margin-left: 8px;
+		font-size: 13px;
+		color: var(--v3-muted);
+	}
+
+	/* 分类 / 类型块 */
+	.su-block {
+		flex-direction: column;
+		margin-bottom: 10px;
+	}
+	.su-block-head {
+		flex-direction: row;
+		align-items: center;
+		padding: 4px 0 6px 0;
+	}
+	.su-block-idx {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.su-block-name {
+		margin-left: 6px;
+		font-size: 13px;
+		font-weight: bold;
+		color: var(--v3-text);
+		flex: 1;
+	}
+	.su-sort {
+		flex-direction: row;
+		align-items: center;
+		height: 26px;
+		padding: 0 10px 0 10px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 13px;
+		background-color: var(--v3-panel);
+	}
+	.su-sort-txt {
+		font-size: 11px;
+		color: var(--v3-text-2);
+	}
+	.su-scroll {
+		width: 100%;
+		flex-direction: row;
+	}
+	.su-scroll--sub {
+		margin-top: 6px;
+	}
+	.su-chip-row {
+		flex-direction: row;
+	}
+	.su-chip {
+		flex-direction: row;
+		align-items: center;
+		height: 30px;
+		margin-right: 8px;
+		padding: 0 12px 0 12px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 15px;
+		background-color: var(--v3-panel);
+	}
+	.su-chip--sub {
+		height: 26px;
+		border-radius: 13px;
+		background-color: var(--v3-panel-2);
+	}
+	.su-chip--on {
+		background-color: var(--v3-primary-soft);
+		border-color: var(--v3-primary-line);
+	}
+	.su-chip-txt {
+		font-size: 12px;
+		color: var(--v3-text-2);
+	}
+	.su-chip-txt--on {
+		color: var(--v3-primary-deep);
+		font-weight: bold;
+	}
+
+	/* 列表面板 */
+	.su-panel {
+		width: 100%;
+		flex-direction: column;
+		margin-top: 4px;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 14px;
+		overflow: hidden;
+	}
+	.su-state {
+		flex-direction: column;
+		align-items: center;
+		padding: 40px 16px;
+	}
+	.su-state-action {
+		flex-direction: row;
+		align-items: center;
+		height: 32px;
+		margin-top: 12px;
+		padding: 0 16px 0 16px;
+		border-radius: 16px;
+		background-color: var(--v3-primary-soft);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-primary-line);
+	}
+	.su-state-action-txt {
+		font-size: 12px;
+		color: var(--v3-primary-deep);
+	}
+	.su-rows {
+		width: 100%;
+		flex-direction: column;
+	}
+	.su-loadmore {
+		height: 44px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+</style>

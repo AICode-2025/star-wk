@@ -1,0 +1,155 @@
+<template>
+	<!-- 用户协议（平台通用条款模板，【】内为运营主体待填占位）
+	     结构：模板提示条 → 协议白卡 → 各章节（标题 + 段落） -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="agreement uni-app-x-tokens">
+		<view class="notice">
+			<text class="notice__txt">本页为平台通用条款模板，文中【】标注内容（运营主体、联系方式、备案号、管辖地等）需由运营主体在正式上线前补充完整。</text>
+		</view>
+
+		<view class="card">
+			<text class="doc__title">星辰微库用户协议</text>
+			<text class="doc__meta">更新日期：【更新日期】</text>
+			<text class="doc__meta">生效日期：【生效日期】</text>
+			<text class="doc__lead">欢迎使用星辰微库。本协议是你与本平台运营主体【运营主体名称】之间就使用本平台服务所订立的协议。请你完整阅读并理解本协议全部内容，特别是免除或限制责任的条款；你注册、登录或使用本平台服务，即视为你已同意本协议。</text>
+
+			<view v-for="sec in sections" :key="sec.title" class="sec">
+				<text class="sec__title">{{ sec.title }}</text>
+				<text v-for="(item, idx) in sec.items" :key="idx" class="sec__body">{{ item }}</text>
+			</view>
+
+			<view class="sec">
+				<text class="sec__title">六、协议更新与联系方式</text>
+				<text class="sec__body">1. 本协议内容可能根据法律法规与业务调整而更新，更新后我们会在应用内公告或弹窗提示，并更新「更新日期」。</text>
+				<text class="sec__body">2. 更新后你继续使用本平台服务，即视为接受更新后的协议；如不同意，请停止使用并可申请注销账号。</text>
+				<text class="sec__body">3. 运营主体：【运营主体名称】；联系地址：【注册地址】；客服邮箱：【客服邮箱】；客服电话：【客服电话】；备案号：【ICP备案号】。</text>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	interface Sec {
+		title: string
+		items: string[]
+	}
+
+	const sections: Sec[] = [
+		{
+			title: '一、服务内容',
+			items: [
+				'1. 本平台为数字内容与知识付费服务平台，向你提供素材、文档、音频、视频等内容的浏览、检索、收藏与付费解锁服务，以及会员权益、积分与创作者内容相关服务。',
+				'2. 平台可根据运营需要新增、调整或下线部分功能与服务，调整后的功能以应用内实际展示为准。',
+				'3. 平台上部分内容由创作者上传，平台仅提供信息存储空间与展示服务，不对该内容的准确性、完整性与合法性作出保证。'
+			]
+		},
+		{
+			title: '二、账号规则',
+			items: [
+				'1. 你应使用真实、有效的信息注册账号，并对账号项下发生的全部行为负责。',
+				'2. 账号仅限你本人使用，不得出借、出租、转让或出售；因账号保管不当造成的损失由你自行承担。',
+				'3. 你不得利用本平台发布违法、侵权、虚假、暴力、色情或违背公序良俗的内容，不得使用技术手段批量抓取、下载、复制或传播平台内容。',
+				'4. 如你违反本协议或相关规则，平台有权视情节采取警告、删除内容、限制功能、暂停或终止服务等措施，并保留追究法律责任的权利。',
+				'5. 你可以通过「设置-账号注销」申请注销账号，注销条件与数据处理规则见《账号注销说明》。'
+			]
+		},
+		{
+			title: '三、虚拟内容与会员',
+			items: [
+				'1. 平台提供的数字内容、积分、卡密、会员权益等均属虚拟商品，购买或开通后不支持无理由退款，具体规则见《退款说明》。',
+				'2. 会员权益以购买时页面展示的权益说明为准，服务期限自权益开通成功时起算。',
+				'3. 积分、卡密等权益不具有法定货币属性，不可提现、不可转让，其获取与使用以活动规则为准。',
+				'4. 因平台原因导致已付费内容无法正常使用的，我们将协助补发或按《退款说明》处理。'
+			]
+		},
+		{
+			title: '四、知识产权',
+			items: [
+				'1. 本平台的界面设计、程序代码、商标、文字与图形标识等知识产权归平台或相关权利人所有。',
+				'2. 创作者上传的内容，其知识产权归创作者或原权利人所有；平台在提供服务所必需的范围内获得存储、展示与推广的授权。',
+				'3. 你仅可在授权范围内使用已解锁的内容，不得复制、转售、二次分发或用于商业用途。',
+				'4. 如你认为平台内容侵犯你的合法权益，可通过【侵权投诉邮箱】提交权属证明与侵权说明，我们将依法处理。'
+			]
+		},
+		{
+			title: '五、免责与争议解决',
+			items: [
+				'1. 因不可抗力、网络故障、设备故障或第三方服务（支付、短信、云服务等）异常导致服务中断或数据延迟的，我们将尽力恢复，但在法律允许范围内不承担由此产生的间接损失。',
+				'2. 平台对用户自行上传内容的真实性、准确性、合法性不作保证，因使用该内容产生的风险由使用者自行承担。',
+				'3. 本协议的订立、履行与解释适用中华人民共和国法律。',
+				'4. 因本协议产生的争议，双方应友好协商解决；协商不成的，任何一方可向【管辖法院所在地】有管辖权的人民法院提起诉讼。',
+				'5. 本协议部分条款被认定无效或不可执行的，不影响其他条款的效力。'
+			]
+		}
+	]
+</script>
+
+<style>
+	.agreement {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+		padding: 12px;
+		padding-bottom: 24px;
+	}
+	.notice {
+		flex-direction: column;
+		margin-bottom: 8px;
+		padding: 10px 12px;
+		border-radius: var(--radius-md);
+		background-color: var(--color-warning-light);
+	}
+	.notice__txt {
+		font-size: var(--font-sm);
+		line-height: 20px;
+		color: var(--color-warning-dark);
+	}
+	.card {
+		flex-direction: column;
+		padding: 16px 14px;
+		border-radius: var(--radius-lg);
+		background-color: var(--color-bg-card);
+	}
+	.doc__title {
+		font-size: var(--font-lg);
+		font-weight: bold;
+		color: var(--color-text-333);
+	}
+	.doc__meta {
+		margin-top: 6px;
+		font-size: var(--font-sm);
+		color: var(--color-text-b5);
+	}
+	.doc__lead {
+		margin-top: 12px;
+		font-size: var(--font-base);
+		line-height: 24px;
+		color: var(--color-text-content);
+	}
+	.sec {
+		flex-direction: column;
+		margin-top: 16px;
+	}
+	.sec__title {
+		font-size: var(--font-md);
+		font-weight: bold;
+		color: var(--color-text-333);
+	}
+	.sec__body {
+		margin-top: 8px;
+		font-size: var(--font-base);
+		line-height: 24px;
+		color: var(--color-text-content);
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.agreement.is-pc {
+		max-width: 900px;
+		min-height: calc(100vh - 138px);
+		margin: 0 auto;
+		padding: 24px;
+	}
+</style>

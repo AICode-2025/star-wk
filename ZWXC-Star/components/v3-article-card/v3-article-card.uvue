@@ -1,0 +1,192 @@
+<template>
+	<view class="v3a-card" hover-class="v3a-card--hover" @click="onTap">
+		<view class="v3a-head">
+			<view class="v3a-avatar" :class="item.type === 'weekly' ? 'v3a-avatar--weekly' : 'v3a-avatar--article'">
+				<ui-icon :name="iconName" :size="16" color="#ffffff" />
+			</view>
+			<view class="v3a-head-main">
+				<text class="v3a-cat">{{ typeLabel }}</text>
+				<text v-if="subText !== ''" class="v3a-sub">{{ subText }}</text>
+			</view>
+			<view class="v3a-tags">
+				<view v-for="(t, i) in tagList" :key="i" class="v3a-tag">
+					<text class="v3a-tag-txt">{{ t }}</text>
+				</view>
+			</view>
+		</view>
+		<view class="v3a-meta">
+			<text class="v3a-meta-idx">{{ indexText }}</text>
+			<text v-if="dateText !== ''" class="v3a-meta-date">{{ dateText }}</text>
+			<text v-if="periodText !== ''" class="v3a-meta-date">{{ periodText }}</text>
+		</view>
+		<text class="v3a-title">{{ item.title }}</text>
+		<text v-if="summaryText !== ''" class="v3a-summary">{{ summaryText }}</text>
+		<image v-if="coverUrl !== ''" class="v3a-cover" :src="coverUrl" mode="aspectFill" />
+		<view class="v3a-foot">
+			<text class="v3a-foot-txt">{{ moreText }}</text>
+			<ui-icon name="arrow-right" :size="12" color="#12604a" />
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+	import { assetUrl } from '../../stores/theme'
+	import { formatDateOnly } from '../../common/resourceMeta'
+	import { formatPeriodText, visibleTags } from '../../common/article'
+	import type { ArticleListItem } from '../../types/article'
+
+	/** C 端资讯/周报卡：复用 V3 令牌与 v3-resource-card 视觉（头部信息 + 标签 + 等宽序号/日期 + 标题 + 摘要）。
+	 *  只读 openapi.yaml 公开字段；周报额外展示期号与覆盖周期。 */
+	const props = defineProps<{
+		item: ArticleListItem
+		index?: number
+	}>()
+
+	const emit = defineEmits<{ (e: 'tap'): void }>()
+
+	const indexText = computed<string>(() => {
+		const n = (props.index === undefined ? 0 : props.index) + 1
+		return 'NO.' + (n < 10 ? '0' + String(n) : String(n))
+	})
+	const isWeekly = computed<boolean>(() => props.item.type === 'weekly')
+	const typeLabel = computed<string>(() => (isWeekly.value ? '周报' : '资讯'))
+	const iconName = computed<string>(() => (isWeekly.value ? 'file-text' : 'file-text'))
+	const subText = computed<string>(() => {
+		if (!isWeekly.value) return ''
+		const issue = props.item.issue_no
+		return issue ? String(issue) : ''
+	})
+	const tagList = computed<string[]>(() => visibleTags(props.item.tags, 2))
+	const dateText = computed<string>(() => formatDateOnly(props.item.published_at))
+	const periodText = computed<string>(() => {
+		if (!isWeekly.value) return ''
+		const p = formatPeriodText(props.item.period_start, props.item.period_end)
+		return p !== '' ? p : ''
+	})
+	const summaryText = computed<string>(() => {
+		const s = props.item.summary || ''
+		return String(s).replace(/\s+/g, ' ').trim()
+	})
+	const coverUrl = computed<string>(() => assetUrl(String(props.item.cover_url || '')))
+	const moreText = computed<string>(() => (isWeekly.value ? '查看周报' : '阅读全文'))
+
+	function onTap(): void {
+		emit('tap')
+	}
+</script>
+
+<style>
+	.v3a-card {
+		flex-direction: column;
+		padding: 13px 14px 14px 14px;
+		background-color: var(--v3-panel);
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v3-line-2);
+	}
+	.v3a-card--hover {
+		background-color: var(--v3-panel-2);
+	}
+	.v3a-head {
+		flex-direction: row;
+		align-items: center;
+	}
+	.v3a-avatar {
+		width: 32px;
+		height: 32px;
+		border-radius: 8px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		background-image: linear-gradient(140deg, var(--v3-thumb-doc-a), var(--v3-thumb-doc-b));
+	}
+	.v3a-avatar--weekly {
+		background-image: linear-gradient(140deg, var(--v3-gold), var(--v3-gold-line));
+	}
+	.v3a-avatar--article {
+		background-image: linear-gradient(140deg, var(--v3-thumb-code-a), var(--v3-thumb-code-b));
+	}
+	.v3a-head-main {
+		flex: 1;
+		flex-direction: column;
+		margin-left: 10px;
+		min-width: 0;
+	}
+	.v3a-cat {
+		font-size: 13px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.v3a-sub {
+		margin-top: 1px;
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-gold);
+	}
+	.v3a-tags {
+		flex-direction: row;
+		align-items: center;
+	}
+	.v3a-tag {
+		padding: 1px 7px;
+		border-radius: 999px;
+		margin-left: 4px;
+		flex-direction: row;
+		align-items: center;
+		background-color: var(--v3-primary-soft);
+	}
+	.v3a-tag-txt {
+		font-size: 10.5px;
+		color: var(--v3-text-2);
+	}
+	.v3a-meta {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 8px;
+	}
+	.v3a-meta-idx {
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.v3a-meta-date {
+		margin-left: 8px;
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-muted);
+	}
+	.v3a-title {
+		margin-top: 6px;
+		font-size: 15px;
+		font-weight: bold;
+		color: var(--v3-text);
+		line-height: 22px;
+	}
+	.v3a-summary {
+		margin-top: 4px;
+		font-size: 13px;
+		line-height: 22px;
+		color: var(--v3-text-2);
+		overflow: hidden;
+	}
+	.v3a-cover {
+		width: 100%;
+		height: 140px;
+		margin-top: 10px;
+		border-radius: 8px;
+		background-color: var(--v3-panel-2);
+	}
+	.v3a-foot {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 10px;
+	}
+	.v3a-foot-txt {
+		font-size: 11px;
+		color: var(--v3-primary-deep);
+		margin-right: 4px;
+	}
+</style>

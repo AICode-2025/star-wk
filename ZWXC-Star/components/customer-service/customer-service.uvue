@@ -1,0 +1,150 @@
+<template>
+	<!-- 等价参考源 components/customer-service：
+	     service_type 1=内置二维码 2=微信客服 3=拨打电话，浮标 fixed bottom:100px right:20px 40x40 圆形 -->
+	<view class="customer-service">
+		<!-- 参照 service_type：1=内置二维码(e0) / 2=微信会话(contact) / 3=拨号(phoneCall) -->
+		<view v-if="service_type === 1" class="cs-btn" :style="btnStyle" @click="e0">
+			<ui-icon name="kefu-ermai" :size="16" :color="iconColor" />
+		</view>
+		<view v-else-if="service_type === 2" class="cs-btn" :style="btnStyle" @click="onContact">
+			<ui-icon name="kefu-ermai" :size="16" :color="iconColor" />
+		</view>
+		<view v-else-if="service_type === 3" class="cs-btn" :style="btnStyle" @click="phoneCall">
+			<ui-icon name="kefu-ermai" :size="16" :color="iconColor" />
+		</view>
+		<view v-if="showServiceQrcode" class="cs-mask" @click="e1">
+			<view class="cs-dialog" @click="stop">
+				<image v-if="qrcode !== ''" class="cs-qrcode" :src="qrcode" mode="widthFix" show-menu-by-longpress />
+				<text class="cs-tip">长按识别二维码添加客服</text>
+				<view class="cs-close" :style="btnStyle" @click="e1">
+					<text class="cs-close-txt" :style="closeTxtStyle">关闭二维码</text>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	/** 等价参考源 components/customer-service：
+	 * 参照 props(miniprogramConfig/myStyle) 页面未传时走全局 theme store 兜底；
+	 * 参照内联事件 e0=显示二维码、e1=关闭、phoneCall=拨号、getMiniConfig=读取 KV。
+	 * service_type==2 参照 open-type="contact"，H5/App 无此能力，退化为提示（平台差异）。
+	 */
+	import { computed, ref } from 'vue'
+	import UiIcon from '../ui-icon/ui-icon.uvue'
+	import { useThemeStore, assetUrl } from '../../stores/theme'
+
+	const props = defineProps<{
+		miniprogramConfig?: Array<{ name?: string; data?: unknown }> | null
+		myStyle?: Record<string, unknown> | null
+	}>()
+
+	const theme = useThemeStore()
+	const showServiceQrcode = ref<boolean>(false)
+	const service_qrcode = ref<string>('')
+	const service_type = ref<number>(1)
+	const service_mobilephone = ref<string>('')
+
+	function getMiniConfig(): void {
+		const cfg = props.miniprogramConfig
+		if (cfg !== undefined && cfg !== null) {
+			cfg.forEach((row) => {
+				const name = row && row.name
+				const data = row ? row.data : undefined
+				if (name === 'service_qrcode') service_qrcode.value = String(data || '')
+				else if (name === 'service_type') service_type.value = Number(data)
+				else if (name === 'service_mobilephone') service_mobilephone.value = String(data || '')
+			})
+		} else {
+			service_type.value = theme.mpNum('service_type', 1)
+			service_qrcode.value = theme.mp('service_qrcode')
+			service_mobilephone.value = theme.mp('service_mobilephone')
+		}
+	}
+	getMiniConfig()
+
+	const qrcode = computed<string>(() => service_qrcode.value ? assetUrl(service_qrcode.value) : '')
+	const styleVal = (key: string, fallback: string): string => {
+		const s = props.myStyle
+		if (s && s[key] !== undefined && s[key] !== null && String(s[key]) !== '') return String(s[key])
+		return theme.s(key, fallback)
+	}
+	const btnStyle = computed<string>(() => {
+		const bg = styleVal('c_back2top_background', '#ffffff')
+		const color = styleVal('c_back2top_text', '#606266')
+		return `background-color:${bg};color:${color};width:40px;height:40px;border-radius:50%;`
+	})
+	const closeTxtStyle = computed<string>(() => 'color:' + styleVal('c_back2top_text', '#606266') + ';')
+	const iconColor = computed<string>(() => styleVal('c_back2top_text', '#606266'))
+
+	function stop(): void {}
+	function e0(): void { showServiceQrcode.value = true }
+	function e1(): void { showServiceQrcode.value = false }
+	function closeQrcode(): void { e1() }
+	/** 参照 phoneCall：uni.makePhoneCall（平台适配，非 wx.*） */
+	function phoneCall(): void {
+		if (service_mobilephone.value !== '') uni.makePhoneCall({ phoneNumber: service_mobilephone.value })
+	}
+	function onContact(): void {
+		// 参照 open-type="contact" 仅微信小程序支持，H5/App 无等价能力，退化为提示
+		uni.showToast({ title: '请在微信小程序内联系客服', icon: 'none' })
+	}
+</script>
+
+<style>
+	.customer-service {
+		position: fixed;
+		bottom: 100px;
+		right: 20px;
+		width: 40px;
+		height: 40px;
+		z-index: 9;
+	}
+	.cs-btn {
+		width: 40px;
+		height: 40px;
+		border-radius: 20px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+	}
+	.cs-mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.7);
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		z-index: 100;
+	}
+	.cs-dialog {
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.cs-qrcode {
+		width: 220px;
+		border-radius: 15px;
+	}
+	.cs-tip {
+		font-size: 14px;
+		color: #ffffff;
+		margin-top: 12px;
+	}
+	.cs-close {
+		margin-top: 16px;
+		height: 48px;
+		padding: 0 24px;
+		border-radius: 25px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.cs-close-txt {
+		font-size: 16px;
+	}
+</style>

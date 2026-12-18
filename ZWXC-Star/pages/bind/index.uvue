@@ -1,0 +1,207 @@
+<template>
+	<!-- 扫码绑定：1:1 复刻参考源 pages/common/bind（bind.wxml 20 行 / bind.wxss）
+	     场景：web 端生成绑定小程序码，携带 scene=username&password，扫码进入本页确认绑定。 -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="common-login-main uni-app-x-tokens">
+		<view class="mytop-box">
+			<image v-if="headimg !== ''" class="mytop-avatar" :src="headimg" mode="aspectFill"></image>
+			<view v-else class="mytop-avatar mytop-avatar--empty">
+				<ui-icon name="account" :size="36" color="#FFFFFF"></ui-icon>
+			</view>
+			<view class="mytop-username">
+				<text class="mytop-username__txt">{{ nickname }}</text>
+			</view>
+			<view class="desc">
+				<text class="desc__txt">账号{{ username }}与您的微信绑定</text>
+			</view>
+		</view>
+
+		<view class="btn" @click="onBind">
+			<text class="btn__txt">确认绑定</text>
+		</view>
+		<view class="cancel" @click="onCancel">
+			<text class="cancel__txt">取消</text>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	/** 参考源 pages/common/bind.js：onLoad 里从 query.scene 取 `username&password`（decodeURIComponent 后 split("&")），
+	 * 并立即 updateQrcodeBindStatus({username,status:1})；scene 缺失时 toast
+	 * 「扫码绑定出错，请在web端刷新小程序码」5 秒。确认后 qrcodeBind(...) → status==200 时写 storage 并 reLaunch 首页；
+	 * 取消走 updateQrcodeBindStatus({username,status:-2}) 后 reLaunch 首页。 */
+	import { ref, computed } from 'vue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import { useUserStore } from '../../stores/user'
+	import { assetUrl } from '../../stores/theme'
+	import { qrcodeBind, updateQrcodeBindStatus } from '../../api/user'
+
+	const userStore = useUserStore()
+
+	const username = ref<string>('')
+	const password = ref<string>('')
+	const nickName = ref<string>('')
+
+	const nickname = computed<string>(() => {
+		if (nickName.value !== '') return nickName.value
+		const u = userStore.userinfo
+		if (u && u.nickname) return String(u.nickname)
+		return '微信用户'
+	})
+	const headimg = computed<string>(() => {
+		const u = userStore.userinfo
+		if (u && u.headimg) return assetUrl(String(u.headimg))
+		return ''
+	})
+
+	function backHome(): void {
+		uni.reLaunch({ url: '/pages/index/index' })
+	}
+
+	/** 参考源：wx.login 拿 code + wx.getUserProfile 拿昵称头像，再一起提交。
+	 *  这里昵称头像用本地缓存兜底（H5/App 无 getUserProfile）。 */
+	function onBind(): void {
+		if (username.value === '' || password.value === '') {
+			uni.showToast({ title: '扫码绑定出错，请在web端刷新小程序码', icon: 'none', duration: 5000 })
+			return
+		}
+		qrcodeBind({
+			username: username.value,
+			password: password.value,
+			nickname: nickname.value,
+			headimg: headimg.value
+		})
+			.then((res) => {
+				if (res.token === '') {
+					uni.showToast({ title: '绑定失败，请在web端刷新重试', icon: 'none', duration: 5000 })
+					return
+				}
+				userStore.setLogin(res.token, res.info)
+				uni.showToast({
+					title: '绑定成功',
+					duration: 5000,
+					complete: () => { backHome() }
+				})
+			})
+			.catch((e: Error) => {
+				uni.showToast({ title: e.message || '绑定失败，请在web端刷新重试', icon: 'none', duration: 5000 })
+			})
+	}
+
+	function onCancel(): void {
+		if (username.value === '') {
+			backHome()
+			return
+		}
+		updateQrcodeBindStatus({ username: username.value, status: -2 })
+			.catch(() => {})
+			.then(() => { backHome() })
+	}
+
+	onLoad((opts) => {
+		userStore.hydrate()
+		const scene = opts && opts.scene ? String(opts.scene) : ''
+		if (scene === '') {
+			uni.showToast({ title: '扫码绑定出错，请在web端刷新小程序码', icon: 'none', duration: 5000 })
+			return
+		}
+		const decoded = decodeURIComponent(scene)
+		const parts = decoded.split('&')
+		username.value = parts.length > 0 ? parts[0] : ''
+		password.value = parts.length > 1 ? parts[1] : ''
+		if (username.value !== '') {
+			updateQrcodeBindStatus({ username: username.value, status: 1 }).catch(() => {})
+		}
+	})
+</script>
+
+<style>
+	/* 精确值来自 wxapp/pages/common/bind.wxss（rpx 按 750 基准折半为 px） */
+	.common-login-main {
+		padding-top: 100px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		width: 100%;
+		flex: 1;
+		background-color: #ffffff;
+	}
+	.mytop-box {
+		display: flex;
+		width: 100%;
+		height: 100%;
+		align-items: center;
+		flex-direction: column;
+		justify-content: center;
+	}
+	.mytop-avatar {
+		overflow: hidden;
+		width: 65px;
+		height: 65px;
+		border-radius: 50%;
+		box-shadow: 3px 3px 10px rgba(0, 0, 0, 0.2);
+	}
+	.mytop-avatar--empty {
+		background-color: #c0c4cc;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.mytop-username {
+		margin-top: 20px;
+	}
+	.mytop-username__txt {
+		font-size: 17.5px;
+		color: #3e3e40;
+	}
+	.desc {
+		margin-top: 20px;
+	}
+	.desc__txt {
+		font-size: 14px;
+		color: #8a8a8a;
+	}
+	.btn {
+		margin-top: 40px;
+		margin-bottom: 20px;
+		width: 260px;
+		height: 36px;
+		background-color: #fa7627;
+		border-radius: 18px;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.btn__txt {
+		font-size: 14px;
+		color: #ffffff;
+	}
+	.cancel {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		padding-bottom: 20px;
+	}
+	.cancel__txt {
+		font-size: 14px;
+		color: #fa7627;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.common-login-main.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

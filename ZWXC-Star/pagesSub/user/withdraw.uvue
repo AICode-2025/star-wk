@@ -1,0 +1,655 @@
+<template>
+	<!-- 申请提现：1:1 复刻参考源 pages/my/withdrawRecord.wxml(70) + withdrawRecord.wxss(109) + withdrawRecord.js
+	     结构：主题卡头（可提现金额 / 已提现 tag / 立即提现）→ 提现说明 → 提现记录白卡列表
+	           → u-loadmore → u-modal 提现弹窗（唯一弹窗，规格 §4.5） -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page-withdraw uni-app-x-tokens">
+		<view class="card-block" :style="cardStyle">
+			<view class="card-block__left">
+				<text class="card-block__label">可提现金额（手续费{{ ratePercent }}%）</text>
+				<view v-if="hasUser" class="card-block__money-row">
+					<view class="card-block__money">
+						<text class="card-block__unit">￥</text>
+						<text class="card-block__num">{{ moneyText }}</text>
+					</view>
+					<view class="card-block__tag-wrap">
+						<view class="tag">
+							<text class="tag__text">已提现 ￥{{ alreadyText }}</text>
+						</view>
+					</view>
+				</view>
+			</view>
+			<view class="withdraw-btn" @click="withdrawMoney">
+				<text class="withdraw-btn__text">立即提现</text>
+			</view>
+		</view>
+
+		<view class="withdraw-explain">
+			<text class="withdraw-explain__text">提现说明：{{ withdrawExplain }}</text>
+		</view>
+
+		<view class="withdraw-block">
+			<view class="withdraw-block__title">
+				<text class="withdraw-block__title-text">提现记录</text>
+			</view>
+			<view v-if="hasUser" class="withdraw-block__body">
+				<view v-if="recordList.length === 0" class="empty-wrap">
+					<ui-empty text="您暂时没有提现记录哦" />
+				</view>
+				<view v-else class="record-list">
+					<view class="withdraw-record" v-for="row in recordList" :key="row.id">
+						<view class="withdraw-record__item">
+							<view class="left-block">
+								<view class="headimg">
+									<view class="avatar" :style="row.avatarStyle">
+										<text class="avatar__text">{{ row.avatarText }}</text>
+									</view>
+								</view>
+								<view class="content">
+									<text class="nickname">{{ row.statusText }}</text>
+									<text class="withdraw-item">{{ row.timeText }}</text>
+								</view>
+							</view>
+							<view class="right-block">
+								<view class="withdraw-money">
+									<text class="withdraw-money__unit">￥</text>
+									<text class="withdraw-money__num">{{ row.moneyText }}</text>
+								</view>
+								<view class="withdraw-time">
+									<text class="withdraw-time__unit">手续费 ￥</text>
+									<text class="withdraw-time__num">{{ row.feeText }}</text>
+								</view>
+							</view>
+						</view>
+					</view>
+				</view>
+				<view v-if="recordList.length !== 0" class="loadmore">
+					<ui-loadmore :status="recordStatus" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
+				</view>
+			</view>
+		</view>
+
+		<!-- u-modal 默认 closeOnClickOverlay=false：点遮罩不关闭，只能点取消/确认 -->
+		<view v-if="showWithdraw" class="modal-mask">
+			<view class="modal">
+				<view class="modal__title">
+					<text class="modal__title-text">{{ modalTitle }}</text>
+				</view>
+				<view class="modal__content">
+					<view class="modal__form">
+						<view v-if="withdrawType === 1" class="form-item">
+							<view class="form-item__body">
+								<view class="form-item__label-wrap">
+									<text class="form-item__label">姓名</text>
+								</view>
+								<view class="form-item__right">
+									<input class="form-item__input" v-model="wxRealname" placeholder="请输入微信姓名" placeholder-style="color:#c0c4cc" />
+								</view>
+							</view>
+							<view class="form-item__line"></view>
+						</view>
+						<view v-if="withdrawType === 2" class="form-group">
+							<view class="form-item">
+								<view class="form-item__body">
+									<view class="form-item__label-wrap">
+										<text class="form-item__label">姓名</text>
+									</view>
+									<view class="form-item__right">
+										<input class="form-item__input" v-model="aliRealname" placeholder="请输入支付宝姓名" placeholder-style="color:#c0c4cc" />
+									</view>
+								</view>
+								<view class="form-item__line"></view>
+							</view>
+							<view class="form-item">
+								<view class="form-item__body">
+									<view class="form-item__label-wrap">
+										<text class="form-item__label">账号</text>
+									</view>
+									<view class="form-item__right">
+										<input class="form-item__input" v-model="alipayAccount" placeholder="请输入支付宝账号" placeholder-style="color:#c0c4cc" />
+									</view>
+								</view>
+								<view class="form-item__line"></view>
+							</view>
+						</view>
+						<view v-if="hasUser" class="modal__tip-wrap">
+							<text class="modal__tip">提现￥{{ tipMoney }}/手续费￥{{ tipFee }}/实到￥{{ tipReal }}</text>
+						</view>
+					</view>
+				</view>
+				<view class="modal__actions">
+					<view class="modal__action" @click="cancelWithdraw">
+						<text class="modal__action-text">取消</text>
+					</view>
+					<view class="modal__action modal__action--line" @click="submitWithdraw">
+						<text class="modal__action-text modal__action-text--primary">立即提现</text>
+					</view>
+				</view>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onReachBottom } from '@dcloudio/uni-app'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import { findWithdrawList, withdraw, getAlreadyWithdraw } from '../../api/withdrawApply'
+	import { refreshUserInfo } from '../../api/user'
+	import { formatDate, formatMoney } from '../../common/format'
+	import { useThemeStore } from '../../stores/theme'
+	import { useUserStore } from '../../stores/user'
+
+	interface WithdrawRow {
+		id: number
+		statusText: string
+		avatarText: string
+		avatarStyle: string
+		timeText: string
+		moneyText: string
+		feeText: string
+	}
+
+	const LIMIT = 10
+	const theme = useThemeStore()
+	const userStore = useUserStore()
+
+	const recordList = ref<WithdrawRow[]>([])
+	const recordStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const page = ref<number>(1)
+	const total = ref<number>(0)
+	const alreadyWithdrawMoney = ref<number | string>(0)
+
+	const showWithdraw = ref<boolean>(false)
+	const wxRealname = ref<string>('')
+	const aliRealname = ref<string>('')
+	const alipayAccount = ref<string>('')
+	const submitting = ref<boolean>(false)
+
+	/** 配置项（参考源 init() 从 getMiniprogramConfig 覆盖 4 键；此处走 theme.mp/mpNum 同源读取） */
+	const withdrawExplain = computed<string>(() => theme.mp('withdraw_explain', '提现手续费为5%，提现超过100元将会进行人工审核，审核时间为72个小时。'))
+	const withdrawRate = computed<number>(() => theme.mpNum('withdraw_rate', 0.05))
+	const minWithdrawMoney = computed<number>(() => theme.mpNum('min_withdraw_money', 100))
+	const withdrawType = computed<number>(() => theme.mpNum('withdraw_type', 1))
+
+	const hasUser = computed<boolean>(() => userStore.userinfo !== null && userStore.userinfo !== undefined)
+	const balance = computed<number>(() => {
+		const info = userStore.userinfo
+		if (info === null || info === undefined) return 0
+		const m = info.money
+		const n = Number(m === undefined || m === null ? 0 : m)
+		return isNaN(n) ? 0 : n
+	})
+	/** 参考源 {{withdrawRate*100}}；0.05*100 在 JS 里是 5.000000000000001，这里收敛成整数避免复刻该浮点噪音 */
+	const ratePercent = computed<string>(() => String(Number((withdrawRate.value * 100).toFixed(2))))
+	const moneyText = computed<string>(() => (hasUser.value && balance.value ? formatMoney(balance.value) : '0.00'))
+	const alreadyText = computed<string>(() => formatMoney(alreadyWithdrawMoney.value))
+	const modalTitle = computed<string>(() => (withdrawType.value === 1 ? '微信提现申请' : '支付宝提现申请'))
+	/** 弹窗底部提示：提现/手续费/实到 均基于账户全额（规格 §4.5 g5/g6/g7） */
+	const tipMoney = computed<string>(() => (hasUser.value && balance.value ? formatMoney(balance.value) : '0.00'))
+	const tipFee = computed<string>(() => (hasUser.value && balance.value ? formatMoney(balance.value * withdrawRate.value) : '0.00'))
+	const tipReal = computed<string>(() => (hasUser.value && balance.value ? formatMoney(balance.value - balance.value * withdrawRate.value) : '0.00'))
+
+	/** 卡头背景：myStyle 图 → my_vip_backimg（参考源 vipCardBackground），空则回落纯色 */
+	const cardStyle = computed<string>(() => {
+		const bg = theme.img('my_vip_backimg')
+		if (bg === '') return 'background-color:#ffab23;'
+		return "background-image:url('" + bg + "');background-repeat:no-repeat;background-position-x:center;background-position-y:top;background-size:100% 100%;"
+	})
+
+	function statusOf(payStatus: number): string {
+		if (payStatus === 0) return '处理中'
+		if (payStatus === 1) return '已发放'
+		return '已拒绝'
+	}
+
+	function loadRecord(reset: boolean): void {
+		if (recordStatus.value === 'loading') return
+		if (reset) {
+			page.value = 1
+			recordList.value = []
+			recordStatus.value = 'loadmore'
+		}
+		if (recordStatus.value === 'nomore') return
+		recordStatus.value = 'loading'
+		findWithdrawList({ page: page.value, limit: LIMIT }).then((res) => {
+			const rows = (res.data || []) as unknown as Array<Record<string, unknown>>
+			total.value = Number(res.total || 0)
+			const next: WithdrawRow[] = []
+			rows.forEach((item) => {
+				const payType = Number(item['pay_type'] || 1)
+				const applyMoney = Number(item['apply_money'] || 0)
+				const realMoney = Number(item['real_money'] || 0)
+				const payStatus = Number(item['pay_status'] || 0)
+				next.push({
+					id: Number(item['withdraw_apply_id'] || 0),
+					statusText: statusOf(payStatus),
+					avatarText: payType === 1 ? '微' : '支',
+					avatarStyle: 'background-color:' + (payType === 1 ? '#19be6b' : '#2979ff') + ';',
+					timeText: formatDate(item['create_time'] as number | string | undefined),
+					moneyText: formatMoney(applyMoney),
+					feeText: formatMoney(applyMoney - realMoney)
+				})
+			})
+			next.forEach((row) => recordList.value.push(row))
+			if (recordList.value.length >= total.value || rows.length === 0) {
+				recordStatus.value = 'nomore'
+			} else {
+				recordStatus.value = 'loadmore'
+				page.value = page.value + 1
+			}
+		}).catch(() => {
+			recordStatus.value = 'loadmore'
+		})
+	}
+
+	function loadAlready(): void {
+		getAlreadyWithdraw().then((res) => {
+			/** 后端 getAlreadyWithdraw 直接回裸数字（WithdrawApply.php:116-123） */
+			const n = Number(res)
+			alreadyWithdrawMoney.value = isNaN(n) ? 0 : n
+		}).catch(() => {})
+	}
+
+	function withdrawMoney(): void {
+		if (hasUser.value === false) { uni.showToast({ title: '请先登录', icon: 'none' }); return }
+		if (balance.value === 0 || balance.value < minWithdrawMoney.value) {
+			uni.showToast({ title: '余额不足，最低提现金额为：' + String(minWithdrawMoney.value) + '元', icon: 'none' })
+			return
+		}
+		showWithdraw.value = true
+	}
+
+	function cancelWithdraw(): void {
+		showWithdraw.value = false
+	}
+
+	function submitWithdraw(): void {
+		if (submitting.value) return
+		if (withdrawType.value === 1) {
+			if (wxRealname.value.trim() === '') { uni.showToast({ title: '请填写微信提现姓名', icon: 'none' }); return }
+		} else {
+			if (aliRealname.value.trim() === '') { uni.showToast({ title: '请填写支付宝提现姓名', icon: 'none' }); return }
+			if (alipayAccount.value.trim() === '') { uni.showToast({ title: '请填写支付宝提现账号', icon: 'none' }); return }
+		}
+		submitting.value = true
+		/** 参考源提交体不含 apply_money（旧后端取全额）；新后端 WithdrawApply.php 必传，故带全额 */
+		withdraw({
+			apply_money: balance.value,
+			pay_type: withdrawType.value,
+			wx_realname: wxRealname.value.trim(),
+			ali_realname: aliRealname.value.trim(),
+			alipay_account: alipayAccount.value.trim()
+		}).then(() => {
+			uni.showToast({ title: '提现申请已提交', icon: 'none' })
+			submitting.value = false
+			showWithdraw.value = false
+			loadRecord(true)
+			loadAlready()
+			refreshUserInfo().then((r) => {
+				if (r.info !== null && r.info !== undefined) userStore.setLogin(r.token === '' ? userStore.token : r.token, r.info)
+			}).catch(() => {})
+		}).catch(() => {
+			submitting.value = false
+			showWithdraw.value = false
+		})
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		theme.load().then(() => {
+			loadRecord(true)
+			loadAlready()
+		}).catch(() => {
+			loadRecord(true)
+			loadAlready()
+		})
+	})
+
+	onReachBottom(() => {
+		loadRecord(false)
+	})
+</script>
+
+<style>
+	.page-withdraw {
+		flex-direction: column;
+		align-items: center;
+		flex: 1;
+		background-color: var(--color-bg-page);
+	}
+	.card-block {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 95%;
+		height: 120px;
+		margin: 8px 0 8px 0;
+		border-radius: 10px;
+	}
+	.card-block__left {
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		margin-left: 16px;
+	}
+	.card-block__label {
+		font-size: 14px;
+		color: #666666;
+	}
+	.card-block__money-row {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		margin-top: 32px;
+	}
+	.card-block__money {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.card-block__unit {
+		font-size: 12px;
+		color: #ffffff;
+	}
+	.card-block__num {
+		margin-left: 4px;
+		font-size: 24px;
+		color: #ffffff;
+	}
+	.card-block__tag-wrap {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 16px;
+	}
+	/* u-tag type=warning plain size=mini：22px 高、padding 0 5px、1px #f9ae3d 边、文字 12px、radius 3px */
+	.tag {
+		flex-direction: row;
+		align-items: center;
+		height: 22px;
+		padding: 0 5px 0 5px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #f9ae3d;
+		border-radius: 3px;
+	}
+	.tag__text {
+		font-size: 12px;
+		line-height: 12px;
+		color: #f9ae3d;
+	}
+	.withdraw-btn {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 80px;
+		height: 35px;
+		margin-right: 16px;
+		border-radius: 15px;
+		background-color: #1a7f62;
+	}
+	.withdraw-btn__text {
+		font-size: 14px;
+		color: #333333;
+	}
+	.withdraw-explain {
+		flex-direction: column;
+		width: 95%;
+		padding: 8px 0 8px 0;
+	}
+	.withdraw-explain__text {
+		font-size: 12px;
+		color: #c0c4cc;
+	}
+	.withdraw-block {
+		flex-direction: column;
+		width: 95%;
+	}
+	.withdraw-block__title {
+		flex-direction: column;
+		margin: 8px 0 8px 0;
+	}
+	.withdraw-block__title-text {
+		font-size: 14px;
+		font-weight: 500;
+		color: #303133;
+	}
+	.withdraw-block__body {
+		flex-direction: column;
+		width: 100%;
+	}
+	.empty-wrap {
+		flex-direction: column;
+		height: 300px;
+	}
+	.record-list {
+		flex-direction: column;
+		width: 100%;
+	}
+	.withdraw-record {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 80px;
+		margin-top: 8px;
+	}
+	.withdraw-record__item {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		height: 100%;
+		border-radius: 5px;
+		background-color: #ffffff;
+	}
+	.left-block {
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-start;
+		margin-left: 8px;
+	}
+	.headimg {
+		flex-direction: column;
+	}
+	/* u-avatar 默认 size 40 / shape circle */
+	.avatar {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		border-radius: 100px;
+	}
+	.avatar__text {
+		font-size: 18px;
+		color: #ffffff;
+	}
+	.content {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: flex-start;
+		margin-left: 8px;
+	}
+	.nickname {
+		font-size: 16px;
+		font-weight: 900;
+		font-family: 'Microsoft YaHei';
+	}
+	.withdraw-item {
+		margin-top: 8px;
+		font-size: 14px;
+		color: #cbcbcb;
+	}
+	.right-block {
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		margin-right: 8px;
+	}
+	.withdraw-money {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.withdraw-money__unit {
+		font-size: 12px;
+		color: #e2e2e2;
+	}
+	.withdraw-money__num {
+		margin-left: 4px;
+		font-size: 20px;
+		font-weight: 900;
+		font-family: 'Microsoft YaHei';
+		color: #ffab23;
+	}
+	.withdraw-time {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		margin-top: 6px;
+	}
+	.withdraw-time__unit {
+		font-size: 12px;
+		color: #e2e2e2;
+	}
+	.withdraw-time__num {
+		font-size: 12px;
+		color: #e2e2e2;
+	}
+	.loadmore {
+		flex-direction: column;
+		width: 100%;
+		margin-top: 8px;
+	}
+	/* u-modal：宽 325px（参考源 650 设计单位折算）、radius 6px、标题 16px/700/#606266 padding-top 25px 居中 */
+	.modal-mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		z-index: 9998;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		background-color: rgba(0, 0, 0, 0.4);
+	}
+	.modal {
+		flex-direction: column;
+		width: 325px;
+		border-radius: 6px;
+		overflow: hidden;
+		background-color: #ffffff;
+	}
+	.modal__title {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		padding-top: 25px;
+	}
+	.modal__title-text {
+		font-size: 16px;
+		font-weight: 700;
+		color: #606266;
+	}
+	.modal__content {
+		flex-direction: column;
+		padding: 12px 25px 25px 25px;
+	}
+	.modal__form {
+		flex-direction: column;
+		width: 100%;
+	}
+	.form-group {
+		flex-direction: column;
+		width: 100%;
+	}
+	/* u-form-item：外层 column 14px #303133；body row padding 10px 0；label flex 1 15px */
+	.form-item {
+		flex-direction: column;
+		width: 100%;
+	}
+	.form-item__body {
+		flex-direction: row;
+		align-items: center;
+		padding: 10px 0 10px 0;
+	}
+	.form-item__label-wrap {
+		flex-direction: row;
+		align-items: center;
+		flex: 1;
+	}
+	.form-item__label {
+		font-size: 15px;
+		color: #303133;
+	}
+	.form-item__right {
+		flex: 1;
+		flex-direction: column;
+	}
+	.form-item__input {
+		width: 100%;
+		height: 30px;
+		font-size: 14px;
+		color: #303133;
+	}
+	.form-item__line {
+		flex-direction: column;
+		width: 100%;
+		height: 1px;
+		background-color: #e4e7ed;
+	}
+	.modal__tip-wrap {
+		flex-direction: column;
+		margin-top: 16px;
+		margin-bottom: 8px;
+	}
+	.modal__tip {
+		font-size: 12px;
+		color: #c0c4cc;
+	}
+	.modal__actions {
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #e4e7ed;
+	}
+	.modal__action {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 48px;
+	}
+	.modal__action--line {
+		border-left-width: 1px;
+		border-left-style: solid;
+		border-left-color: #e4e7ed;
+	}
+	.modal__action-text {
+		font-size: 16px;
+		color: #606266;
+	}
+	.modal__action-text--primary {
+		color: #2979ff;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-withdraw.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

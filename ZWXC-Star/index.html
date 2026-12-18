@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<script>
+			var coverSupport = 'CSS' in window && typeof CSS.supports === 'function' && (CSS.supports('top: env(a)') ||
+				CSS.supports('top: constant(a)'))
+			document.write(
+				'<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0' +
+				(coverSupport ? ', viewport-fit=cover' : '') + '" />')
+		</script>
+		<title>星辰微库</title>
+		<!--preload-links-->
+		<!--app-context-->
+	</head>
+	<body>
+		<script>
+			/* PC 宽屏检测：>=1280px 给 html 加 is-pc class，供页面 .is-pc .xxx--pc 样式命中。
+			   vapor App 不读此模板，小程序 H5 端会忽略（viewport=device-width 时 innerWidth<1280）。
+			   首页 pages/index/index.uvue 自管 isPc 检测，这里是兜底全局标记。
+			   设计令牌由 tokens.css 的 page 选择器在页面节点上声明，不再依赖 html 挂类。 */
+			(function () {
+				var W = window;
+				function flag() {
+					if (W.innerWidth >= 1280) {
+						document.documentElement.classList.add('is-pc');
+					}
+				}
+				flag();
+				if (W.addEventListener) W.addEventListener('resize', flag);
+			})();
+		</script>
+		<div id="app"><!--app-html--></div>
+		<script type="module" src="/main"></script>
+	</body>
+</html>

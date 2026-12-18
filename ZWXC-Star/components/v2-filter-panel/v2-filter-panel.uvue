@@ -1,0 +1,212 @@
+<template>
+	<view class="v2-fp">
+		<!-- 分类：调用方未传分类树时整组隐藏（首页已把分类浏览移到「素材」tab） -->
+		<view v-if="categories.length > 0" class="v2-fp-group">
+			<text class="v2-fp-group-title">分类</text>
+			<view class="v2-fp-option-list">
+				<view class="v2-fp-option" :class="selectedCategoryId === 0 ? 'v2-fp-option--on' : ''" @click="pickCategory(0)">
+					<text class="v2-fp-option-txt" :class="selectedCategoryId === 0 ? 'v2-fp-option-txt--on' : ''">全部分类</text>
+				</view>
+				<view
+					v-for="cat in flatCategories"
+					:key="cat.category_id"
+					class="v2-fp-option"
+					:class="selectedCategoryId === cat.category_id ? 'v2-fp-option--on' : ''"
+					:style="'padding-left:' + (8 + cat.depth * 10) + 'px;'"
+					@click="pickCategory(cat.category_id)"
+				>
+					<text class="v2-fp-option-txt" :class="selectedCategoryId === cat.category_id ? 'v2-fp-option-txt--on' : ''">{{ cat.name }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view class="v2-fp-group">
+			<text class="v2-fp-group-title">标签</text>
+			<view class="v2-fp-chip-wrap">
+				<view class="v2-fp-chip" :class="selectedTagId === 0 ? 'v2-fp-chip--on' : ''" @click="pickTag(0)">
+					<text class="v2-fp-chip-txt" :class="selectedTagId === 0 ? 'v2-fp-chip-txt--on' : ''">全部标签</text>
+				</view>
+				<view
+					v-for="tag in tags"
+					:key="tag.tag_id"
+					class="v2-fp-chip"
+					:class="selectedTagId === tag.tag_id ? 'v2-fp-chip--on' : ''"
+					@click="pickTag(tag.tag_id)"
+				>
+					<text class="v2-fp-chip-txt" :class="selectedTagId === tag.tag_id ? 'v2-fp-chip-txt--on' : ''">{{ tag.name }}</text>
+				</view>
+				<text v-if="tags.length === 0" class="v2-fp-group-empty">暂无标签</text>
+			</view>
+		</view>
+
+		<view class="v2-fp-group">
+			<text class="v2-fp-group-title">类型</text>
+			<view class="v2-fp-chip-wrap">
+				<view class="v2-fp-chip" :class="selectedType === '' ? 'v2-fp-chip--on' : ''" @click="pickType('')">
+					<text class="v2-fp-chip-txt" :class="selectedType === '' ? 'v2-fp-chip-txt--on' : ''">全部类型</text>
+				</view>
+				<view
+					v-for="opt in typeOptions"
+					:key="opt.value"
+					class="v2-fp-chip"
+					:class="selectedType === opt.value ? 'v2-fp-chip--on' : ''"
+					@click="pickType(opt.value)"
+				>
+					<text class="v2-fp-chip-txt" :class="selectedType === opt.value ? 'v2-fp-chip-txt--on' : ''">{{ opt.label }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view class="v2-fp-group">
+			<text class="v2-fp-group-title">排序</text>
+			<view class="v2-fp-option-list">
+				<view
+					v-for="opt in sortOptions"
+					:key="opt.value"
+					class="v2-fp-option"
+					:class="sort === opt.value ? 'v2-fp-option--on' : ''"
+					@click="pickSort(opt.value)"
+				>
+					<text class="v2-fp-option-txt" :class="sort === opt.value ? 'v2-fp-option-txt--on' : ''">{{ opt.label }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view class="v2-fp-reset" @click="onReset">
+			<text class="v2-fp-reset-txt">重置全部条件</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+	import type { CategoryTreeNode, ResourceSort, Tag, ResourceType } from '../../types/resource'
+	import { RESOURCE_SORT_OPTIONS, RESOURCE_TYPE_OPTIONS } from '../../common/resourceMeta'
+
+	interface FlatCategory {
+		category_id: number
+		name: string
+		depth: number
+	}
+
+	const props = defineProps<{
+		categories: CategoryTreeNode[]
+		tags: Tag[]
+		selectedCategoryId: number
+		selectedTagId: number
+		selectedType: string
+		sort: ResourceSort
+	}>()
+
+	const emit = defineEmits<{
+		(e: 'select-category', id: number): void
+		(e: 'select-tag', id: number): void
+		(e: 'select-type', type: string): void
+		(e: 'select-sort', sort: ResourceSort): void
+		(e: 'reset'): void
+	}>()
+
+	const typeOptions = RESOURCE_TYPE_OPTIONS
+	const sortOptions = RESOURCE_SORT_OPTIONS
+
+	function flatten(nodes: CategoryTreeNode[], depth: number, out: FlatCategory[]): void {
+		for (let i = 0; i < nodes.length; i++) {
+			const node = nodes[i]
+			out.push({ category_id: node.category_id, name: node.name, depth: depth })
+			if (node.children && node.children.length > 0) flatten(node.children, depth + 1, out)
+		}
+	}
+
+	const flatCategories = computed<FlatCategory[]>(() => {
+		const out: FlatCategory[] = []
+		flatten(props.categories, 0, out)
+		return out
+	})
+
+	function pickCategory(id: number): void { emit('select-category', id) }
+	function pickTag(id: number): void { emit('select-tag', id) }
+	function pickType(type: string): void { emit('select-type', type) }
+	function pickSort(value: ResourceSort): void { emit('select-sort', value) }
+	function onReset(): void { emit('reset') }
+</script>
+
+<style>
+	.v2-fp {
+		flex-direction: column;
+	}
+	.v2-fp-group {
+		flex-direction: column;
+		margin-bottom: var(--v2-space-9);
+	}
+	.v2-fp-group-title {
+		font-size: var(--v2-font-2xs);
+		color: var(--v2-faint);
+		letter-spacing: 1px;
+		margin-bottom: var(--v2-space-3);
+	}
+	.v2-fp-option-list {
+		flex-direction: column;
+	}
+	.v2-fp-option {
+		flex-direction: row;
+		align-items: center;
+		padding: var(--v2-space-3) var(--v2-space-4);
+		border-radius: var(--v2-radius-md);
+	}
+	.v2-fp-option--on {
+		background-color: var(--v2-accent-soft);
+	}
+	.v2-fp-option-txt {
+		font-size: var(--v2-font-sm);
+		color: var(--v2-ink-2);
+	}
+	.v2-fp-option-txt--on {
+		color: var(--v2-accent-ink);
+		font-weight: bold;
+	}
+	.v2-fp-chip-wrap {
+		flex-direction: row;
+		flex-wrap: wrap;
+	}
+	.v2-fp-chip {
+		padding: var(--v2-space-1) var(--v2-space-3);
+		margin: 0 var(--v2-space-3) var(--v2-space-3) 0;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-md);
+		background-color: var(--v2-panel);
+	}
+	.v2-fp-chip--on {
+		background-color: var(--v2-accent);
+		border-color: var(--v2-accent);
+	}
+	.v2-fp-chip-txt {
+		font-size: var(--v2-font-xs);
+		color: var(--v2-ink-2);
+	}
+	.v2-fp-chip-txt--on {
+		color: var(--v2-white);
+	}
+	.v2-fp-group-empty {
+		font-size: var(--v2-font-xs);
+		color: var(--v2-faint);
+		padding: var(--v2-space-2) 0;
+	}
+	.v2-fp-reset {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		padding: var(--v2-space-4);
+		margin-top: var(--v2-space-2);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-lg);
+		background-color: var(--v2-panel);
+	}
+	.v2-fp-reset-txt {
+		font-size: var(--v2-font-sm);
+		color: var(--v2-ink-2);
+	}
+</style>

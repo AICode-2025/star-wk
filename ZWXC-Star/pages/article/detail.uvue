@@ -1,0 +1,324 @@
+<template>
+	<pc-shell>
+		<view class="dt-page v3-tokens" :class="isPc ? 'dt-page--pc' : ''">
+			<view class="dt-wrap" :class="isPc ? 'dt-wrap--pc' : ''">
+				<!-- 顶部返回：PC 端由 pc-shell 顶栏承担 -->
+				<view class="dt-nav" :style="'padding-top:' + (isPc ? 6 : statusBarHeight + 6) + 'px;'">
+					<view v-if="!isPc" class="dt-back" @click="goBack">
+						<ui-icon name="arrow-left" :size="20" color="#17231d" />
+					</view>
+					<text class="dt-nav-txt">{{ isWeekly ? '周报' : '资讯' }}</text>
+					<view v-if="!isPc" class="dt-nav-holder"></view>
+				</view>
+
+				<view v-if="loading" class="dt-state">
+					<ui-skeleton :rows="10" />
+				</view>
+				<view v-else-if="errorText !== ''" class="dt-state">
+					<ui-error :text="errorText" @retry="reload" />
+				</view>
+				<view v-else-if="article === null" class="dt-state">
+					<ui-empty text="内容不存在或已下线" />
+				</view>
+				<view v-else class="dt-card">
+					<view class="dt-head">
+						<text class="dt-kicker">{{ kicker }}</text>
+						<text class="dt-title">{{ titleText }}</text>
+						<view class="dt-meta">
+							<text v-if="dateText !== ''" class="dt-meta-txt">{{ dateText }}</text>
+							<text v-if="periodText !== ''" class="dt-meta-txt">{{ periodText }}</text>
+						</view>
+						<view v-if="tagList.length > 0" class="dt-tags">
+							<view v-for="(t, i) in tagList" :key="i" class="dt-tag">
+								<text class="dt-tag-txt">{{ t }}</text>
+							</view>
+						</view>
+					</view>
+
+					<image v-if="coverUrl !== ''" class="dt-cover" :src="coverUrl" mode="aspectFill" />
+
+					<text v-if="summaryText !== ''" class="dt-summary">{{ summaryText }}</text>
+
+					<!-- 服务端渲染 HTML 正文：清理脚本/事件后以 rich-text 展示，内部标签补内联样式 -->
+					<rich-text v-if="contentHtml !== ''" class="dt-rich" :nodes="contentHtml"></rich-text>
+					<view v-else class="dt-empty-body">
+						<text class="dt-empty-body-txt">暂无正文内容</text>
+					</view>
+				</view>
+			</view>
+		</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	/** 资讯详情页（同时复用为周报详情）：
+	 *  - 资讯：GET /articles/{article_id}
+	 *  - 周报：GET /weeklies/{article_id}（路由参数 type=weekly）
+	 *  openapi.yaml；未发布/已下线/类型不匹配返回 404/40401。
+	 */
+	import { ref, computed } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import { getArticle, getWeekly } from '../../api/article'
+	import { ApiError } from '../../common/request'
+	import { usePc } from '../../common/usePc'
+	import { assetUrl } from '../../stores/theme'
+	import { formatDateOnly } from '../../common/resourceMeta'
+	import { sanitizeArticleHtml, formatPeriodText, visibleTags } from '../../common/article'
+	import type { ArticleDetail } from '../../types/article'
+
+	const { isPc } = usePc()
+	const statusBarHeight = ref<number>(0)
+	const articleId = ref<number>(0)
+	const isWeekly = ref<boolean>(false)
+	const article = ref<ArticleDetail | null>(null)
+	const loading = ref<boolean>(true)
+	const errorText = ref<string>('')
+
+	const titleText = computed<string>(() => {
+		const a = article.value
+		return a === null ? '' : String(a.title || '')
+	})
+	const kicker = computed<string>(() => {
+		const a = article.value
+		if (a === null) return isWeekly.value ? 'WEEKLY · 周报' : 'INFO · 资讯'
+		if (isWeekly.value) {
+			const issue = a.issue_no
+			return issue ? 'WEEKLY · ' + String(issue) : 'WEEKLY · 周报'
+		}
+		return 'INFO · 资讯'
+	})
+	const dateText = computed<string>(() => {
+		const a = article.value
+		return a === null ? '' : formatDateOnly(a.published_at)
+	})
+	const periodText = computed<string>(() => {
+		const a = article.value
+		if (a === null || !isWeekly.value) return ''
+		return formatPeriodText(a.period_start, a.period_end)
+	})
+	const tagList = computed<string[]>(() => {
+		const a = article.value
+		return a === null ? [] : visibleTags(a.tags, 6)
+	})
+	const coverUrl = computed<string>(() => {
+		const a = article.value
+		return a === null ? '' : assetUrl(String(a.cover_url || ''))
+	})
+	const summaryText = computed<string>(() => {
+		const a = article.value
+		if (a === null) return ''
+		return String(a.summary || '').replace(/\s+/g, ' ').trim()
+	})
+	const contentHtml = computed<string>(() => {
+		const a = article.value
+		return a === null ? '' : sanitizeArticleHtml(a.content_html)
+	})
+
+	function load(): void {
+		if (articleId.value <= 0) {
+			loading.value = false
+			article.value = null
+			errorText.value = '内容不存在或已下线'
+			return
+		}
+		loading.value = true
+		errorText.value = ''
+		const request = isWeekly.value
+			? getWeekly(articleId.value, { toastError: false })
+			: getArticle(articleId.value, { toastError: false })
+		request
+			.then((res) => {
+				article.value = res
+			})
+			.catch((err: unknown) => {
+				article.value = null
+				const apiErr = err as ApiError
+				if (apiErr !== null && apiErr !== undefined && (apiErr.httpStatus === 404 || apiErr.code === 40401)) {
+					errorText.value = '内容不存在或已下线'
+					return
+				}
+				errorText.value = err instanceof Error ? err.message : '加载失败'
+			})
+			.finally(() => {
+				loading.value = false
+			})
+	}
+
+	function reload(): void {
+		load()
+	}
+
+	function goBack(): void {
+		const pages = getCurrentPages()
+		if (pages.length > 1) uni.navigateBack({ delta: 1 })
+		else uni.switchTab({ url: '/pages/article/index' })
+	}
+
+	onLoad((opts) => {
+		const o = (opts || {}) as Record<string, string>
+		articleId.value = Number(o.article_id || o.id || 0)
+		isWeekly.value = o.type === 'weekly' || o.kind === 'weekly' || o.weekly === '1'
+		try {
+			const info = uni.getWindowInfo()
+			statusBarHeight.value = Number(info.statusBarHeight || 0)
+		} catch (e) {
+			statusBarHeight.value = 0
+		}
+		load()
+	})
+</script>
+
+<style>
+	.dt-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v3-bg);
+	}
+	.dt-page--pc {
+		align-items: center;
+	}
+	.dt-wrap {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 14px 40px 14px;
+	}
+	.dt-wrap--pc {
+		max-width: 760px;
+		align-self: center;
+	}
+	.dt-nav {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding-bottom: 10px;
+	}
+	.dt-back {
+		width: 32px;
+		height: 32px;
+		border-radius: 16px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		background-color: var(--v3-panel);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.dt-nav-txt {
+		font-size: 15px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.dt-nav-holder {
+		width: 32px;
+		height: 32px;
+	}
+	.dt-state {
+		flex-direction: column;
+		align-items: center;
+		padding: 40px 16px 40px 16px;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 14px;
+	}
+	.dt-card {
+		width: 100%;
+		flex-direction: column;
+		padding: 16px 16px 22px 16px;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 14px;
+	}
+	.dt-head {
+		flex-direction: column;
+	}
+	.dt-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		letter-spacing: 1.2px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.dt-title {
+		margin-top: 6px;
+		font-size: 21px;
+		font-weight: bold;
+		line-height: 30px;
+		color: var(--v3-text);
+	}
+	.dt-meta {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 8px;
+	}
+	.dt-meta-txt {
+		margin-right: 10px;
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-muted);
+	}
+	.dt-tags {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 8px;
+	}
+	.dt-tag {
+		flex-direction: row;
+		align-items: center;
+		padding: 2px 8px 2px 8px;
+		margin-right: 6px;
+		border-radius: 999px;
+		background-color: var(--v3-primary-soft);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-primary-line);
+	}
+	.dt-tag-txt {
+		font-size: 10.5px;
+		color: var(--v3-primary-deep);
+	}
+	.dt-cover {
+		width: 100%;
+		height: 180px;
+		margin-top: 14px;
+		border-radius: 10px;
+		background-color: var(--v3-panel-2);
+	}
+	.dt-summary {
+		margin-top: 14px;
+		padding: 10px 12px 10px 12px;
+		border-left-width: 3px;
+		border-left-style: solid;
+		border-left-color: var(--v3-primary);
+		background-color: var(--v3-panel-2);
+		border-radius: 8px;
+		font-size: 13px;
+		line-height: 22px;
+		color: var(--v3-text-2);
+	}
+	.dt-rich {
+		width: 100%;
+		margin-top: 14px;
+		font-size: 15px;
+		line-height: 26px;
+		color: var(--v3-text);
+	}
+	.dt-empty-body {
+		flex-direction: column;
+		align-items: center;
+		padding: 30px 0 10px 0;
+	}
+	.dt-empty-body-txt {
+		font-size: 13px;
+		color: var(--v3-muted);
+	}
+</style>

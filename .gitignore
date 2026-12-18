@@ -1,0 +1,63 @@
+# ===== 临时产物（项目规范：唯一临时区，不纳入版本控制） =====
+/临时文件/
+/tmp/
+*.tmp
+*.bak
+*.cache
+.phpunit.result.cache
+
+# ===== 依赖 =====
+vendor/
+node_modules/
+
+# ===== 前端编译产物（AGENTS.md 4.7：unpackage 不进 git） =====
+**/unpackage/
+
+# ===== CMS 静态化产物（生成文件；源资产为 xcwk-server/app/index 与 public/static/cms） =====
+/xcwk-server/public/index.html
+/xcwk-server/public/news/
+
+# ===== 运行时、日志与缓存 =====
+/xcwk-server/runtime/
+*.log
+.tmp/
+build/
+dist/
+.cache/
+logs/
+
+# ===== 临时文档（docs/10 仅保留说明文件，不长期归档） =====
+docs/10-临时产物文档/*
+!docs/10-临时产物文档/README.md
+!docs/10-临时产物文档/.gitkeep
+
+# ===== 环境变量与密钥（禁止提交） =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.jks
+*.keystore
+id_rsa*
+id_dsa*
+.htpasswd
+/xcwk-server/cert/
+
+# ===== TRAE 会话附件（只读上传件，不入库） =====
+.trae/attachments/
+
+# ===== IDE / 系统缓存 =====
+.idea/
+.vscode/
+.screenshots/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 其他 =====
+/vendor_old/

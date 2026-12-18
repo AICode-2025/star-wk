@@ -1,0 +1,1515 @@
+<template>
+	<!-- 我的页：等价参考源 pages/my/index.wxml（321 行）+ index.wxss（259 行）
+	     结构：背景图 top-block（头像/昵称/vip 胶囊/设置）→ 会员进度卡/3 种 vip-block → 我解锁的+我关注的 → 推广看板 → 加入创作者图 → 菜单卡 → copyright
+	     弹层：申请推广员、申请创作者、海报、卡密激活、降级激活、推广说明、推广链接信息 -->
+<pc-shell>
+<view :class="{ 'is-pc': isPc }" class="page-my uni-app-x-tokens" :style="pageStyle">
+		<view class="top-block" :style="topBlockStyle">
+			<view class="avatar" @click="onAvatarTap">
+				<view class="userinfo">
+					<image class="avatar-img" :src="avatarUrl" mode="aspectFill" @click="gotoUserpage" />
+					<view class="nickname">
+						<view class="nickname-row">
+							<text class="nickname-txt" :style="nicknameStyle">{{ nickname }}</text>
+						</view>
+						<view class="vip">
+							<view class="vip__btn" :style="vipBtnStyle">
+								<ui-icon name="man-add" :size="16" :color="theme.s('c_my_vip_level_btn_text', '#333333')" />
+								<text class="vip__btn-txt" :style="vipBtnTxtStyle">{{ vipName }}</text>
+							</view>
+						</view>
+					</view>
+				</view>
+				<view v-if="userId > 0" class="user-no" @click="gotoProfile">
+					<ui-icon name="setting" :size="24" :color="theme.s('c_my_setting', '#333333')" />
+				</view>
+			</view>
+
+			<!-- 会员进度卡：有 vip 且存在下一级 -->
+			<view v-if="userId > 0 && hasVip && hasNextVip && isOpenVip === 1" class="vip-card" :style="vipCardStyle">
+				<view class="card-score-row">
+					<view class="card-score-box">
+						<text class="card-score-txt">{{ userScoreNum }}/{{ nextCondi }}</text>
+					</view>
+				</view>
+				<view class="card-slider-row">
+					<view class="slider">
+						<view class="slider__line">
+							<view class="slider__active" :style="sliderActiveStyle"></view>
+						</view>
+						<view class="slider__block" :style="sliderBlockStyle"></view>
+					</view>
+				</view>
+				<view class="card-vip-row">
+					<view class="vip-pill" :style="vipPillStyle">
+						<text class="vip-pill-txt" :style="vipPillTxtStyle">{{ currentVipName }}</text>
+					</view>
+					<text class="card-speedup" :style="speedupStyle" @click="goVip">加速升级&gt;&gt;&gt;</text>
+					<view class="vip-pill" :style="vipPillStyle">
+						<text class="vip-pill-txt" :style="vipPillTxtStyle">{{ nextVipName }}</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- vip-block 1：未开通会员体系 -->
+			<view v-if="isOpenVip === 0" class="vip-block" :style="vipBlockStyle">
+				<view class="vip-text">
+					<text class="vip-text-txt" :style="vipTextStyle">积分惊喜多多，快去获取积分吧</text>
+				</view>
+				<view class="vip-btn" @click="goScore">
+					<view class="vip-btn__btn" :style="vipBtnSmallStyle">
+						<ui-icon name="level" :size="16" :color="theme.s('c_my_buy_vip_btn_text', '#333333')" />
+						<text class="vip-btn__btn-txt" :style="vipBtnSmallTxtStyle">立即前往</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- vip-block 2：已登录但还不是会员 -->
+			<view v-if="userId > 0 && !hasVip && isOpenVip === 1" class="vip-block" :style="vipBlockStyle">
+				<view class="vip-text">
+					<text class="vip-text-txt" :style="vipTextStyle">{{ theme.s('txt_my_vip_tips_text', '开通会员，畅享全站素材') }}</text>
+				</view>
+				<view class="vip-btn" @click="goVip">
+					<view class="vip-btn__btn" :style="vipBtnSmallStyle">
+						<ui-icon name="level" :size="16" :color="theme.s('c_my_buy_vip_btn_text', '#333333')" />
+						<text class="vip-btn__btn-txt" :style="vipBtnSmallTxtStyle">立即开通</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- vip-block 3：已是最高等级 -->
+			<view v-if="userId > 0 && hasVip && !hasNextVip && isOpenVip === 1" class="vip-block" :style="vipBlockStyle">
+				<view class="vip-text">
+					<text class="vip-text-txt" :style="vipTextStyle">恭喜您，您已是最高级别的会员</text>
+				</view>
+				<view class="vip-btn" @click="goVip">
+					<view class="vip-btn__btn" :style="vipBtnSmallStyle">
+						<ui-icon name="level" :size="16" :color="theme.s('c_my_buy_vip_btn_text', '#333333')" />
+						<text class="vip-btn__btn-txt" :style="vipBtnSmallTxtStyle">立即续费</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view class="menu-list">
+			<view v-if="userinfo !== null" class="my-block">
+				<view class="my-unlock" @click="gotoPath('/pages/resource/index')">
+					<view class="my-unlock-icon">
+						<image class="icon-25" src="/static/icon/unlock.png" mode="widthFix" />
+					</view>
+					<view class="my-unlock-txt">
+						<text class="my-unlock-txt-inner">我解锁的</text>
+					</view>
+				</view>
+				<view class="my-subscribe" @click="gotoPath('/pagesSub/user/subscribe')">
+					<view class="my-unlock-icon">
+						<image class="icon-25" src="/static/icon/subscribe.png" mode="widthFix" />
+					</view>
+					<view class="my-unlock-txt">
+						<text class="my-unlock-txt-inner">我关注的</text>
+					</view>
+				</view>
+			</view>
+
+			<view v-if="showSpreadBlock" class="spread-block">
+				<view class="spread-block__title">
+					<view class="spread-title-left">
+						<ui-icon name="twitter" :size="24" color="#1a7f62" />
+						<text class="spread-title-txt">推广看板</text>
+					</view>
+					<view class="spread-title-right">
+						<view class="u-tag u-tag--warning" @click="gotoWithdraw">
+							<text class="u-tag-txt u-tag-txt--warning">去提现</text>
+						</view>
+						<view class="u-tag u-tag--info u-tag--gap" @click="gotoWithdrawApply">
+							<text class="u-tag-txt u-tag-txt--info">申请提现</text>
+						</view>
+						<view class="u-tag u-tag--info" @click="showIncomeIntro = true">
+							<text class="u-tag-txt u-tag-txt--info">推广说明</text>
+						</view>
+					</view>
+				</view>
+				<view class="spread-block__body">
+					<view class="spread-stat spread-stat--left" @click="gotoPath('/pagesSub/user/spread-user')">
+						<text class="spread-stat-label">累计推广</text>
+						<text class="spread-stat-value">{{ spreadCount }}人</text>
+					</view>
+					<view class="spread-stat" @click="gotoPath('/pagesSub/user/spread-rebate')">
+						<text class="spread-stat-label">业绩收入</text>
+						<text class="spread-stat-value">￥{{ spreadMoney }}</text>
+					</view>
+				</view>
+				<view class="spread-block__share">
+					<view class="spread-share-btn-wrap">
+						<view class="spread-share-btn" @click="onShareLink">
+							<ui-icon name="share" :size="18" color="#019541" />
+							<text class="spread-share-txt">获取推广链接</text>
+						</view>
+					</view>
+					<view class="spread-share-btn-wrap">
+						<view class="spread-share-btn" @click="showPosterFunc">
+							<ui-icon name="moments" :size="18" color="#ff723f" />
+							<text class="spread-share-txt">海报分享朋友圈</text>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<view v-if="userinfo !== null && !isAuthor && writeType === 1" class="join-author" @click="applyAuthor">
+				<image v-if="joinAuthorImg !== ''" class="join-author-img" :src="joinAuthorImg" mode="widthFix" />
+				<view v-else class="join-author-ph" :style="joinAuthorStyle">
+					<text class="join-author-txt">创作者入驻 · 发布资源赚收益</text>
+				</view>
+			</view>
+
+			<view class="second-block">
+				<view v-if="isAuthor && writeType === 1 && isVerifyMode === 0" class="menu-item" style="border-bottom-width: 0" @click="gotoAuthor">
+					<view class="menu-item__text">
+						<image class="icon-20" src="/static/icon/author.png" mode="widthFix" />
+						<text class="menu-item__label">进入创作中心</text>
+					</view>
+					<view class="menu-item__arrow">
+						<ui-icon name="arrow-right" :size="18" color="#c6c6c6" />
+					</view>
+				</view>
+				<view v-if="userinfo !== null && !isSpread && isOpenDistri === 1 && isVerifyMode === 0" class="menu-item" @click="applySpread">
+					<view class="menu-item__text">
+						<image class="icon-20" src="/static/icon/share.png" mode="widthFix" />
+						<text class="menu-item__label">申请成为推广员</text>
+					</view>
+					<view class="menu-item__arrow">
+						<ui-icon name="arrow-right" :size="18" color="#c6c6c6" />
+					</view>
+				</view>
+				<view v-if="userinfo !== null" class="menu-item" @click="openVipCard">
+					<view class="menu-item__text">
+						<image class="icon-20" src="/static/icon/vip.png" mode="widthFix" />
+						<text class="menu-item__label">输入卡密激活会员</text>
+					</view>
+					<view class="menu-item__arrow">
+						<ui-icon name="arrow-right" :size="18" color="#c6c6c6" />
+					</view>
+				</view>
+				<view v-if="userinfo !== null" class="menu-item" @click="gotoPath('/pagesSub/user/fav')">
+					<view class="menu-item__text">
+						<image class="icon-20" src="/static/icon/fav.png" mode="widthFix" />
+						<text class="menu-item__label">我的收藏</text>
+					</view>
+					<view class="menu-item__arrow">
+						<ui-icon name="arrow-right" :size="18" color="#c6c6c6" />
+					</view>
+				</view>
+				<view v-if="userinfo !== null" class="menu-item" @click="gotoPath('/pagesSub/trade/order-list')">
+					<view class="menu-item__text">
+						<ui-icon name="rmb-circle" :size="20" color="#333333" />
+						<text class="menu-item__label">我的订单</text>
+					</view>
+					<view class="menu-item__arrow">
+						<ui-icon name="arrow-right" :size="18" color="#c6c6c6" />
+					</view>
+				</view>
+				<view v-if="userinfo !== null" class="menu-item" @click="gotoPath('/pagesSub/user/sign-detail')">
+					<view class="menu-item__text">
+						<ui-icon name="integral" :size="20" color="#333333" />
+						<text class="menu-item__label">积分明细</text>
+					</view>
+					<view class="menu-item__arrow">
+						<ui-icon name="arrow-right" :size="18" color="#c6c6c6" />
+					</view>
+				</view>
+				<view class="menu-item" @click="gotoSetting">
+					<view class="menu-item__text">
+						<ui-icon name="setting" :size="20" color="#333333" />
+						<text class="menu-item__label">设置</text>
+					</view>
+					<view class="menu-item__arrow">
+						<ui-icon name="arrow-right" :size="18" color="#c6c6c6" />
+					</view>
+				</view>
+				<view class="menu-item" @click="gotoIntro">
+					<view class="menu-item__text">
+						<image class="icon-20" src="/static/icon/more.png" mode="widthFix" />
+						<text class="menu-item__label">平台简介</text>
+					</view>
+					<view class="menu-item__arrow">
+						<ui-icon name="arrow-right" :size="18" color="#c6c6c6" />
+					</view>
+				</view>
+			</view>
+
+			<view class="copyright">
+				<text class="copyright-txt">{{ copyrightTxt }}</text>
+			</view>
+		</view>
+
+		<app-tabbar v-if="!isPc" :active="3" :placeholder="true" />
+		<customer-service v-if="themeReady" />
+		<userlogin v-model:show="showLoginModal" :tips="showLoginTips" />
+
+		<!-- 申请推广员 -->
+		<view v-if="showApplySpread" class="overlay" @click="closeApplySpread">
+			<view class="overlay-wrap" @click.stop>
+				<view class="overlay-title">
+					<text class="overlay-title-txt">申请推广员</text>
+				</view>
+				<view class="u-form">
+					<text class="form-txt">您是否要申请为推广者？如需申请请点击下方“提交申请”按钮进行申请（需要您授权手机号进行身份核实）</text>
+					<view class="form-btn-col">
+						<view class="form-btn" @click="submitSpread">
+							<text class="form-btn-txt">提交申请</text>
+						</view>
+						<view class="form-close" @click="closeApplySpread">
+							<text class="form-close-txt">关 闭</text>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 申请创作者 -->
+		<view v-if="showApplyAuthor" class="overlay" @click="closeApplyAuthor">
+			<view class="overlay-wrap" @click.stop>
+				<view class="overlay-title">
+					<text class="overlay-title-txt">申请创作者</text>
+				</view>
+				<view class="u-form">
+					<text class="form-txt">您是否要申请为创作者？如需申请请点击下方“提交申请”按钮进行申请（需要您授权手机号进行身份核实）</text>
+					<view class="form-btn-col">
+						<view class="form-btn" @click="submitAuthor">
+							<text class="form-btn-txt">提交申请</text>
+						</view>
+						<view class="form-close" @click="closeApplyAuthor">
+							<text class="form-close-txt">关 闭</text>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 海报（参考源 l-painter 画布，此处用等价 DOM 版） -->
+		<view v-if="showPoster" class="overlay" @click="showPoster = false">
+			<view class="overlay-wrap overlay-wrap--poster" @click.stop>
+				<view class="poster">
+					<view class="poster-head">
+						<image class="poster-avatar" :src="avatarUrl" mode="aspectFill" />
+						<view class="poster-nick">
+							<text class="poster-nickname">{{ nickname }}</text>
+							<text class="poster-recommend">{{ posterRecommendText }}</text>
+						</view>
+					</view>
+					<view class="poster-card">
+						<image v-if="posterImage !== ''" class="poster-image" :src="posterImage" mode="aspectFill" />
+						<view class="poster-qr-wrap">
+							<image v-if="posterQrcode !== ''" class="poster-qr" :src="posterQrcode" mode="aspectFill" />
+							<view v-else class="poster-qr poster-qr--empty">
+								<text class="poster-qr-empty-txt">小程序码</text>
+							</view>
+						</view>
+						<text class="poster-desc">{{ posterDesc }}</text>
+					</view>
+				</view>
+				<view class="overlay-wrap__btn">
+					<view class="poster-save-btn" @click="savePosterTip">
+						<text class="poster-save-txt">保存到相册</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 卡密激活 -->
+		<view v-if="showCardNo" class="modal-mask" @click="showCardNo = false">
+			<view class="modal" @click.stop>
+				<text class="modal-title">卡密激活</text>
+				<view class="modal-body">
+					<input
+						class="modal-input"
+						v-model="vipCardNo"
+						placeholder="请输入会员激活卡密"
+						placeholder-style="color:#c0c4cc"
+					/>
+				</view>
+				<view class="modal-actions">
+					<view class="modal-action" @click="showCardNo = false">
+						<text class="modal-action-txt">取消</text>
+					</view>
+					<view class="modal-action modal-action--line" @click="exchangeVip">
+						<text class="modal-action-txt modal-action-txt--primary">激活</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 降级激活 -->
+		<view v-if="showCardDegrade" class="modal-mask" @click="showCardDegrade = false">
+			<view class="modal" @click.stop>
+				<text class="modal-title">提示</text>
+				<view class="modal-body">
+					<text class="modal-content-txt">您的当前等级高于激活卡密对应等级,是否进行降级激活？</text>
+				</view>
+				<view class="modal-actions">
+					<view class="modal-action" @click="showCardDegrade = false">
+						<text class="modal-action-txt">否</text>
+					</view>
+					<view class="modal-action modal-action--line" @click="cardDegrade">
+						<text class="modal-action-txt modal-action-txt--primary">是</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 推广说明 -->
+		<view v-if="showIncomeIntro" class="modal-mask" @click="showIncomeIntro = false">
+			<view class="modal modal--wide" @click.stop>
+				<view class="intro-scroll">
+					<rich-text v-if="spreadIncomeIntro !== ''" class="intro-rich" :nodes="spreadIncomeIntro"></rich-text>
+					<text v-else class="intro-empty-txt">暂无推广说明</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 推广链接信息 -->
+		<view v-if="showShare" class="modal-mask" @click="showShare = false">
+			<view class="modal modal--wide" @click.stop>
+				<view class="share-panel">
+					<view class="share-inner">
+						<view class="share-row">
+							<text class="share-row-label">首页推广链接</text>
+							<view class="share-copy" @click="copyText(homeLink)">
+								<ui-icon name="file-text" :size="24" color="#606266" />
+							</view>
+						</view>
+						<view class="share-value"><text class="share-value-txt">{{ homeLink }}</text></view>
+						<view class="share-row">
+							<text class="share-row-label">小程序码链接</text>
+							<view class="share-copy" @click="copyText(posterQrcode)">
+								<ui-icon name="file-text" :size="24" color="#606266" />
+							</view>
+						</view>
+						<view class="share-value"><text class="share-value-txt">{{ posterQrcode }}</text></view>
+						<view class="share-row">
+							<text class="share-row-label">AppId(小程序appid)</text>
+							<view class="share-copy" @click="copyText(appid)">
+								<ui-icon name="file-text" :size="24" color="#606266" />
+							</view>
+						</view>
+						<view class="share-value"><text class="share-value-txt">{{ appid }}</text></view>
+						<view class="share-row">
+							<text class="share-row-label">推广文案(仅供参考)</text>
+							<view class="share-copy" @click="copyText(posterDesc)">
+								<ui-icon name="file-text" :size="24" color="#606266" />
+							</view>
+						</view>
+						<view class="share-value"><text class="share-value-txt">{{ posterDesc }}</text></view>
+					</view>
+				</view>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import { hideNativeTabbar } from '../../common/tabbar'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref, computed } from 'vue'
+	import { onLoad, onShow } from '@dcloudio/uni-app'
+	import AppTabbar from '../../components/app-tabbar/app-tabbar.uvue'
+	import CustomerService from '../../components/customer-service/customer-service.uvue'
+	import Userlogin from '../../components/userlogin/userlogin.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import { useThemeStore, assetUrl } from '../../stores/theme'
+	import { useUserStore } from '../../stores/user'
+	import { refreshUserInfo } from '../../api/user'
+	import { getMiniQrcode } from '../../api/miniProgram'
+	import { getNextVip, exchangeByCard, getVipCardInfo } from '../../api/vip'
+	import { getTodayScore } from '../../api/scoreRecord'
+	import { findSpreadUserList } from '../../api/user'
+	import { findRebateRecordList } from '../../api/rebateRecord'
+	import { addViewLog } from '../../api/viewLog'
+	import type { UserInfo } from '../../types/models'
+
+	interface VipBrief {
+		vip_id?: number
+		vip_name?: string
+		vip_level?: number | string
+		upgrade_condi?: number
+	}
+
+	const theme = useThemeStore()
+	const userStore = useUserStore()
+
+	const userinfo = ref<UserInfo | null>(null)
+	const nextVip = ref<VipBrief | null>(null)
+	const currentVip = ref<VipBrief | null>(null)
+	const userScore = ref<number>(0)
+	const spreadCount = ref<number>(0)
+	const spreadMoney = ref<string>('0.00')
+	const vipCardNo = ref<string>('')
+	const showLoginModal = ref<boolean>(false)
+	const showLoginTips = ref<string>('您尚未登录，无法使用该功能，是否去登录？')
+	const showApplySpread = ref<boolean>(false)
+	const showApplyAuthor = ref<boolean>(false)
+	const showPoster = ref<boolean>(false)
+	const showCardNo = ref<boolean>(false)
+	const showCardDegrade = ref<boolean>(false)
+	const showIncomeIntro = ref<boolean>(false)
+	const showShare = ref<boolean>(false)
+	const posterQrcode = ref<string>('')
+	const loaded = ref<boolean>(false)
+
+	const themeReady = computed<boolean>(() => theme.loaded)
+	const userId = computed<number>(() => Number(userinfo.value?.user_id || 0))
+	const nickname = computed<string>(() => {
+		const n = String(userinfo.value?.nickname || '')
+		if (n !== '') return n
+		return theme.mp('app_name', '星辰微库')
+	})
+	const vipName = computed<string>(() => {
+		const v = (userinfo.value as Record<string, unknown> | null)
+		const name = v ? String(v['vip_name'] || '') : ''
+		if (name !== '') return name
+		const nested = (userinfo.value as unknown as { vip?: VipBrief } | null)?.vip
+		if (nested && nested.vip_name) return String(nested.vip_name)
+		// 本后端 cleanUser 不返回嵌套 vip 对象（Common.php:115-118），改用 getNextVip 回填的 currentVip
+		const cur = currentVip.value
+		if (cur && cur.vip_name) return String(cur.vip_name)
+		return '普通会员'
+	})
+	const hasVip = computed<boolean>(() => Number(userinfo.value?.vip_id || 0) > 0)
+	const hasNextVip = computed<boolean>(() => nextVip.value !== null)
+	const currentVipName = computed<string>(() => (currentVip.value && currentVip.value.vip_name) ? String(currentVip.value.vip_name) : '当前等级')
+	const nextVipName = computed<string>(() => (nextVip.value && nextVip.value.vip_name) ? String(nextVip.value.vip_name) : '下一等级')
+	const nextCondi = computed<number>(() => Number(nextVip.value?.upgrade_condi || 0))
+	const userScoreNum = computed<number>(() => {
+		const v = userinfo.value as Record<string, unknown> | null
+		return Math.round(Number(v ? (v['user_score'] || v['integral'] || 0) : 0))
+	})
+	const scorePercent = computed<number>(() => {
+		if (nextCondi.value <= 0) return 0
+		const p = (userScoreNum.value / nextCondi.value) * 100
+		return Math.max(0, Math.min(100, p))
+	})
+	const isOpenVip = computed<number>(() => theme.mpNum('is_open_vip', 1))
+	const isOpenDistri = computed<number>(() => theme.mpNum('is_open_distri', 1))
+	const isVerifyMode = computed<number>(() => theme.mpNum('is_verify_mode', 0))
+	/** 创作类型开关：参考源 starwk/xcwk-server/wxapp/pages/my/index.js:168 默认 writeType=1，
+	 * :288 仅在 `author_write_type` 为空/null 时置 0，**不对取值做数字解析**
+	 * （真实值是逗号串 "5,4,1,3,2"，Number() 会得到 NaN，导致 `writeType===1` 恒 false）。 */
+	const writeType = computed<number>(() => {
+		const v = theme.mp('author_write_type', '')
+		return v === '' || v === 'null' ? 0 : 1
+	})
+	const isAuthor = computed<boolean>(() => {
+		const v = userinfo.value as Record<string, unknown> | null
+		return Number(v ? v['is_author'] || 0 : 0) === 1
+	})
+	const isSpread = computed<boolean>(() => {
+		const v = userinfo.value as Record<string, unknown> | null
+		return Number(v ? v['is_spread'] || 0 : 0) === 1
+	})
+	const showSpreadBlock = computed<boolean>(() => userinfo.value !== null && isSpread.value && isOpenDistri.value === 1 && isVerifyMode.value === 0)
+	const copyrightTxt = computed<string>(() => theme.mp('copyright', ''))
+	const joinAuthorImg = computed<string>(() => theme.img('join_author_image'))
+	const posterImage = computed<string>(() => {
+		const p = theme.mp('poster_image', '')
+		if (p !== '') return assetUrl(p)
+		return assetUrl(theme.mp('mini_logo', ''))
+	})
+	const posterDesc = computed<string>(() => theme.mp('poster_desc', ''))
+	const posterRecommendText = computed<string>(() => theme.mp('poster_recommend_text', ''))
+	const spreadIncomeIntro = computed<string>(() => theme.mp('spread_income_intro', ''))
+	const appid = computed<string>(() => theme.mp('mini_appid', ''))
+	const homeLink = computed<string>(() => '/pages/index/index?pid=' + userId.value)
+	const avatarUrl = computed<string>(() => {
+		const a = String(userinfo.value?.headimg || '')
+		if (a !== '') return assetUrl(a)
+		const logo = theme.mp('mini_logo', '')
+		return logo !== '' ? assetUrl(logo) : '/static/logo.png'
+	})
+
+	// ---- 主题样式 ----
+	const pageStyle = computed<string>(() => 'position:relative;')
+	const topBlockStyle = computed<string>(() => {
+		const bg = theme.img('my_top_backimg')
+		if (bg === '') return 'background-color:#ffffff;'
+		return `background-image:url('${bg}');background-repeat:no-repeat;background-position-x:center;background-position-y:center;background-size:100% 100%;`
+	})
+	const nicknameStyle = computed<string>(() => 'color:' + theme.s('c_my_nickname', '#333333') + ';')
+	const vipBtnStyle = computed<string>(() => {
+		const color = theme.s('c_my_vip_level_btn_text', '#333333')
+		const bg = theme.s('c_my_vip_level_btn_background', '#1a7f62')
+		return `color:${color};background-color:${bg};`
+	})
+	const vipBtnTxtStyle = computed<string>(() => 'color:' + theme.s('c_my_vip_level_btn_text', '#333333') + ';')
+	const vipCardStyle = computed<string>(() => {
+		const bg = theme.img('my_vip_backimg')
+		let s = 'background-color:#333333;'
+		if (bg !== '') s = `background-image:url('${bg}');background-repeat:no-repeat;background-position-x:center;background-position-y:center;background-size:100% 100%;`
+		return s
+	})
+	const vipBlockStyle = computed<string>(() => {
+		const bg = theme.img('my_vip_backimg')
+		if (bg === '') return 'background-color:#333333;'
+		return `background-image:url('${bg}');background-repeat:no-repeat;`
+	})
+	const sliderActiveStyle = computed<string>(() => 'width:' + scorePercent.value + '%;background-color:' + theme.s('c_my_buy_vip_btn_background', '#1a7f62') + ';')
+	const sliderBlockStyle = computed<string>(() => {
+		const left = scorePercent.value
+		return `left:${left}%;border-color:${theme.s('c_my_buy_vip_btn_background', '#1a7f62')};`
+	})
+	const vipPillStyle = computed<string>(() => {
+		const color = theme.s('c_my_buy_vip_btn_text', '#333333')
+		const bg = theme.s('c_my_buy_vip_btn_background', '#1a7f62')
+		return `color:${color};background-color:${bg};`
+	})
+	const vipPillTxtStyle = computed<string>(() => 'color:' + theme.s('c_my_buy_vip_btn_text', '#333333') + ';')
+	const speedupStyle = computed<string>(() => 'color:' + theme.s('c_my_buy_vip_btn_background', '#1a7f62') + ';')
+	const vipTextStyle = computed<string>(() => 'color:' + theme.s('c_my_vip_tips_color', '#ffffff') + ';')
+	const vipBtnSmallStyle = computed<string>(() => {
+		const color = theme.s('c_my_buy_vip_btn_text', '#333333')
+		const bg = theme.s('c_my_buy_vip_btn_background', '#1a7f62')
+		return `color:${color};background-color:${bg};`
+	})
+	const vipBtnSmallTxtStyle = computed<string>(() => 'color:' + theme.s('c_my_buy_vip_btn_text', '#333333') + ';')
+	const joinAuthorStyle = computed<string>(() => {
+		const color = theme.s('c_my_buy_vip_btn_text', '#333333')
+		const bg = theme.s('c_my_buy_vip_btn_background', '#1a7f62')
+		return `color:${color};background-color:${bg};`
+	})
+
+	// ---- 登录守卫 ----
+	function requireLogin(): boolean {
+		if (userId.value > 0) return true
+		showLoginModal.value = true
+		return false
+	}
+
+	function loadData(): void {
+		userinfo.value = userStore.userinfo
+		if (userId.value <= 0) return
+		refreshUserInfo().then((r) => {
+			if (r.info) {
+				userStore.setLogin(r.token || userStore.token, r.info)
+				userinfo.value = r.info
+				const vid = Number(r.info.vip_id || 0)
+				if (vid > 0) loadNextVip(vid)
+			}
+		}).catch(() => {})
+		findSpreadUserList({ page: 1, limit: 1 }).then((r) => {
+			spreadCount.value = Number(r.total || 0)
+		}).catch(() => {})
+		findRebateRecordList({ page: 1, limit: 1 }).then((r) => {
+			const t = (r as unknown as Record<string, unknown>)['total_money']
+			spreadMoney.value = String(t || '0.00')
+		}).catch(() => {})
+		getTodayScore().then((r) => {
+			const v = (r as unknown as Record<string, unknown>)['userScore']
+			userScore.value = Number(v || 0)
+		}).catch(() => {})
+		/* 参考源 starwk/xcwk-server/wxapp/pages/my/index.js:241-246 / :277-281
+		 * 都调 getMiniQrcode 并写入 poster_qrcode；海报与推广链接共用这一个值。
+		 * 后端 MiniProgram.php:44 未配置小程序时返回空串（不抛错），这里保留空串兜底。 */
+		getMiniQrcode({ scene: 'pid=' + String(userId.value), page: 'pages/index/index' }).then((url) => {
+			posterQrcode.value = typeof url === 'string' ? url : ''
+		}).catch(() => {})
+	}
+
+	function loadNextVip(vipId: number): void {
+		getNextVip(vipId).then((r) => {
+			if (Number(r.code || 0) === 200) {
+				nextVip.value = (r.nextVip || null) as VipBrief | null
+				currentVip.value = (r.currentVip || null) as VipBrief | null
+			}
+		}).catch(() => {})
+	}
+
+	function onAvatarTap(): void {
+		if (!requireLogin()) return
+		gotoProfile()
+	}
+	function gotoProfile(): void {
+		if (!requireLogin()) return
+		uni.navigateTo({ url: '/pagesSub/user/profile' })
+	}
+	function gotoUserpage(): void {
+		if (!requireLogin()) return
+		uni.navigateTo({ url: '/pagesSub/user/profile' })
+	}
+	function gotoPath(url: string): void {
+		if (!requireLogin()) return
+		uni.navigateTo({ url })
+	}
+	/** 参考源 pages/my/intro 用 miniprogramConfig 的 mini_intro 富文本渲染；有外链配置时优先外链 */
+	function gotoIntro(): void {
+		const inner = theme.mp('mini_intro', '')
+		if (inner !== '') { uni.navigateTo({ url: '/pages/intro/index' }); return }
+		const url = theme.mp('intro_url', '')
+		if (url === '') { uni.showToast({ title: '暂无平台简介', icon: 'none' }); return }
+		uni.navigateTo({ url: '/pages/webview/index?url=' + encodeURIComponent(url) })
+	}
+	/** 设置页收口退出登录；未登录访问由 common/router.ts 的路由守卫统一跳登录 */
+	function gotoSetting(): void {
+		uni.navigateTo({ url: '/pagesSub/user/setting' })
+	}
+	function goVip(): void {
+		if (!requireLogin()) return
+		uni.navigateTo({ url: '/pages/vip/index' })
+	}
+	function goScore(): void {
+		if (!requireLogin()) { uni.showToast({ title: '请先登录', icon: 'none' }); return }
+		// 打卡页已退出 tabBar，改用 navigateTo（switchTab 只对 tabBar 页有效）
+		uni.navigateTo({ url: '/pages/sign/index' })
+	}
+	function gotoWithdraw(): void {
+		if (!requireLogin()) return
+		uni.navigateTo({ url: '/pagesSub/user/withdraw-record' })
+	}
+	/** 提现申请入口：提现记录页只读，申请提现需进 pagesSub/user/withdraw（不做打款，仅提交申请） */
+	function gotoWithdrawApply(): void {
+		if (!requireLogin()) return
+		uni.navigateTo({ url: '/pagesSub/user/withdraw' })
+	}
+	function gotoAuthor(): void {
+		uni.navigateTo({ url: '/pagesSub/author/center' })
+	}
+
+	// ---- 申请推广员 / 创作者 ----
+	function applySpread(): void {
+		if (!requireLogin()) return
+		showApplySpread.value = true
+	}
+	function closeApplySpread(): void { showApplySpread.value = false }
+	/** 弹层只做说明与二次确认，真实姓名/手机号/微信号在表单页采集：
+	 *  后端 SpreadApply.php apply() 要求 realname、mobilephone 非空，
+	 *  弹层内无输入框也无微信手机号授权（mini_secret 未配置），
+	 *  故此处跳转 pagesSub/user/spread-apply 由表单页提交。 */
+	function submitSpread(): void {
+		showApplySpread.value = false
+		uni.navigateTo({ url: '/pagesSub/user/spread-apply' })
+	}
+	function applyAuthor(): void {
+		if (!requireLogin()) return
+		showApplyAuthor.value = true
+	}
+	function closeApplyAuthor(): void { showApplyAuthor.value = false }
+	/** 同 submitSpread：跳转 pagesSub/user/author-apply 采集并提交 */
+	function submitAuthor(): void {
+		showApplyAuthor.value = false
+		uni.navigateTo({ url: '/pagesSub/user/author-apply' })
+	}
+
+	// ---- 分享 / 海报 ----
+	function onShareLink(): void {
+		if (!requireLogin()) return
+		showShare.value = true
+	}
+	function showPosterFunc(): void {
+		if (!requireLogin()) return
+		showPoster.value = true
+	}
+	function savePosterTip(): void {
+		uni.showToast({ title: '请长按海报保存到相册', icon: 'none' })
+	}
+	function copyText(txt: string): void {
+		if (txt === '') return
+		uni.setClipboardData({ data: txt })
+	}
+
+	// ---- 卡密激活 ----
+	function openVipCard(): void {
+		if (!requireLogin()) return
+		vipCardNo.value = ''
+		showCardNo.value = true
+	}
+	function exchangeVip(): void {
+		if (vipCardNo.value === '') { uni.showToast({ title: '请输入激活卡密', icon: 'none' }); return }
+		getVipCardInfo(vipCardNo.value).then((info) => {
+			const infoLevel = Number((info as unknown as Record<string, unknown>)['vip_level'] || 0)
+			const mineLevel = hasVip.value ? Number(vipLevelOf()) : 0
+			if (mineLevel > infoLevel) {
+				showCardNo.value = false
+				showCardDegrade.value = true
+				return
+			}
+			doExchange()
+		}).catch(() => {})
+	}
+	/** 当前会员等级。参考源 starwk/xcwk-server/wxapp/pages/my/index.js:540 取
+	 * `userinfo.vip.vip_level`；本后端 cleanUser 已按 vip_id 补挂嵌套 vip
+	 * （Common.php:128-143），但仍按「嵌套 vip → 扁平 vip_level → getNextVip 回填的
+	 * currentVip.vip_level → vip_id 对应等级」四级回落，兼容未升级的旧响应。 */
+	function vipLevelOf(): string | number {
+		const nested = (userinfo.value as unknown as { vip?: VipBrief } | null)?.vip
+		if (nested && nested.vip_level !== undefined) return nested.vip_level
+		const flat = userinfo.value as unknown as Record<string, unknown> | null
+		if (flat && flat['vip_level'] !== undefined && flat['vip_level'] !== null) return Number(flat['vip_level'])
+		const cur = currentVip.value
+		if (cur && cur.vip_level !== undefined) return cur.vip_level
+		return Number(userinfo.value?.vip_id || 0)
+	}
+	function doExchange(): void {
+		exchangeByCard(vipCardNo.value).then(() => {
+			showCardNo.value = false
+			showCardDegrade.value = false
+			uni.showToast({ title: '激活成功', icon: 'none' })
+			loadData()
+		}).catch(() => {})
+	}
+	function cardDegrade(): void {
+		doExchange()
+	}
+
+	onLoad(() => {
+		// 参考源 my/index.js:269 addViewLog({view_page:"我的页"})
+		addViewLog({ view_page: '我的页' }).catch(() => {})
+	})
+	onShow(() => {
+		hideNativeTabbar()
+		userStore.hydrate()
+		loadData()
+		if (!loaded.value) loaded.value = true
+	})
+</script>
+
+<style>
+	.page-my {
+		flex-direction: column;
+		width: 100%;
+		background-color: var(--color-bg-page);
+	}
+	.top-block {
+		height: 260px;
+		width: 100%;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.avatar {
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: center;
+		width: 90%;
+		margin-top: 64px;
+	}
+	.userinfo {
+		flex-direction: row;
+		justify-content: center;
+		align-items: center;
+	}
+	.avatar-img {
+		height: 50px;
+		width: 50px;
+		border-radius: 50%;
+		background-color: #efefef;
+	}
+	.nickname {
+		flex-direction: column;
+		margin-left: 16px;
+	}
+	.nickname-row {
+		flex-direction: row;
+		align-items: center;
+	}
+	.nickname-txt {
+		font-size: 16px;
+		font-weight: 500;
+	}
+	.vip {
+		margin-top: 6px;
+		flex-direction: row;
+	}
+	.vip__btn {
+		width: 90px;
+		height: 25px;
+		font-weight: 900;
+		border-radius: 30px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.vip__btn-txt {
+		margin-left: 2px;
+		font-size: 12px;
+	}
+	.user-no {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.vip-card {
+		width: 90%;
+		background-color: #333333;
+		height: 85px;
+		margin-top: 16px;
+		border-radius: 10px;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.card-score-row {
+		flex-direction: row;
+		align-items: flex-start;
+		justify-content: flex-start;
+		width: 80%;
+	}
+	.card-score-box {
+		text-align: center;
+		width: 60px;
+		border-radius: 5px;
+		padding: 2px;
+	}
+	.card-score-txt {
+		font-size: 12px;
+		color: #ffffff;
+		font-weight: 900;
+	}
+	.card-slider-row {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 80%;
+		height: 20px;
+	}
+	.slider {
+		position: relative;
+		width: 100%;
+		height: 20px;
+		flex-direction: column;
+		justify-content: center;
+	}
+	.slider__line {
+		width: 100%;
+		height: 2px;
+		background-color: #ffffff;
+		border-radius: 2px;
+		flex-direction: row;
+	}
+	.slider__active {
+		height: 2px;
+		border-radius: 2px;
+	}
+	.slider__block {
+		position: absolute;
+		top: 4px;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		background-color: #ffffff;
+		border-width: 1px;
+		border-style: solid;
+		margin-left: -6px;
+	}
+	.card-vip-row {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		width: 80%;
+		height: 20px;
+	}
+	.vip-pill {
+		padding: 2px 6px;
+		border-radius: 10px;
+	}
+	.vip-pill-txt {
+		font-size: 12px;
+	}
+	.card-speedup {
+		font-size: 12px;
+	}
+	.vip-block {
+		width: 90%;
+		background-color: #333333;
+		height: 85px;
+		margin-top: 16px;
+		border-radius: 14px;
+		box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.vip-text {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 16px;
+	}
+	.vip-text-txt {
+		font-size: 14px;
+		color: #ffffff;
+	}
+	.vip-btn {
+		margin-right: 16px;
+	}
+	.vip-btn__btn {
+		width: 85px;
+		height: 25px;
+		border-radius: 10px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.vip-btn__btn-txt {
+		margin-left: 2px;
+		font-size: 12px;
+	}
+	.menu-list {
+		min-height: 300px;
+		width: 100%;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-start;
+	}
+	.my-block {
+		width: 90%;
+		height: 50px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.my-unlock {
+		width: 49%;
+		height: 100%;
+		background-color: rgba(0, 255, 125, 0.1216);
+		border-radius: 10px 0 0 10px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.my-subscribe {
+		width: 49%;
+		height: 100%;
+		background-color: #ffeae0;
+		border-radius: 0 10px 10px 0;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.my-unlock-icon {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.icon-25 {
+		width: 25px;
+		height: 25px;
+	}
+	.icon-20 {
+		width: 20px;
+		height: 20px;
+	}
+	.my-unlock-txt {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 6px;
+	}
+	.my-unlock-txt-inner {
+		font-size: 15px;
+		color: #333333;
+	}
+	.spread-block {
+		background-color: #ffffff;
+		margin-top: 16px;
+		width: 90%;
+		border-radius: 10px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #efefef;
+	}
+	.spread-block__title {
+		height: 50px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #efefef;
+	}
+	.spread-title-left {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 12px;
+	}
+	.spread-title-txt {
+		margin-left: 6px;
+		font-size: 14px;
+		color: #000000;
+	}
+	.spread-title-right {
+		flex-direction: row;
+		align-items: center;
+		margin-right: 6px;
+	}
+	.u-tag {
+		height: 22px;
+		padding: 0 5px;
+		border-radius: 100px;
+		border-width: 1px;
+		border-style: solid;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.u-tag--warning {
+		border-color: #f9ae3d;
+		margin-right: 6px;
+	}
+	.u-tag--info {
+		border-color: #909399;
+	}
+	/* 「申请提现」与后面的「推广说明」之间补间距（u-tag--warning 的 margin 只在其右侧生效一次） */
+	.u-tag--gap {
+		margin-right: 6px;
+	}
+	.u-tag-txt {
+		font-size: 12px;
+	}
+	.u-tag-txt--warning {
+		color: #f9ae3d;
+	}
+	.u-tag-txt--info {
+		color: #909399;
+	}
+	.spread-block__body {
+		height: 90px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #efefef;
+		width: 100%;
+	}
+	.spread-stat {
+		width: 45%;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.spread-stat--left {
+		border-right-width: 1px;
+		border-right-style: solid;
+		border-right-color: #e7e7e7;
+	}
+	.spread-stat-label {
+		font-size: 14px;
+		color: #d6d6d6;
+	}
+	.spread-stat-value {
+		font-size: 16px;
+		color: #333333;
+		margin-top: 4px;
+	}
+	.spread-block__share {
+		height: 40px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+	}
+	.spread-share-btn-wrap {
+		width: 45%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.spread-share-btn {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 30px;
+		padding: 0 8px;
+		border-radius: 6px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #dcdcdc;
+	}
+	.spread-share-txt {
+		margin-left: 4px;
+		font-size: 12px;
+		color: #242528;
+	}
+	.join-author {
+		margin-top: 16px;
+		width: 90%;
+	}
+	.join-author-img {
+		width: 100%;
+		border-radius: 10px;
+	}
+	.join-author-ph {
+		width: 100%;
+		height: 70px;
+		border-radius: 10px;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.join-author-txt {
+		font-size: 15px;
+		font-weight: 700;
+	}
+	.second-block {
+		margin-top: 14px;
+		background-color: #ffffff;
+		width: 90%;
+		border-radius: 10px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #efefef;
+	}
+	.menu-item {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		height: 50px;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #f3f3f3;
+	}
+	.menu-item__text {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 16px;
+	}
+	.menu-item__label {
+		margin-left: 6px;
+		font-size: 14px;
+		color: #000000;
+	}
+	.menu-item__arrow {
+		margin-right: 16px;
+		flex-direction: row;
+		align-items: center;
+	}
+	.copyright {
+		margin-top: 16px;
+		margin-bottom: 32px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.copyright-txt {
+		font-size: 14px;
+		color: #c6c6c6;
+	}
+
+	/* 遮罩与弹层 */
+	.overlay {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.7);
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		z-index: 9999;
+	}
+	.overlay-wrap {
+		flex-direction: column;
+		justify-content: center;
+		align-items: center;
+	}
+	.overlay-wrap--poster {
+		width: 100%;
+	}
+	.overlay-title {
+		width: 280px;
+		padding: 16px 0 13px 0;
+		height: 30px;
+		border-radius: 10px 10px 0 0;
+		align-items: center;
+		justify-content: center;
+		background-color: #1a7f62;
+	}
+	.overlay-title-txt {
+		color: #333333;
+		font-size: 20px;
+		font-weight: 900;
+	}
+	.u-form {
+		background-color: #ffffff;
+		padding: 30px;
+		width: 220px;
+		border-radius: 0 0 10px 10px;
+		flex-direction: column;
+		align-items: center;
+	}
+	.form-txt {
+		font-size: 14px;
+		color: #333333;
+		text-align: center;
+		line-height: 22px;
+	}
+	.form-btn-col {
+		flex-direction: column;
+		align-items: center;
+		margin-top: 32px;
+		width: 100%;
+	}
+	.form-btn {
+		width: 100%;
+		height: 40px;
+		border-radius: 100px;
+		background-color: #f9ae3d;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.form-btn-txt {
+		color: #ffffff;
+		font-size: 16px;
+	}
+	.form-close {
+		margin-top: 16px;
+	}
+	.form-close-txt {
+		font-size: 14px;
+		color: #b6b6b6;
+	}
+	.poster {
+		width: 335px;
+		border-radius: 8px;
+		background-color: #ff971b;
+		flex-direction: column;
+		padding-bottom: 20px;
+	}
+	.poster-head {
+		flex-direction: row;
+		align-items: center;
+		margin-left: 20px;
+		margin-top: 20px;
+	}
+	.poster-avatar {
+		width: 42px;
+		height: 42px;
+		border-radius: 50%;
+		background-color: #ffffff;
+	}
+	.poster-nick {
+		flex-direction: column;
+		margin-left: 10px;
+	}
+	.poster-nickname {
+		font-size: 16px;
+		font-weight: 700;
+		color: #ffffff;
+	}
+	.poster-recommend {
+		font-size: 12px;
+		color: rgba(255, 255, 255, 0.7);
+		margin-top: 4px;
+	}
+	.poster-card {
+		margin-left: 20px;
+		margin-top: 15px;
+		padding: 16px;
+		box-sizing: border-box;
+		background-color: #ffffff;
+		border-radius: 8px;
+		width: 300px;
+		flex-direction: column;
+		align-items: center;
+	}
+	.poster-image {
+		width: 268px;
+		height: 268px;
+		border-radius: 6px;
+	}
+	.poster-qr-wrap {
+		margin-top: 10px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.poster-qr {
+		width: 75px;
+		height: 75px;
+	}
+	.poster-qr--empty {
+		border-width: 1px;
+		border-style: dashed;
+		border-color: #dcdcdc;
+		border-radius: 4px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.poster-qr-empty-txt {
+		font-size: 11px;
+		color: #b5b5b5;
+	}
+	.poster-desc {
+		margin-top: 5px;
+		font-size: 14px;
+		color: #333333;
+		line-height: 25px;
+		width: 260px;
+		text-align: center;
+	}
+	.overlay-wrap__btn {
+		margin-top: 8px;
+		width: 280px;
+	}
+	.poster-save-btn {
+		height: 44px;
+		border-radius: 100px;
+		background-color: #1a7f62;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.poster-save-txt {
+		color: #333333;
+		font-size: 16px;
+	}
+	.modal-mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.4);
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		z-index: 9998;
+	}
+	.modal {
+		width: 325px;
+		border-radius: 6px;
+		background-color: #ffffff;
+		flex-direction: column;
+		overflow: hidden;
+	}
+	.modal--wide {
+		width: 325px;
+		padding: 12px;
+	}
+	.modal-title {
+		font-size: 16px;
+		font-weight: 700;
+		color: #606266;
+		padding-top: 25px;
+		text-align: center;
+		width: 100%;
+	}
+	.modal-body {
+		padding: 12px 25px 25px 25px;
+		flex-direction: column;
+	}
+	.modal-input {
+		height: 40px;
+		font-size: 14px;
+		color: #303133;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #e6e6e6;
+		width: 100%;
+	}
+	.modal-content-txt {
+		font-size: 15px;
+		color: #606266;
+		line-height: 22px;
+		text-align: center;
+	}
+	.modal-actions {
+		flex-direction: row;
+		height: 48px;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #e6e6e6;
+	}
+	.modal-action {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.modal-action--line {
+		border-left-width: 1px;
+		border-left-style: solid;
+		border-left-color: #e6e6e6;
+	}
+	.modal-action-txt {
+		font-size: 16px;
+		color: #606266;
+	}
+	.modal-action-txt--primary {
+		color: #3c9cff;
+	}
+	.intro-scroll {
+		height: 300px;
+		width: 100%;
+	}
+	.intro-rich {
+		font-size: 13px;
+		color: #606266;
+	}
+	.intro-empty-txt {
+		font-size: 14px;
+		color: #909193;
+	}
+	.share-panel {
+		border-top-width: 1px;
+		border-top-style: dashed;
+		border-top-color: #efefef;
+		border-radius: 10px;
+		background-color: #ffffff;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		padding: 6px;
+	}
+	.share-inner {
+		width: 100%;
+		padding: 6px;
+		margin: 6px;
+		background-color: #efefef;
+		border-radius: 10px;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.share-row {
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-start;
+		width: 95%;
+	}
+	.share-row-label {
+		font-size: 12px;
+		color: #333333;
+	}
+	.share-copy {
+		margin-left: 6px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.share-value {
+		width: 95%;
+		background-color: #ffffff;
+		margin: 6px;
+		padding: 6px;
+		border-radius: 10px;
+		flex-direction: row;
+	}
+	.share-value-txt {
+		font-size: 12px;
+		color: #333333;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-my.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>

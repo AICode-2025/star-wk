@@ -1,0 +1,153 @@
+<template>
+	<view v-if="isShow" class="vip-tips" @click="closeSucaiVipTips">
+		<view class="vip-tips__panel" @click.stop>
+			<view class="vip-tips__title">解锁提示</view>
+			<scroll-view class="vip-tips__body" scroll-y>
+				<view class="vip-tips__content">
+					<text class="vip-tips__lead">该资源属于会员专属资源，仅支持以下类型会员免费获取：</text>
+					<view class="vip-tips__tags">
+						<view v-for="(n, i) in vipNames" :key="i" class="vip-tips__tag">{{ n }}</view>
+					</view>
+					<!-- 参照 showContent 为富文本 HTML；H5 侧保留同义说明，不渲染任意 HTML -->
+					<text v-if="vipNames.length === 0 && showContent" class="vip-tips__lead">{{ showContent }}</text>
+				</view>
+			</scroll-view>
+			<view class="vip-tips__btns">
+				<view class="vip-tips__btn vip-tips__btn--cancel" @click="closeSucaiVipTips">
+					<text class="vip-tips__btn-txt vip-tips__btn-txt--cancel">关闭</text>
+				</view>
+				<view class="vip-tips__btn vip-tips__btn--confirm" @click="sucaiVipClick">
+					<text class="vip-tips__btn-txt vip-tips__btn-txt--confirm">去开通</text>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	/** 参考源 components/sucai-vip-tips（wxapp/components/sucai-vip-tips/sucai-vip-tips.wxml）。
+	 * 契约：props isShow / showContent；watch isShow → emit('update:isShow')；
+	 * 方法 closeSucaiVipTips（关闭）、sucaiVipClick（navigateTo /pages/vip/index）。
+	 * 参照弹窗为 u-modal + rich-text；H5 用自研弹层实现同样的「关闭 / 去开通」双按钮行为。
+	 * 参照 showContent 传入的是拼装好的 HTML 会员名标签串；H5 侧改为 vipNames 结构化传入，
+	 * 避免渲染任意 HTML，内容语义与参照一致。
+	 */
+	const props = defineProps<{
+		isShow?: boolean
+		showContent?: string
+		/** 参照 showContent 中的会员名列表（H5 结构化传入） */
+		vipNames?: string[]
+	}>()
+
+	const emit = defineEmits<{
+		(e: 'update:isShow', v: boolean): void
+	}>()
+
+	function closeSucaiVipTips(): void {
+		emit('update:isShow', false)
+	}
+
+	/** 参照 sucaiVipClick：跳转会员页 */
+	function sucaiVipClick(): void {
+		closeSucaiVipTips()
+		uni.navigateTo({ url: '/pages/vip/index' })
+	}
+</script>
+
+<style>
+	.vip-tips {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.5);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		z-index: 999999999;
+	}
+	.vip-tips__panel {
+		width: 80%;
+		max-width: 560px;
+		background-color: #ffffff;
+		border-radius: 12px;
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+	}
+	.vip-tips__title {
+		height: 50px;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		font-size: 16px;
+		color: #333333;
+		font-weight: 600;
+	}
+	.vip-tips__body {
+		max-height: 320px;
+		padding: 0 20px;
+	}
+	.vip-tips__content {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.vip-tips__lead {
+		font-size: 14px;
+		color: #333333;
+		line-height: 20px;
+	}
+	.vip-tips__tags {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		margin: 10px 0;
+	}
+	.vip-tips__tag {
+		margin-right: 8px;
+		margin-bottom: 8px;
+		background-color: #1a7f62;
+		color: #333333;
+		padding: 0 16px;
+		font-size: 12px;
+		height: 30px;
+		line-height: 30px;
+		border-radius: 15px;
+	}
+	.vip-tips__btns {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 10px 20px 20px;
+	}
+	.vip-tips__btn {
+		width: 45%;
+		height: 40px;
+		border-radius: 15px;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.vip-tips__btn--cancel {
+		background-color: #efefef;
+	}
+	.vip-tips__btn--confirm {
+		background-color: #1a7f62;
+	}
+	.vip-tips__btn-txt {
+		font-size: 14px;
+	}
+	.vip-tips__btn-txt--cancel {
+		color: #a2a2a2;
+	}
+	.vip-tips__btn-txt--confirm {
+		color: #333333;
+	}
+</style>

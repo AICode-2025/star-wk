@@ -1,0 +1,210 @@
+<template>
+	<!-- 账号注销申请（平台通用条款模板，【】内为运营主体待填占位）
+	     结构：模板提示条 → 说明白卡 → 章节 → 申请入口（二次确认）
+	     注意：后端暂无注销接口（route.php 无对应项），此处只做说明与申请指引，不调用不存在的接口 -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="cancel uni-app-x-tokens">
+		<view class="notice">
+			<text class="notice__txt">本页为平台通用条款模板，文中【】标注内容（运营主体、申请入口、处理时限等）需由运营主体在正式上线前补充完整。</text>
+		</view>
+
+		<view class="card">
+			<text class="doc__title">星辰微库账号注销说明</text>
+			<text class="doc__meta">更新日期：【更新日期】</text>
+			<text class="doc__lead">你可以在本页了解注销账号的前置条件、申请方式、处理时限以及注销后的数据处置方式。请确认已充分了解下列内容后再提交申请。</text>
+
+			<view v-for="sec in sections" :key="sec.title" class="sec">
+				<text class="sec__title">{{ sec.title }}</text>
+				<text v-for="(item, idx) in sec.items" :key="idx" class="sec__body">{{ item }}</text>
+			</view>
+		</view>
+
+		<view class="action">
+			<view v-if="isLogin" class="action__btn" @click="onApply">
+				<text class="action__btn-txt">申请注销账号</text>
+			</view>
+			<view v-else class="action__btn" @click="gotoLogin">
+				<text class="action__btn-txt">去登录</text>
+			</view>
+			<text class="action__tips">注销为不可恢复操作，请谨慎提交</text>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { computed } from 'vue'
+	import { onShow } from '@dcloudio/uni-app'
+	import { useUserStore } from '../../stores/user'
+
+	const userStore = useUserStore()
+	const isLogin = computed<boolean>(() => userStore.isLogin)
+
+	interface Sec {
+		title: string
+		items: string[]
+	}
+
+	const sections: Sec[] = [
+		{
+			title: '一、注销前置条件',
+			items: [
+				'1. 账号处于正常状态，未处于封禁、冻结或风控限制中。',
+				'2. 账号项下无未完成的订单、未结算的推广收益与未完成的提现申请，如有请先完成或结清。',
+				'3. 账号内剩余的积分、会员有效期、已解锁内容等虚拟权益，在注销后不予退还、不可恢复、不可转移。',
+				'4. 账号项下无尚未处理完毕的举报、申诉或交易纠纷。'
+			]
+		},
+		{
+			title: '二、申请方式',
+			items: [
+				'1. 在「设置-账号注销」页面阅读本说明后点击「申请注销账号」。',
+				'2. 提交前需完成二次确认，确认后视为你已知悉并接受注销的全部后果。',
+				'3. 为核验账号归属，我们可能要求你补充验证信息（如注册手机号、近期订单号）。',
+				'4. 当前版本的注销申请入口：【注销申请入口说明】；如线上通道未开放，请通过【客服邮箱】提交申请并注明账号信息。'
+			]
+		},
+		{
+			title: '三、处理时限',
+			items: [
+				'1. 我们将在收到申请并核验通过后【处理时限：X 个工作日】内完成注销处理。',
+				'2. 审核期间账号仍可登录，但部分功能可能受限。',
+				'3. 处理完成后，账号将无法登录，登录时会提示账号已注销。'
+			]
+		},
+		{
+			title: '四、注销后的数据处置',
+			items: [
+				'1. 账号资料（昵称、头像、个性签名等）将被删除或匿名化处理。',
+				'2. 浏览、搜索、收藏、解锁等使用记录将按《隐私政策》约定的期限删除或匿名化。',
+				'3. 依法需留存的交易与支付记录（订单、结算与开票凭证等）在法定留存期限【法定留存期限】内保留，仅用于配合监管检查与处理争议，到期后删除。',
+				'4. 你主动发布的评价、举报等内容将随账号一并删除或去标识化展示。',
+				'5. 注销不可撤销。原账号绑定的手机号或第三方账号，在【解绑/重新注册说明】后可按规则重新注册。'
+			]
+		}
+	]
+
+	function gotoLogin(): void {
+		uni.navigateTo({ url: '/pages/login/index' })
+	}
+
+	/** 二次确认：先说明后果，再给出申请入口；后端无注销接口，不做任何提交请求 */
+	function onApply(): void {
+		uni.showModal({
+			title: '确认注销账号',
+			content: '注销后账号数据不可恢复，剩余积分、会员权益与已解锁内容不予退还、不可转移。是否继续？',
+			confirmText: '继续',
+			cancelText: '取消',
+			confirmColor: '#E54D42',
+			success: (res) => {
+				if (!res.confirm) return
+				showApplyEntry()
+			}
+		})
+	}
+
+	function showApplyEntry(): void {
+		uni.showModal({
+			title: '申请入口',
+			content: '线上注销通道尚未开放，请通过【客服邮箱】提交注销申请，并在邮件中注明注册手机号与昵称，我们将在【处理时限】内处理。',
+			showCancel: false,
+			confirmText: '我知道了'
+		})
+	}
+
+	onShow(() => {
+		userStore.hydrate()
+	})
+</script>
+
+<style>
+	.cancel {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+		padding: 12px;
+		padding-bottom: 24px;
+	}
+	.notice {
+		flex-direction: column;
+		margin-bottom: 8px;
+		padding: 10px 12px;
+		border-radius: var(--radius-md);
+		background-color: var(--color-warning-light);
+	}
+	.notice__txt {
+		font-size: var(--font-sm);
+		line-height: 20px;
+		color: var(--color-warning-dark);
+	}
+	.card {
+		flex-direction: column;
+		padding: 16px 14px;
+		border-radius: var(--radius-lg);
+		background-color: var(--color-bg-card);
+	}
+	.doc__title {
+		font-size: var(--font-lg);
+		font-weight: bold;
+		color: var(--color-text-333);
+	}
+	.doc__meta {
+		margin-top: 6px;
+		font-size: var(--font-sm);
+		color: var(--color-text-b5);
+	}
+	.doc__lead {
+		margin-top: 12px;
+		font-size: var(--font-base);
+		line-height: 24px;
+		color: var(--color-text-content);
+	}
+	.sec {
+		flex-direction: column;
+		margin-top: 16px;
+	}
+	.sec__title {
+		font-size: var(--font-md);
+		font-weight: bold;
+		color: var(--color-text-333);
+	}
+	.sec__body {
+		margin-top: 8px;
+		font-size: var(--font-base);
+		line-height: 24px;
+		color: var(--color-text-content);
+	}
+	.action {
+		flex-direction: column;
+		align-items: center;
+		margin-top: 24px;
+	}
+	.action__btn {
+		width: 280px;
+		height: 44px;
+		border-radius: var(--radius-pill);
+		background-color: var(--color-bg-card);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.action__btn-txt {
+		font-size: var(--font-md);
+		color: var(--color-error);
+	}
+	.action__tips {
+		margin-top: 10px;
+		font-size: var(--font-sm);
+		color: var(--color-text-b5);
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.cancel.is-pc {
+		max-width: 900px;
+		min-height: calc(100vh - 138px);
+		margin: 0 auto;
+		padding: 24px;
+	}
+</style>

@@ -1,0 +1,269 @@
+<template>
+	<!-- 精选推荐（等价参考源 components/suggest-sucai-three）
+	     左一大图 + 右上下两小图，图下 12px 半透明黑条贴正文 -->
+	<view v-if="items.length >= 3" class="suggest-sucai-three">
+		<view class="suggest-title">
+			<view class="line" :style="lineStyle"></view>
+			<text class="suggest-title-txt">精选推荐</text>
+		</view>
+		<view class="sucai-list">
+			<view class="left-block" @click="goSucai(items[0].sucai_id)">
+				<view class="sucai-img">
+					<image class="img img--left" :src="items[0].cover" mode="aspectFill" />
+				</view>
+				<view class="sucai-content sucai-content--left">
+					<text class="sucai-content-txt">{{ items[0].content }}</text>
+				</view>
+			</view>
+			<view class="right-block">
+				<view class="right-top" @click="goSucai(items[1].sucai_id)">
+					<view class="sucai-img">
+						<image class="img img--right-top" :src="items[1].cover" mode="aspectFill" />
+					</view>
+					<view class="sucai-content">
+						<text class="sucai-content-txt">{{ items[1].content }}</text>
+					</view>
+				</view>
+				<view class="right-bottom" @click="goSucai(items[2].sucai_id)">
+					<view class="sucai-img">
+						<image class="img img--right-bottom" :src="items[2].cover" mode="aspectFill" />
+					</view>
+					<view class="sucai-content sucai-content--bottom">
+						<text class="sucai-content-txt">{{ items[2].content }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { ref, computed, onMounted } from 'vue'
+	import { getIndexSuggestSucaiList } from '../../api/sucai'
+	import { useThemeStore, assetUrl } from '../../stores/theme'
+	import { parseImages } from '../../common/sucaiView'
+	import { htmlToText } from '../../common/format'
+	import type { SucaiItem } from '../../types/models'
+
+	interface SuggestCard {
+		sucai_id: number
+		cover: string
+		content: string
+	}
+
+	const theme = useThemeStore()
+	const items = ref<SuggestCard[]>([])
+	const sucaiList = items
+	const is_show_price = ref<number>(1)
+	const sucai_cover = ref<string>('')
+	const detail_template = ref<number>(1)
+	const doc_preview = ref<number>(0)
+
+	/** 参考源 components/suggest-sucai-three props：页面未传时统一走全局 theme store 兜底 */
+	const props = defineProps<{
+		myStyle?: Record<string, unknown>
+		userinfo?: Record<string, unknown>
+		miniprogramConfig?: Array<{ name?: string; data?: unknown }> | null
+		platform?: string
+	}>()
+
+	const lineStyle = computed<string>(() => {
+		const style = props.myStyle as Record<string, unknown> | undefined
+		const raw = style && style['c_cat_background_color'] !== undefined
+			? String(style['c_cat_background_color'])
+			: theme.s('c_cat_background_color', '#1a7f62')
+		return 'background-color:' + raw + ';'
+	})
+
+	/** 参考源 getFileExt：去扩展名后拼 /1.jpg（xls/xlsx 为 /1-1.jpg） */
+	function getFileExt(url: string): string {
+		const i = url.lastIndexOf('.')
+		return i >= 0 ? url.substring(i + 1).toLowerCase() : ''
+	}
+	function docPreviewCover(doc: string): string {
+		const base = doc.substring(0, doc.lastIndexOf('.'))
+		const ext = getFileExt(doc)
+		return base + '/' + (ext === 'xls' || ext === 'xlsx' ? '1-1.jpg' : '1.jpg')
+	}
+
+	function toCard(row: SucaiItem): SuggestCard {
+		const sucaiCover = sucai_cover.value || theme.mp('sucai_cover')
+		const rawImages = row.sucai_images
+		const hasImages = rawImages !== undefined && rawImages !== null && rawImages !== ''
+			&& rawImages !== 'null' && !(Array.isArray(rawImages) && rawImages.length === 0)
+		const imgs = parseImages(rawImages)
+		let cover = ''
+		if (hasImages) {
+			/** 参考源：有图时取 images[0].url，解析后为空则回落全局 sucai_cover */
+			cover = imgs.length > 0 && imgs[0].url ? imgs[0].url : sucaiCover
+		} else if (Number(row.sucai_type_id) === 4 && doc_preview.value === 1 && row.sucai_doc) {
+			/** 参考源：无图 + 文档类型 + doc_preview=1 → 用文档预览图（优先于全局封面） */
+			cover = docPreviewCover(String(row.sucai_doc))
+		} else {
+			cover = sucaiCover
+		}
+		const raw = String(row.sucai_content || row.title || '')
+		const txt = htmlToText(raw)
+		return {
+			sucai_id: Number(row.sucai_id || 0),
+			cover: cover ? assetUrl(cover) : '',
+			/** 参考源不做 JS 截断，靠 .sucai-content 的固定高度 + overflow hidden 裁切 */
+			content: txt
+		}
+	}
+
+	/** 参考源 getMiniConfig：遍历 miniprogramConfig KV 取开关/模板号，再拉推荐列表 */
+	function getMiniConfig(): void {
+		const cfg = props.miniprogramConfig
+		if (cfg !== undefined && cfg !== null) {
+			cfg.forEach((row) => {
+				const name = row && row.name
+				const data = row ? row.data : undefined
+				if (name === 'is_show_price') is_show_price.value = Number(data)
+				else if (name === 'sucai_cover') sucai_cover.value = String(data || '')
+				else if (name === 'detail_template') detail_template.value = Number(data)
+				else if (name === 'doc_preview') doc_preview.value = Number(data)
+			})
+		} else {
+			is_show_price.value = theme.mpNum('is_show_price', 1)
+			sucai_cover.value = theme.mp('sucai_cover')
+			detail_template.value = theme.mpNum('detail_template', 1)
+			doc_preview.value = theme.mpNum('doc_preview', 0)
+		}
+		getIndexSuggestSucaiList({ type: 1, limit: 3 })
+			.then((res) => {
+				const rows = Array.isArray(res) ? res : []
+				items.value = rows.slice(0, 3).map(toCard)
+			})
+			.catch(() => { items.value = [] })
+	}
+
+	function goSucai(sucaiId: number): void {
+		if (!sucaiId) return
+		// 参考源按 detail_template 跳 /templete/detail/detail-simple 或 detail-doc；
+		// H5 两模板统一映射到 pages/sucai/detail，detail_template 仅用于文档封面预览开关(doc_preview)
+		uni.navigateTo({ url: '/pages/sucai/detail?id=' + sucaiId })
+	}
+
+	function gotoUserpage(userId: number): void {
+		if (!userId) return
+		uni.navigateTo({ url: '/pages/author/home?user_id=' + userId })
+	}
+
+	onMounted(() => { getMiniConfig() })
+</script>
+
+<style>
+	.suggest-sucai-three {
+		height: 280px;
+		margin: 16px 0 24px 0;
+		flex-direction: column;
+	}
+	.suggest-title {
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-start;
+		color: #b5b5b5;
+		margin-top: 7px;
+		margin-bottom: 7px;
+		width: 95%;
+		font-size: 14px;
+	}
+	.line {
+		width: 5px;
+		height: 10px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.suggest-title-txt {
+		margin-left: 5px;
+		font-size: 14px;
+		color: #b5b5b5;
+	}
+	.sucai-list {
+		height: 280px;
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.left-block {
+		position: relative;
+		margin: 6px 2px 6px 6px;
+		flex: 1;
+		height: 100%;
+		background-color: #ffffff;
+		border-radius: 10px 0 0 10px;
+	}
+	.sucai-img {
+		width: 100%;
+		height: 100%;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.img {
+		width: 100%;
+		height: 100%;
+	}
+	.img--left {
+		border-radius: 10px 0 0 10px;
+	}
+	.img--right-top {
+		border-radius: 0 10px 0 0;
+	}
+	.img--right-bottom {
+		border-radius: 0 0 10px 0;
+	}
+	.sucai-content {
+		position: absolute;
+		bottom: 0;
+		left: 0;
+		width: 100%;
+		height: 25px;
+		line-height: 25px;
+		background-color: rgba(0, 0, 0, 0.3);
+		overflow: hidden;
+		flex-direction: row;
+		align-items: flex-start;
+		justify-content: flex-start;
+	}
+	.sucai-content--left {
+		height: 50px;
+		line-height: 20px;
+		border-radius: 0 0 0 10px;
+	}
+	.sucai-content--bottom {
+		border-radius: 0 0 10px 0;
+	}
+	.sucai-content-txt {
+		padding: 6px;
+		font-size: 12px;
+		color: #ffffff;
+	}
+	.right-block {
+		position: relative;
+		margin: 6px 6px 6px 2px;
+		height: 100%;
+		flex: 1;
+		border-radius: 0 10px 10px 0;
+		flex-direction: column;
+	}
+	.right-top {
+		background-color: #ffffff;
+		width: 100%;
+		height: 49%;
+		margin: 0 0 2px 0;
+		border-radius: 0 10px 0 0;
+		position: relative;
+	}
+	.right-bottom {
+		background-color: #ffffff;
+		width: 100%;
+		height: 49%;
+		margin: 2px 0 0 0;
+		border-radius: 0 0 10px 0;
+		position: relative;
+	}
+</style>

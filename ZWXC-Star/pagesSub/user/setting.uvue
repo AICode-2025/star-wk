@@ -1,0 +1,229 @@
+<template>
+	<!-- 设置页（参考源无独立设置页，按整体设计语言自建）
+	     结构：账号白卡（头像/昵称/登录态）→ 个人资料入口 → 退出登录按钮
+	     退出：清 token + userinfo 后 reLaunch 首页（AGENTS.md §5） -->
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="setting uni-app-x-tokens">
+		<view class="account">
+			<image v-if="avatarUrl !== ''" class="account__avatar" :src="avatarUrl" mode="aspectFill" />
+			<view v-else class="account__avatar account__avatar--empty">
+				<ui-icon name="account" :size="28" color="#FFFFFF"></ui-icon>
+			</view>
+			<view class="account__info">
+				<text class="account__name">{{ nickname }}</text>
+				<text class="account__state">{{ isLogin ? '已登录' : '未登录' }}</text>
+			</view>
+		</view>
+
+		<view class="group">
+			<view class="cell" @click="gotoProfile">
+				<text class="cell__label">个人资料</text>
+				<view class="cell__arrow">
+					<ui-icon name="arrow-right" :size="18" color="#c6c6c6"></ui-icon>
+				</view>
+			</view>
+		</view>
+
+		<view class="group">
+			<view class="cell" @click="gotoAgreement">
+				<text class="cell__label">用户协议</text>
+				<view class="cell__arrow">
+					<ui-icon name="arrow-right" :size="18" color="#c6c6c6"></ui-icon>
+				</view>
+			</view>
+			<view class="cell__line"></view>
+			<view class="cell" @click="gotoPrivacy">
+				<text class="cell__label">隐私政策</text>
+				<view class="cell__arrow">
+					<ui-icon name="arrow-right" :size="18" color="#c6c6c6"></ui-icon>
+				</view>
+			</view>
+			<view class="cell__line"></view>
+			<view class="cell" @click="gotoRefund">
+				<text class="cell__label">退款说明</text>
+				<view class="cell__arrow">
+					<ui-icon name="arrow-right" :size="18" color="#c6c6c6"></ui-icon>
+				</view>
+			</view>
+			<view class="cell__line"></view>
+			<view class="cell" @click="gotoCancelAccount">
+				<text class="cell__label">账号注销</text>
+				<view class="cell__arrow">
+					<ui-icon name="arrow-right" :size="18" color="#c6c6c6"></ui-icon>
+				</view>
+			</view>
+		</view>
+
+		<view class="action">
+			<view v-if="isLogin" class="action__btn" @click="onLogout">
+				<text class="action__btn-txt">退出登录</text>
+			</view>
+			<view v-else class="action__btn" @click="gotoLogin">
+				<text class="action__btn-txt">去登录</text>
+			</view>
+		</view>
+</view>
+</pc-shell></template>
+
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { computed } from 'vue'
+	import { onShow } from '@dcloudio/uni-app'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import { useUserStore } from '../../stores/user'
+	import { assetUrl } from '../../stores/theme'
+
+	const userStore = useUserStore()
+
+	const isLogin = computed<boolean>(() => userStore.isLogin)
+	const nickname = computed<string>(() => {
+		const u = userStore.userinfo
+		if (u && u.nickname) return String(u.nickname)
+		return '未登录用户'
+	})
+	const avatarUrl = computed<string>(() => {
+		const u = userStore.userinfo
+		if (u && u.headimg) return assetUrl(String(u.headimg))
+		return ''
+	})
+
+	function gotoProfile(): void {
+		if (!isLogin.value) { gotoLogin(); return }
+		uni.navigateTo({ url: '/pagesSub/user/profile' })
+	}
+
+	function gotoLogin(): void {
+		uni.navigateTo({ url: '/pages/login/index' })
+	}
+
+	/** 合规四件套入口（pages.json 注册于 pagesSub/user 分包） */
+	function gotoAgreement(): void {
+		uni.navigateTo({ url: '/pagesSub/user/agreement' })
+	}
+
+	function gotoPrivacy(): void {
+		uni.navigateTo({ url: '/pagesSub/user/privacy' })
+	}
+
+	function gotoRefund(): void {
+		uni.navigateTo({ url: '/pagesSub/user/refund' })
+	}
+
+	function gotoCancelAccount(): void {
+		uni.navigateTo({ url: '/pagesSub/user/cancel-account' })
+	}
+
+	/** 退出登录：store.logout() 调用 POST /auth/logout 并清理本地 token/userinfo，最后回首页 */
+	function onLogout(): void {
+		uni.showModal({
+			title: '提示',
+			content: '确定退出登录吗？',
+			success: (res) => {
+				if (!res.confirm) return
+				userStore.logout().then(() => {
+					uni.reLaunch({ url: '/pages/index/index' })
+				})
+			}
+		})
+	}
+
+	onShow(() => {
+		userStore.hydrate()
+	})
+</script>
+
+<style>
+	.setting {
+		background-color: var(--color-bg-page);
+		flex-direction: column;
+		flex: 1;
+		padding-bottom: 24px;
+	}
+	.account {
+		flex-direction: row;
+		align-items: center;
+		margin: 12px 12px 0 12px;
+		padding: 16px 12px;
+		border-radius: 10px;
+		background-color: #ffffff;
+	}
+	.account__avatar {
+		width: 50px;
+		height: 50px;
+		border-radius: 50%;
+		background-color: #efefef;
+	}
+	.account__avatar--empty {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		background-color: #c0c4cc;
+	}
+	.account__info {
+		flex-direction: column;
+		margin-left: 12px;
+	}
+	.account__name {
+		font-size: 16px;
+		color: #333333;
+	}
+	.account__state {
+		margin-top: 4px;
+		font-size: 12px;
+		color: #b5b5b5;
+	}
+	.group {
+		margin: 12px 12px 0 12px;
+		border-radius: 10px;
+		background-color: #ffffff;
+		flex-direction: column;
+	}
+	.cell {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		height: 50px;
+		padding: 0 12px;
+	}
+	.cell__label {
+		font-size: 14px;
+		color: #333333;
+	}
+	.cell__line {
+		height: 0.5px;
+		margin-left: 12px;
+		background-color: var(--color-divider);
+	}
+	.cell__arrow {
+		flex-direction: row;
+		align-items: center;
+	}
+	.action {
+		margin: 24px 12px 0 12px;
+		flex-direction: column;
+	}
+	.action__btn {
+		height: 44px;
+		border-radius: 25px;
+		background-color: #ffffff;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.action__btn-txt {
+		font-size: 16px;
+		color: #e54d42;
+	}
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.setting.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+</style>

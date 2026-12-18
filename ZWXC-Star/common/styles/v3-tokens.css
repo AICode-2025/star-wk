@@ -1,0 +1,74 @@
+/* 星辰微库 · C 端 V3「后台内容中台扁平风」令牌（2026-12-17）
+ * 与管理后台（墨绿 + 香槟金）共用色值；仅挂在 .v3-tokens 根节点及其子树，
+ * 不修改旧页面 tokens.css / v2-tokens.css 变量。页面禁止硬编码颜色，统一引用 --v3-*。
+ */
+.v3-tokens {
+	/* 基础色 */
+	--v3-bg: #f4f6f3;
+	--v3-panel: #ffffff;
+	--v3-panel-2: #f8faf8;
+	--v3-line: #e4ebe6;
+	--v3-line-2: #eef3ef;
+	/* 文本 */
+	--v3-text: #17231d;
+	--v3-text-2: #56665d;
+	--v3-muted: #8b9a91;
+	/* 主色（墨绿） */
+	--v3-primary: #1a7f62;
+	--v3-primary-deep: #12604a;
+	--v3-primary-soft: #e8f4ef;
+	--v3-primary-line: #cde2d7;
+	/* 点缀（香槟金） */
+	--v3-gold: #b08a3e;
+	--v3-gold-soft: #f7f1e4;
+	--v3-gold-line: #e9d9b8;
+	/* 语义色 */
+	--v3-green: #12a06a;
+	--v3-green-soft: #e8f8f1;
+	--v3-amber: #a97a26;
+	--v3-amber-soft: #faf2e1;
+	--v3-red: #c34a3c;
+	--v3-red-soft: #fbeeec;
+	/* 缩略图 / 文档图标渐变 */
+	--v3-thumb-doc-a: #dcc38c;
+	--v3-thumb-doc-b: #f4ead3;
+	--v3-thumb-media-a: #8ea79b;
+	--v3-thumb-media-b: #d9e6df;
+	--v3-thumb-code-a: #649d86;
+	--v3-thumb-code-b: #c3ded1;
+	--v3-thumb-other-a: #aabfb4;
+	--v3-thumb-other-b: #e4ede8;
+	/* 遮罩 */
+	--v3-mask: rgba(18, 36, 28, 0.45);
+	/* 圆角 */
+	--v3-radius: 14px;
+	--v3-radius-sm: 10px;
+	--v3-radius-md: 8px;
+	--v3-radius-btn: 8px;
+	--v3-radius-pill: 999px;
+	/* 阴影（与后台 --shadow-card 同值，拆成可用 rgba 形式） */
+	--v3-shadow: 0 1px 2px rgba(18, 36, 28, 0.04), 0 10px 28px -20px rgba(18, 36, 28, 0.24);
+	/* 字号 */
+	--v3-font-2xs: 10.5px;
+	--v3-font-xs: 11.5px;
+	--v3-font-sm: 12px;
+	--v3-font-lg: 13px;
+	--v3-font-body: 14px;
+	--v3-font-section: 15px;
+	--v3-font-title: 19px;
+	/* 间距 */
+	--v3-space-1: 4px;
+	--v3-space-2: 6px;
+	--v3-space-3: 8px;
+	--v3-space-4: 10px;
+	--v3-space-5: 12px;
+	--v3-space-6: 14px;
+	--v3-space-7: 16px;
+	--v3-space-8: 20px;
+	/* 层级 */
+	--v3-z-sticky: 30;
+	--v3-z-tabbar: 40;
+	--v3-z-mask: 80;
+	/* 等宽数字字体 */
+	--v3-font-mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+}

@@ -1,0 +1,163 @@
+<template>
+	<!-- 差异标注：参照 wxapp/components/ 无 feed-item 对应组件（最接近的是 timeline-list 单卡），
+	     本组件为 H5 通用信息流条目，按契约「参照无对应但 H5 有者保留」，不做行为等价改写。 -->
+	<view class="feed-item uni-app-x-tokens">
+		<view class="top">
+			<image class="avatar" :src="avatarUrl" mode="aspectFill"></image>
+			<view class="top-main">
+				<view class="row1">
+					<text class="nickname" @click="goAuthor">{{ nickname }}</text>
+					<text v-if="isTop" class="top-badge">置顶</text>
+				</view>
+				<view class="row2">
+					<text class="meta">{{ timeText }}</text>
+					<text class="meta">{{ views }} 浏览</text>
+					<text class="meta">{{ likes }} 点赞</text>
+				</view>
+			</view>
+		</view>
+		<text class="content" @click="goDetail">{{ contentText }}</text>
+		<view v-if="images.length > 0" class="images">
+			<image :class="images.length === 1 ? 'img img--single' : 'img'" v-for="(img, i) in images" :key="i" :src="img" mode="aspectFill" @click="goDetail"></image>
+		</view>
+		<view v-if="mediaType === 'video'" class="video" @click="goDetail">
+			<view class="video-play"><text class="video-play-txt">▶</text></view>
+			<text class="video-tip">视频素材 · 点击试听/解锁</text>
+		</view>
+		<view v-if="mediaType === 'doc'" class="doc" @click="goDetail">
+			<view class="doc-icon"><text class="doc-icon-txt">{{ docExt }}</text></view>
+			<view class="doc-info"><text class="doc-name">{{ docName }}</text><text class="doc-tip">文档直接在线阅读</text></view>
+		</view>
+		<view v-if="panLink || panCode" class="pan">
+			<view class="pan-row" v-if="panLink"><text class="pan-label">网盘链接</text><text class="pan-value">{{ panLink }}</text><text class="pan-copy" @click="copy(panLink)">复制链接</text></view>
+			<view class="pan-row" v-if="panCode"><text class="pan-label">网盘密码</text><text class="pan-value">{{ panCode }}</text><text class="pan-copy" @click="copy(panCode)">复制密码</text></view>
+		</view>
+		<view class="footer">
+			<text class="act" @click="oneClick">一键图文</text>
+			<text class="act" @click="goDetail">文档</text>
+			<text class="act" @click="shareIt">分享</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="ts">
+	import { computed } from 'vue'
+	import { formatDate } from '../../common/format'
+import { assetUrl } from '../../stores/theme'
+
+	const props = defineProps<{ item: Record<string, unknown> }>()
+
+	function str(...keys: string[]): string {
+		for (const k of keys) {
+			const v = props.item[k]
+			if (v !== undefined && v !== null && v !== '') return String(v)
+		}
+		return ''
+	}
+	function num(...keys: string[]): number {
+		for (const k of keys) {
+			const v = props.item[k]
+			if (v !== undefined && v !== null && v !== '') return Number(v) || 0
+		}
+		return 0
+	}
+
+	const user = computed(() => (props.item.user || props.item.author || {}) as Record<string, unknown>)
+	const nickname = computed(() => String(user.value.nickname || '用户'))
+	const avatarUrl = computed(() => {
+		const a = String(user.value.headimg || '')
+		return a ? (a.indexOf('http') === 0 ? a : assetUrl(a)) : ''
+	})
+	const timeText = computed(() => {
+		const t = num('create_time')
+		return t ? formatDate(t).slice(5, 16) : str('time')
+	})
+	const views = computed(() => num('view_count', 'views', 'click_count'))
+	const likes = computed(() => num('like_count', 'likes', 'fav_count'))
+	const isTop = computed(() => num('is_top') === 1)
+	const contentText = computed(() => {
+		const raw = str('content', 'sucai_content', 'title')
+		return raw.replace(/<[^>]+>/g, '').slice(0, 200)
+	})
+
+	const images = computed(() => {
+		const raw = props.item.sucai_images
+		let arr: Array<{ url?: string } | string> = []
+		if (Array.isArray(raw)) arr = raw
+		else if (typeof raw === 'string' && raw) { try { arr = JSON.parse(raw) } catch (e) { arr = [] } }
+		return arr.map(x => {
+			const u = typeof x === 'string' ? x : String((x && x.url) || '')
+			return u ? (u.indexOf('http') === 0 ? u : assetUrl(u)) : ''
+		}).filter(u => u !== '')
+	})
+
+	const mediaType = computed(() => {
+		const t = str('sucai_type_name', 'type')
+		if (t.indexOf('视频') >= 0 || str('sucai_video')) return 'video'
+		if (t.indexOf('文档') >= 0 || str('sucai_doc')) return 'doc'
+		return ''
+	})
+	const docName = computed(() => {
+		const d = str('sucai_doc')
+		if (d) return d.split('/').pop() || '文档'
+		return str('title') + '.docx'
+	})
+	const docExt = computed(() => {
+		const n = docName.value
+		const i = n.lastIndexOf('.')
+		return i >= 0 ? n.slice(i + 1).toUpperCase().slice(0, 4) : 'DOC'
+	})
+	const panLink = computed(() => str('sucai_pan', 'pan_link'))
+	const panCode = computed(() => str('sucai_pan_code', 'pan_code'))
+
+	function goDetail(): void {
+		const id = num('sucai_id', 'id')
+		if (id) uni.navigateTo({ url: '/pages/sucai/detail?id=' + id })
+	}
+	function goAuthor(): void {
+		const uid = num('user_id')
+		if (uid) uni.navigateTo({ url: '/pages/author/home?user_id=' + uid })
+	}
+	function copy(text: string): void {
+		uni.setClipboardData({ data: text, success: () => uni.showToast({ title: '已复制', icon: 'none' }) })
+	}
+	function oneClick(): void {
+		copy(contentText.value + (panLink.value ? '\n网盘链接：' + panLink.value : '') + (panCode.value ? '\n网盘密码：' + panCode.value : ''))
+	}
+	function shareIt(): void {
+		uni.setClipboardData({ data: contentText.value, success: () => uni.showToast({ title: '内容已复制，可去发圈', icon: 'none' }) })
+	}
+</script>
+
+<style>
+	.feed-item { flex-direction: column; background-color: var(--color-bg-card); padding: var(--gap-md); margin-bottom: 6px; }
+	.top { flex-direction: row; align-items: center; }
+	.avatar { width: 38px; height: 38px; border-radius: var(--radius-pill); background-color: var(--color-bg-hover); }
+	.top-main { flex: 1; flex-direction: column; margin-left: var(--gap-sm); }
+	.row1 { flex-direction: row; align-items: center; }
+	.nickname { font-size: var(--font-base); color: var(--color-text-main); font-weight: bold; }
+	.top-badge { font-size: var(--font-xs); color: var(--color-text-inverse); background-color: var(--color-warning); border-radius: var(--radius-sm); padding: 2px 6px; margin-left: var(--gap-sm); }
+	.row2 { flex-direction: row; margin-top: 4px; }
+	.meta { font-size: var(--font-xs); color: var(--color-text-tips); margin-right: var(--gap-md); }
+	.content { font-size: var(--font-base); color: var(--color-text-main); margin-top: var(--gap-md); }
+	.images { flex-direction: row; flex-wrap: wrap; margin-top: var(--gap-md); }
+	.img { width: 32%; height: 88px; background-color: var(--color-bg-hover); border-radius: var(--radius-sm); margin: 0 1% 4px 0; }
+	.img--single { width: 60%; }
+	.video { flex-direction: column; align-items: center; justify-content: center; height: 180px; background-color: #1A1A1A; border-radius: var(--radius-md); margin-top: var(--gap-md); }
+	.video-play { width: 48px; height: 48px; border-radius: var(--radius-pill); background-color: rgba(255,255,255,0.2); align-items: center; justify-content: center; }
+	.video-play-txt { font-size: var(--font-lg); color: var(--color-text-inverse); }
+	.video-tip { font-size: var(--font-xs); color: var(--color-text-light); margin-top: var(--gap-sm); }
+	.doc { flex-direction: row; align-items: center; background-color: var(--color-bg-hover); border-radius: var(--radius-sm); padding: var(--gap-md); margin-top: var(--gap-md); }
+	.doc-icon { width: 36px; height: 42px; background-color: var(--color-primary); border-radius: var(--radius-sm); align-items: center; justify-content: center; }
+	.doc-icon-txt { font-size: var(--font-xs); color: var(--color-text-inverse); }
+	.doc-info { flex: 1; flex-direction: column; margin-left: var(--gap-md); }
+	.doc-name { font-size: var(--font-sm); color: var(--color-text-main); }
+	.doc-tip { font-size: var(--font-xs); color: var(--color-primary); margin-top: 4px; }
+	.pan { flex-direction: column; background-color: var(--color-bg-hover); border-radius: var(--radius-sm); padding: var(--gap-sm) var(--gap-md); margin-top: var(--gap-md); }
+	.pan-row { flex-direction: row; align-items: center; padding: 6px 0; }
+	.pan-label { font-size: var(--font-xs); color: var(--color-text-tips); width: 56px; }
+	.pan-value { flex: 1; font-size: var(--font-xs); color: var(--color-text-content); overflow: hidden; }
+	.pan-copy { font-size: var(--font-xs); color: var(--color-text-inverse); background-color: var(--color-warning); border-radius: var(--radius-sm); padding: 4px 8px; }
+	.footer { flex-direction: row; align-items: center; justify-content: space-around; border-top-width: 1px; border-top-style: solid; border-top-color: var(--color-divider); margin-top: var(--gap-md); padding-top: var(--gap-md); }
+	.act { font-size: var(--font-sm); color: var(--color-text-content); padding: 4px 12px; }
+</style>

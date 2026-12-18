@@ -1,0 +1,53 @@
+<template>
+
+		
+
+<pc-shell :nav-back="true">
+<view :class="{ 'is-pc': isPc }" class="page webview uni-app-x-tokens">
+		<web-view :src="url"></web-view>
+
+</view>
+</pc-shell></template>
+<script setup lang="ts">
+	import { usePc } from '../../common/usePc'
+	import PcShell from '../../components/pc-shell.uvue'
+	const { isPc } = usePc()
+
+	import { ref } from 'vue'
+	const url = ref<string>('')
+	onLoad((opts) => {
+		// 参考源 pages/common/webview.js：decodeURIComponent(url)，无 http 前缀则补 http://，并 setNavigationBarTitle(title)
+		const o = (opts || {}) as Record<string, string>
+		const raw = decodeURIComponent(String(o.url || ''))
+		url.value = raw.indexOf('http') < 0 ? ('http://' + raw) : raw
+		if (o.title) uni.setNavigationBarTitle({ title: o.title })
+	})
+</script>
+<style>
+	.page { flex-direction: column; flex: 1; }
+	/* 参考源 pages/common/webview.wxss：.webview width:100vw;height:100vh（uvue 不支持 vw/vh，改 flex 撑满） */
+	.webview { width: 100%; flex: 1; }
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-webview.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+
+	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
+	.page-pages.is-pc {
+		max-width: 1200px;
+		margin: 0 auto;
+		background-color: var(--color-bg-card);
+		min-height: calc(100vh - 138px);
+		border-radius: var(--radius-lg);
+		overflow: hidden;
+		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	}
+
+</style>
