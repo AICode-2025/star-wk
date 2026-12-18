@@ -515,6 +515,18 @@ class ImportService
                 $runningJobs,
                 $queuedItems
             ));
+            (new AlertService())->notify(
+                'import.backlog_exceeded',
+                '导入任务积压超过阈值',
+                [
+                    'threshold'       => $threshold,
+                    'pending_jobs'    => $pendingJobs,
+                    'running_jobs'    => $runningJobs,
+                    'queued_items'    => $queuedItems,
+                    'failed_jobs_24h' => $failedJobs24h,
+                ],
+                ['level' => 'warning', 'dedupe_key' => 'import.backlog_exceeded']
+            );
         }
 
         return [

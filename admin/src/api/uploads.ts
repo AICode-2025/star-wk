@@ -7,8 +7,6 @@ import type {
   UploadSignatureRequest,
 } from '@/types'
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
-
 export function requestUploadSignature(payload: UploadSignatureRequest): Promise<UploadSignatureData> {
   return request<UploadSignatureData>('/uploads/signature', { method: 'POST', body: payload, silent: true })
 }
@@ -17,12 +15,8 @@ export function uploadCallback(payload: UploadCallbackRequest): Promise<UploadCa
   return request<UploadCallbackData>('/uploads/callback', { method: 'POST', body: payload, silent: true })
 }
 
-/** 本地 mock 直传：PUT /uploads/local?storage_key=...（携带 Session + CSRF；VITE_USE_MOCK 时走内存 mock） */
+/** 本地直传：PUT /uploads/local?storage_key=...（携带 Session + CSRF） */
 export async function uploadLocalBinary(uploadUrl: string, file: File): Promise<UploadLocalData> {
-  if (USE_MOCK) {
-    const { mockLocalUpload } = await import('./mock')
-    return mockLocalUpload(uploadUrl, file)
-  }
   return uploadBinary<UploadLocalData>(uploadUrl, file, {
     method: 'PUT',
     headers: { 'Content-Type': file.type || 'application/octet-stream' },

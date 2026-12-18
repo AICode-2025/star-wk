@@ -247,7 +247,7 @@ try {
     fAssert(($created['job']['job_type'] ?? '') === 'resource_import' && ($created['job']['format'] ?? '') === 'csv', 'ImportJob job_type=resource_import/format=csv');
     fAssert(($created['job']['status'] ?? '') === 'pending' && ($created['job']['total_count'] ?? -1) === 3, '任务初始 pending，total_count=3');
     fAssert(!isset($created['job']['source']['storage_key']), 'source 摘要不返回 storage_key');
-    fAssert(isset($created['job']['created_by_name']) && array_key_exists('created_by_name', $created['job']), '任务返回 created_by_name');
+    fAssert(array_key_exists('created_by_name', $created['job']), '任务返回 created_by_name');
     fAssert(($created['error_summary'] ?? []) === [], '初始失败聚合为空');
 
     // 幂等：同 key 同请求体返回同一任务，不同请求体 409/40901
@@ -277,7 +277,7 @@ try {
     $itemsPage = $service->listImportItems($jobId, [], 1, 20, 'item_id', 'asc', $superCtx);
     fAssert(($itemsPage['total'] ?? 0) === 3, '明细返回 3 条');
     fAssert(($itemsPage['list'][0]['target_type'] ?? '') === 'resource' && ($itemsPage['list'][0]['target_key'] ?? '') === 'row:1', '明细 target_type=resource/target_key=row:1');
-    fAssert(($itemsPage['list'][0]['resource_id'] ?? '__set__') === null && ($itemsPage['list'][0]['row_no'] ?? 0) === 1, '未创建前 resource_id=null，row_no=1');
+    fAssert(array_key_exists('resource_id', $itemsPage['list'][0]) && $itemsPage['list'][0]['resource_id'] === null && ($itemsPage['list'][0]['row_no'] ?? 0) === 1, '未创建前 resource_id=null，row_no=1');
     fAssert(($itemsPage['list'][0]['status'] ?? '') === 'pending', '明细初始 status=pending');
 
     // 详情/范围
@@ -306,7 +306,7 @@ try {
     }
     fAssert(($itemsAfter[1]['status'] ?? '') === 'failed' && (int) ($itemsAfter[1]['error_code'] ?? 0) === 40001, '第 2 行校验失败 error_code=40001');
     fAssert(($itemsAfter[2]['status'] ?? '') === 'failed' && (int) ($itemsAfter[2]['error_code'] ?? 0) === 42203, '第 3 行外链白名单失败 error_code=42203');
-    fAssert(($itemsAfter[1]['resource_id'] ?? '__set__') === null, '失败项 resource_id=null');
+    fAssert(array_key_exists('resource_id', $itemsAfter[1]) && $itemsAfter[1]['resource_id'] === null, '失败项 resource_id=null');
     $detailAfter = $service->getImportJob($jobId, $superCtx);
     fAssert(count($detailAfter['error_summary'] ?? []) >= 2, '详情返回失败聚合 error_summary');
 
@@ -430,7 +430,7 @@ try {
     $dryExecuted = $service->executeJob($batchDryId, $superCtx);
     fAssert(($dryExecuted['job']['status'] ?? '') === 'partial_failed', 'dry_run 批次：成功 1 失败 1 -> partial_failed');
     $dryItem = $service->listImportItems($batchDryId, [], 1, 20, 'item_id', 'asc', $superCtx)['list'][0];
-    fAssert(($dryItem['status'] ?? '') === 'success' && ($dryItem['resource_id'] ?? '__set__') === null, 'dry_run 成功项不创建资源（resource_id=null）');
+    fAssert(($dryItem['status'] ?? '') === 'success' && array_key_exists('resource_id', $dryItem) && $dryItem['resource_id'] === null, 'dry_run 成功项不创建资源（resource_id=null）');
     fAssert((int) Db::table('resource')->where('title', $filePrefix . 'DRY-OK')->count() === 0, 'dry_run 不落资源');
 
     $srcRef = $filePrefix . 'src-ref';

@@ -220,3 +220,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* 分页每页条数只显示数字，收窄默认 128px，避免数字与下拉箭头之间空隙过大 */
+.el-pagination .el-select {
+  width: 76px;
+}

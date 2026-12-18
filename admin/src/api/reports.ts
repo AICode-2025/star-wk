@@ -119,11 +119,6 @@ function filenameFromDisposition(disposition: string | null, fallback: string): 
  * 成功返回 CSV Blob；失败仍按统一 Envelope JSON 解析并抛出 ApiError。
  */
 export async function exportReportCsv(query: ReportExportQuery): Promise<ReportExportFile> {
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    const { mockReportExport } = await import('./mock')
-    return mockReportExport(query)
-  }
-
   const params = new URLSearchParams()
   params.append('report', query.report)
   if (query.date_from) params.append('date_from', query.date_from)

@@ -1,5 +1,5 @@
--- 星辰微库新项目 · 数据库结构设计说明（文件名沿用 core-12.sql；初始核心 12 张表 + 后续增量，当前共 31 张表）
--- 本文件为结构设计说明，不参与建库；结构与 `server/database/migrations/` 不一致时，以 migrations 为唯一真源。
+-- 星辰微库新项目 · 数据库结构快照（文件名沿用 core-12.sql；初始核心 12 张表 + 后续增量，当前共 31 张表）
+-- 本文件为派生结构快照/设计说明，不参与建库；结构与 `server/database/migrations/` 不一致时，以 migrations 为唯一真源。
 -- 依据：docs/01-项目规划文档/星辰微库新项目规划.md §6、§9
 --       docs/04-架构&技术设计文档/总体架构与数据模型.md §4
 --       docs/05-开发文档/开发规范与接口约定.md §2.4、§2.5、§9
@@ -82,7 +82,8 @@ CREATE TABLE IF NOT EXISTS `resource` (
   KEY `idx_updated_at` (`updated_at`),
   KEY `idx_license_expire` (`license_status`, `license_expire_at`),
   KEY `idx_checksum_sha256` (`checksum_sha256`),
-  UNIQUE KEY `uk_resource_biji_source_key` (`biji_source_key`)
+  UNIQUE KEY `uk_resource_biji_source_key` (`biji_source_key`),
+  FULLTEXT KEY `ft_resource_search` (`title`, `subtitle`, `summary`) WITH PARSER ngram
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资源主表';
 
 -- 4. 资源附属文件（原件/预览/附件/压缩包等）
@@ -112,9 +113,12 @@ CREATE TABLE IF NOT EXISTS `resource_asset` (
 CREATE TABLE IF NOT EXISTS `vip_plan` (
   `plan_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '会员计划主键',
   `name` VARCHAR(128) NOT NULL COMMENT '会员计划名称',
-  `level` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '会员等级标识，对应 vip_level（后续扩展）',
+  `level` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '会员等级标识，对应 vip_level（后续阶段）',
   `price` DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '会员计划价格',
-  `duration_days` INT NOT NULL COMMENT '有效周期（天）',
+  `duration_value` INT NULL DEFAULT NULL COMMENT '周期数值（配合 duration_unit；终身计划为 NULL）',
+  `duration_unit` VARCHAR(16) NULL DEFAULT NULL COMMENT '周期单位：day/week/month/year；终身计划为 NULL',
+  `is_lifetime` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否终身会员：0 否 1 是',
+  `duration_days` INT NULL DEFAULT NULL COMMENT '有效周期（天，兼容列；终身计划为 NULL）',
   `benefits` TEXT NULL COMMENT '权益说明',
   `is_on_sale` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否上架：0 否 1 是',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -148,7 +152,7 @@ CREATE TABLE IF NOT EXISTS `payment_record` (
   `provider` VARCHAR(16) NOT NULL COMMENT '支付渠道：wechat/alipay',
   `transaction_id` VARCHAR(128) NOT NULL COMMENT '支付渠道交易号，回调幂等依据',
   `amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '支付金额',
-  `status` VARCHAR(16) NOT NULL COMMENT '支付记录状态；值域待支付契约冻结',
+  `status` VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT '支付尝试结果：pending/success/failed/closed；退款由订单与 refund_record 表达，不双写本表状态',
   `paid_at` DATETIME NULL DEFAULT NULL COMMENT '支付成功时间',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',

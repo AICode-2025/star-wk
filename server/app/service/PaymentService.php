@@ -1138,6 +1138,19 @@ class PaymentService
             $orderCents,
             $providerCents
         ));
+        (new AlertService())->notify(
+            'payment.rejected',
+            '支付金额/币种不一致',
+            [
+                'order_id'              => (int) $order['order_id'],
+                'order_no'              => (string) $order['order_no'],
+                'provider'              => $provider,
+                'source'                => $source,
+                'local_amount_cents'    => $orderCents,
+                'provider_amount_cents' => $providerCents,
+            ],
+            ['dedupe_key' => sprintf('payment.rejected:%d:%s:%s', (int) $order['order_id'], $provider, $source)]
+        );
         try {
             (new AuditService())->write(
                 0,
