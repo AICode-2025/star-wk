@@ -9,13 +9,20 @@
 const fs = require('fs')
 const path = require('path')
 
-const HX_ROOT = process.env.HBUILDERX_HOME || 'D:/HBuilderX'
+const HX_ROOT = process.env.HBUILDERX_HOME
+if (!HX_ROOT) {
+	throw new Error(
+		'[uni-auto-test] 未设置环境变量 HBUILDERX_HOME。' +
+		'请设置 HBUILDERX_HOME 指向 HBuilderX 安装目录（如 /opt/HBuilderX 或 ~/HBuilderX），' +
+		'然后再运行测试脚本。'
+	)
+}
 const AUTOMATOR_DIST = path.join(HX_ROOT, 'plugins/uniapp-cli-vite/node_modules/@dcloudio/uni-automator/dist')
 
 if (!fs.existsSync(AUTOMATOR_DIST)) {
 	throw new Error(
 		'[uni-auto-test] 未找到 HBuilderX 内置 uni-automator：' + AUTOMATOR_DIST +
-		'。请确认 HBuilderX 安装在 D:/HBuilderX，或设置环境变量 HBUILDERX_HOME 指向安装目录。'
+		'。请检查 HBUILDERX_HOME 指向的目录是否包含 plugins/uniapp-cli-vite。'
 	)
 }
 
