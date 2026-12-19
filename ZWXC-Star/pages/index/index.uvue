@@ -84,7 +84,7 @@
 							:index="chunk.startIndex + ii"
 							@tap="goDetail(item.resource_id)"
 						/>
-						<!-- 资讯卡：2 素材 : 1 资讯混排（数据源 findTopicList，不新增接口） -->
+						<!-- 资讯卡：2 素材 : 1 资讯混排（数据源 GET /articles，openapi.yaml） -->
 						<view v-if="chunk.hasTopic" class="v3-topic" hover-class="v3-topic--press" @click="goTopic(chunk.topic.id)">
 							<image v-if="chunk.topic.cover !== ''" class="v3-topic-cover" :src="chunk.topic.cover" mode="aspectFill" />
 							<view v-else class="v3-topic-cover v3-topic-cover--ph">
@@ -149,7 +149,7 @@
 <script setup lang="ts">
 	/** C 端首页（V3 · 后台内容中台扁平风）
 	 *  两段式：顶部 hero 推荐位 + 下方素材卡与资讯卡按 2:1 交替混排。
-	 *  数据源：GET /resources（素材）、GET /tags（筛选）、SucaiTopic/findList（资讯，沿用旧接口）。
+	 *  数据源：GET /resources（素材）、GET /tags（筛选）、GET /articles（资讯，openapi.yaml）。
 	 *  只展示后端返回的已发布免费资源；不做客户端二次权限现算。分类浏览在「素材」tab。
 	 */
 	import { ref, computed } from 'vue'
@@ -165,14 +165,14 @@
 	import V2FilterPanel from '../../components/v2-filter-panel/v2-filter-panel.uvue'
 	import { listResources, type ResourceListParams } from '../../api/resource'
 	import { listTags } from '../../api/tag'
-	import { findTopicList } from '../../api/sucaiTopic'
+	import { listArticles } from '../../api/article'
 	import { usePc } from '../../common/usePc'
 	import { hideNativeTabbar } from '../../common/tabbar'
 	import { useThemeMode } from '../../platform/theme-mode'
 	import { usePalette } from '../../platform/palette'
 	import { assetUrl } from '../../stores/theme'
 	import type { ResourceListItem, ResourceSort, ResourceType, Tag } from '../../types/resource'
-	import type { TopicItem } from '../../types/models'
+	import type { ArticleListItem } from '../../types/article'
 
 	const PAGE_SIZE = 20
 	const TOPIC_PAGE_SIZE = 20
@@ -301,12 +301,12 @@
 			})
 	}
 
-	function mapTopic(raw: TopicItem): TopicRow {
+	function mapTopic(raw: ArticleListItem): TopicRow {
 		return {
-			id: Number(raw.sucai_topic_id || 0),
-			title: String(raw.sucai_topic_title || raw.title || ''),
-			desc: String(raw.sucai_topic_desc || raw.desc || ''),
-			cover: assetUrl(String(raw.sucai_topic_cover || raw.cover || ''))
+			id: Number(raw.article_id || 0),
+			title: String(raw.title || ''),
+			desc: String(raw.summary || ''),
+			cover: assetUrl(String(raw.cover_url || ''))
 		}
 	}
 
@@ -314,9 +314,9 @@
 		if (topicLoading.value) return
 		if (!reset && topicStatus.value === 'nomore') return
 		topicLoading.value = true
-		findTopicList({ page: reset ? 1 : topicPage.value, limit: TOPIC_PAGE_SIZE, sucai_topic_status: 1 })
+		listArticles({ page: reset ? 1 : topicPage.value, page_size: TOPIC_PAGE_SIZE, sort: 'published_at:desc' }, { toastError: false })
 			.then((r) => {
-				const rows = (r.data || []).map(mapTopic)
+				const rows = (r.list || []).map(mapTopic)
 				if (reset) topics.value = rows
 				else topics.value = topics.value.concat(rows)
 				topicTotal.value = Number(r.total || 0)
@@ -396,7 +396,7 @@
 
 	function goTopic(topicId: number): void {
 		if (!topicId) return
-		uni.navigateTo({ url: '/pages/topic/detail?id=' + topicId })
+		uni.navigateTo({ url: '/pages/article/detail?id=' + topicId })
 	}
 
 	onLoad(() => {
