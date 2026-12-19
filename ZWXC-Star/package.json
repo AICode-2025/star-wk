@@ -4,12 +4,17 @@
 	"private": true,
 	"description": "星辰微库多端前端（uni-app x 蒸汽模式）",
 	"scripts": {
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"test:web": "node test/uni-test-runner.js --platform web",
+		"test:mp-weixin": "node test/uni-test-runner.js --platform mp-weixin"
 	},
 	"dependencies": {
 		"pinia": "^2.3.1"
 	},
 	"devDependencies": {
+		"jest": "^27.5.1",
+		"jest-environment-node": "^27.5.1",
+		"playwright": "^1.66.1",
 		"typescript": "~5.7.3"
 	}
 }
