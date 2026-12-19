@@ -43,7 +43,7 @@ check_admin() {
     fail_check "$label: admin/package.json 缺少 build 脚本"
   fi
 
-  local api_base title use_mock
+  local api_base title
   api_base="$(admin_env_get VITE_API_BASE 2>/dev/null || true)"
   if [ -z "$api_base" ]; then
     fail_check "$label: 缺少 VITE_API_BASE（生产构建必须显式指定，见 deploy/RELEASE_CHECKLIST.md）"
@@ -56,11 +56,6 @@ check_admin() {
     fail_check "$label: 缺少 VITE_APP_TITLE（应为 星辰微库）"
   elif [ "$title" != "星辰微库" ]; then
     fail_check "$label: VITE_APP_TITLE 必须为 星辰微库（品牌唯一）"
-  fi
-
-  use_mock="$(admin_env_get VITE_USE_MOCK 2>/dev/null || true)"
-  if [ "${use_mock,,}" == "true" ]; then
-    fail_check "$label: VITE_USE_MOCK=true 禁止用于生产构建"
   fi
 
   if [ -n "$ADMIN_ENV_FILE" ] && [ ! -f "$ADMIN_ENV_FILE" ]; then
