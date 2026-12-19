@@ -403,8 +403,11 @@ attribution_permission_patterns = [
 for pattern in attribution_permission_patterns:
     check(pattern in perm, f"权限映射 {pattern} -> report.view")
 check(perm.count("adminapi/reports/attribution/") == len(attribution_permission_patterns)
-      and "adminapi/reports/attribution" in slice_between(perm, "D-032", "// 资源"),
-      f"AdminPermission 覆盖全部 {len(attribution_permission_patterns)} 个归因报表端点且位于 report.view 段")
+      and all(
+          any(pattern in line and "'report.view'" in line for line in perm.splitlines())
+          for pattern in attribution_permission_patterns
+      ),
+      f"AdminPermission 覆盖全部 {len(attribution_permission_patterns)} 个归因报表端点且映射 report.view（不再要求保留 D-032 分段注释）")
 for scope in ["attribution_visit", "attribution_bind"]:
     check(f"'{scope}'" in rate_cfg, f"config/rate_limit.php 配置 {scope} 作用域")
     check(f"'{scope}'" in rate_mw, f"ApiRateLimit 映射 {scope} 作用域")

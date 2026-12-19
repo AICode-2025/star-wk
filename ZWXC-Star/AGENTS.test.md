@@ -62,17 +62,13 @@ uni-app测试框架，提供的API可以操控uni-app应用，包括`控制跳�
 * Web Chrome: `npm run test:web`
 * Web Safari: `npm run test:web -- --browser Safari`
 * Web Firefox: `npm run test:web -- --browser Firefox`
-* Android: `npm run test:app-android`
-* iOS: `npm run test:app-ios`
-* harmony: `npm run test:app-harmony`
 * 微信小程序: `npm run test:mp-weixin`
-* 支付宝小程序: `npm run test:mp-alipay`
 
 注意：
 1. 默认运行所有测试文件。
-2. 运行指定测试文件，增加参数 `--testcaseFile <test-file-path>`。示例 `npm run test:app-android -- --testcaseFile pages/index/index.test.js`
-3. Android、iOS、harmony测试，默认使用查找到的第一个设备进行测试。指定设备，可使用参数 `--deviceId <device-id>`。示例 `npm run test:app-android -- --deviceId emulator-5554`
-4. iOS测试需要在Mac环境下运行，不支持windows，且仅支持iOS模拟器运行。
+2. 运行指定测试文件，增加参数 `--testcaseFile <test-file-path>`。示例 `npm run test:web -- --testcaseFile pages/index/index.test.js`
+3. HBuilderX 构建产物（App / 其它小程序）的自动化测试当前未配置对应 npm 脚本，需在 HBuilderX 内手动触发，不在本项目 `package.json` 脚本列表内。
+4. 运行测试前必须设置 `HBUILDERX_HOME` 环境变量指向 HBuilderX 安装目录，Chrome 路径可通过 `CHROME_PATH` 覆盖。
 
 ### 5. 结果分析与修复
 

@@ -386,9 +386,8 @@ check(
 check(
     "hasValidUnlocksAllMembershipOrder" not in ent_svc
     and "planUnlocksAll" not in ent_svc
-    and "getMembershipUnlocksAll" not in ent_svc
-    and "MEMBER-03" in ent_svc,
-    "EntitlementService 按 MEMBER-03 移除会员全域通配/已履约订单现算",
+    and "getMembershipUnlocksAll" not in ent_svc,
+    "EntitlementService 移除会员全域通配/已履约订单现算（不再要求保留决策编号注释）",
 )
 ent_block = ent_svc[ent_svc.find("public function hasValidResourceEntitlement"):ent_svc.find("private function optionalDate")]
 check(

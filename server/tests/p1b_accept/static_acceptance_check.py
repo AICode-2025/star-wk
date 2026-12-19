@@ -421,9 +421,8 @@ def main() -> int:
     )
     check(
         "hasValidUnlocksAllMembershipOrder" not in ent
-        and "getMembershipUnlocksAll" not in ent
-        and "MEMBER-03" in ent,
-        "MEMBER-03：会员不解锁全部付费内容（移除全域通配判定）",
+        and "getMembershipUnlocksAll" not in ent,
+        "会员不解锁全部付费内容（移除全域通配判定，不再要求保留决策编号注释）",
     )
     ent_block = ent[ent.find("public function hasValidResourceEntitlement"):ent.find("private function optionalDate")]
     check(
