@@ -1,6 +1,6 @@
 <template>
 	<pc-shell>
-		<view class="dt-page v3-tokens" :class="isPc ? 'dt-page--pc' : ''">
+		<view class="dt-page v3-tokens" :class="[isPc ? 'dt-page--pc' : '', themeClass, paletteClass]">
 			<view class="dt-wrap" :class="isPc ? 'dt-wrap--pc' : ''">
 				<!-- 顶部返回：PC 端由 pc-shell 顶栏承担 -->
 				<view class="dt-nav" :style="'padding-top:' + (isPc ? 6 : statusBarHeight + 6) + 'px;'">
@@ -35,6 +35,15 @@
 						</view>
 					</view>
 
+					<!-- 本篇看点：从正文标题解析，无标题则整块隐藏 -->
+					<view v-if="tocList.length > 0" class="dt-toc">
+						<text class="dt-toc-title">本篇看点</text>
+						<view v-for="(t, i) in tocList" :key="i" class="dt-toc-item">
+							<text class="dt-toc-no">{{ t.no }}</text>
+							<text class="dt-toc-text">{{ t.text }}</text>
+						</view>
+					</view>
+
 					<image v-if="coverUrl !== ''" class="dt-cover" :src="coverUrl" mode="aspectFill" />
 
 					<text v-if="summaryText !== ''" class="dt-summary">{{ summaryText }}</text>
@@ -43,6 +52,21 @@
 					<rich-text v-if="contentHtml !== ''" class="dt-rich" :nodes="contentHtml"></rich-text>
 					<view v-else class="dt-empty-body">
 						<text class="dt-empty-body-txt">暂无正文内容</text>
+					</view>
+				</view>
+
+				<!-- 正文收尾：完标记 + 合规免责 -->
+				<view v-if="article !== null" class="dt-end">
+					<view class="dt-end-mark"><text class="dt-end-mark-txt">完</text></view>
+					<text class="dt-disclaim">内容为个人整理，仅供学习参考，请勿外传；素材版权归原作者所有。</text>
+				</view>
+
+				<!-- 下一篇：同类型真实列表，排除当前篇 -->
+				<view v-if="article !== null && nextArticle !== null" class="dt-next" @click="goNext">
+					<text class="dt-next-tag">下一篇</text>
+					<view class="dt-next-body">
+						<text class="dt-next-title">{{ nextArticle.title }}</text>
+						<text v-if="nextSummary !== ''" class="dt-next-desc">{{ nextSummary }}</text>
 					</view>
 				</view>
 			</view>
@@ -63,21 +87,26 @@
 	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
 	import UiError from '../../components/ui-error/ui-error.uvue'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
-	import { getArticle, getWeekly } from '../../api/article'
+	import { getArticle, getWeekly, listArticles, listWeeklies } from '../../api/article'
 	import { ApiError } from '../../common/request'
 	import { usePc } from '../../common/usePc'
+	import { usePalette } from '../../platform/palette'
+	import { useThemeMode } from '../../platform/theme-mode'
 	import { assetUrl } from '../../stores/theme'
 	import { formatDateOnly } from '../../common/resourceMeta'
 	import { sanitizeArticleHtml, formatPeriodText, visibleTags } from '../../common/article'
-	import type { ArticleDetail } from '../../types/article'
+	import type { ArticleDetail, ArticleListItem } from '../../types/article'
 
 	const { isPc } = usePc()
+	const { themeClass } = useThemeMode()
+	const { paletteClass } = usePalette()
 	const statusBarHeight = ref<number>(0)
 	const articleId = ref<number>(0)
 	const isWeekly = ref<boolean>(false)
 	const article = ref<ArticleDetail | null>(null)
 	const loading = ref<boolean>(true)
 	const errorText = ref<string>('')
+	const nextArticle = ref<ArticleListItem | null>(null)
 
 	const titleText = computed<string>(() => {
 		const a = article.value
@@ -118,6 +147,27 @@
 		const a = article.value
 		return a === null ? '' : sanitizeArticleHtml(a.content_html)
 	})
+	const nextSummary = computed<string>(() => {
+		const n = nextArticle.value
+		return n === null ? '' : String(n.summary || '').replace(/\s+/g, ' ').trim()
+	})
+	/** 本篇看点：从正文 h2/h3 标题解析大纲；正文无标题时整块隐藏，不臆造条目 */
+	const tocList = computed<{ no: string; text: string }[]>(() => {
+		const html = contentHtml.value
+		if (html === '') return []
+		const re = /<h[23][^>]*>([\s\S]*?)<\/h[23]>/gi
+		const out: { no: string; text: string }[] = []
+		let m: RegExpExecArray | null
+		let i = 0
+		while ((m = re.exec(html)) !== null && i < 5) {
+			const text = String(m[1] || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+			if (text !== '') {
+				out.push({ no: 'PART ' + String(i + 1).padStart(2, '0'), text })
+				i++
+			}
+		}
+		return out
+	})
 
 	function load(): void {
 		if (articleId.value <= 0) {
@@ -134,6 +184,7 @@
 		request
 			.then((res) => {
 				article.value = res
+				loadNext()
 			})
 			.catch((err: unknown) => {
 				article.value = null
@@ -151,6 +202,27 @@
 
 	function reload(): void {
 		load()
+	}
+
+	/** 取同类型下一篇（真实列表，排除当前篇）；失败静默，不阻塞正文 */
+	function loadNext(): void {
+		const request = isWeekly.value
+			? listWeeklies({ page: 1, page_size: 10 })
+			: listArticles({ page: 1, page_size: 10 })
+		request
+			.then((pageRes) => {
+				const list = pageRes.list || []
+				const next = list.find((item) => Number(item.article_id) !== articleId.value)
+				nextArticle.value = next || null
+			})
+			.catch(() => { nextArticle.value = null })
+	}
+
+	function goNext(): void {
+		const next = nextArticle.value
+		if (next === null) return
+		const typeQuery = isWeekly.value ? '&type=weekly' : ''
+		uni.navigateTo({ url: '/pages/article/detail?id=' + encodeURIComponent(String(next.article_id)) + typeQuery })
 	}
 
 	function goBack(): void {
@@ -198,9 +270,9 @@
 		padding-bottom: 10px;
 	}
 	.dt-back {
-		width: 32px;
-		height: 32px;
-		border-radius: 16px;
+		width: 44px;
+		height: 44px;
+		border-radius: 22px;
 		border-width: 1px;
 		border-style: solid;
 		border-color: var(--v3-line);
@@ -320,5 +392,98 @@
 	.dt-empty-body-txt {
 		font-size: 13px;
 		color: var(--v3-muted);
+	}
+	.dt-end {
+		flex-direction: column;
+		align-items: center;
+		margin-top: 18px;
+	}
+	.dt-end-mark {
+		width: 34px;
+		height: 34px;
+		border-radius: 17px;
+		background-color: var(--v3-primary-soft);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.dt-end-mark-txt {
+		font-size: 13px;
+		font-weight: 700;
+		color: var(--v3-primary-deep);
+	}
+	.dt-disclaim {
+		margin-top: 10px;
+		font-size: 11px;
+		line-height: 18px;
+		color: var(--v3-muted);
+		text-align: center;
+	}
+	.dt-next {
+		margin-top: 16px;
+		padding: 14px;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 14px;
+		flex-direction: row;
+		align-items: flex-start;
+	}
+	.dt-next-tag {
+		flex: none;
+		margin-right: 10px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background-color: var(--v3-primary-soft);
+		font-size: 10.5px;
+		color: var(--v3-primary-deep);
+	}
+	.dt-next-body {
+		flex: 1;
+		flex-direction: column;
+	}
+	.dt-next-title {
+		font-size: 14px;
+		font-weight: 600;
+		line-height: 21px;
+		color: var(--v3-text);
+	}
+	.dt-next-desc {
+		margin-top: 4px;
+		font-size: 12px;
+		line-height: 18px;
+		color: var(--v3-muted);
+	}
+	.dt-toc {
+		margin-top: 14px;
+		padding: 12px 14px 12px 14px;
+		background-color: var(--v3-panel-2);
+		border-radius: 12px;
+		flex-direction: column;
+	}
+	.dt-toc-title {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--v3-text-2);
+		margin-bottom: 8px;
+	}
+	.dt-toc-item {
+		flex-direction: row;
+		align-items: flex-start;
+		padding: 4px 0 4px 0;
+	}
+	.dt-toc-no {
+		flex: none;
+		width: 62px;
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-primary-deep);
+	}
+	.dt-toc-text {
+		flex: 1;
+		font-size: 12.5px;
+		line-height: 19px;
+		color: var(--v3-text);
 	}
 </style>
