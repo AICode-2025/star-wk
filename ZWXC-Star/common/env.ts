@@ -73,4 +73,7 @@ const CONF: Record<'dev' | 'prod', EnvConf> = {
 }
 
 export const env: EnvConf = CONF[ENV]
-export const isDev = ENV === 'dev'
+/* 用 string 中间变量绕过字面量收窄导致的 TS2367（`'prod' === 'dev'` 被判为无重叠比较）；
+ * 运行时值不变，env.ts 仍指向 prod，保持生产态。 */
+const _envMode: string = ENV
+export const isDev = _envMode === 'dev'
