@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
+  // 生产环境部署在 https://wk.zwxc.cc/admin/ 子路径，静态资源与路由统一使用该前缀
+  base: '/admin/',
   plugins: [vue()],
   resolve: {
     alias: {

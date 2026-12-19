@@ -13,8 +13,12 @@ import {
   Expand,
   Files,
   Fold,
+  FolderOpened,
   FullScreen,
+  Grid,
+  Menu,
   Odometer,
+  PriceTag,
   Promotion,
   QuestionFilled,
   Refresh,
@@ -28,6 +32,7 @@ import { ElMessage } from 'element-plus'
 import { adminModules, type AdminModule, type AdminSubMenu } from '@/router/modules'
 import { useAppStore, useTabsStore, useUserStore } from '@/stores'
 import type { TabView } from '@/stores/tabs'
+import { useIsMobile } from '@/composables/useIsMobile'
 import MenuSearch from '@/components/MenuSearch.vue'
 
 const iconMap: Record<string, Component> = {
@@ -40,6 +45,9 @@ const iconMap: Record<string, Component> = {
   Collection,
   DataAnalysis,
   Setting,
+  Grid,
+  FolderOpened,
+  PriceTag,
 }
 
 const route = useRoute()
@@ -61,6 +69,129 @@ const visibleModules = computed<AdminModule[]>(() =>
     return !item.permission || userStore.hasPermission(item.permission)
   }),
 )
+
+/* ---------- 响应式：移动端抽屉侧栏 + 底部功能菜单（断点 900px） ---------- */
+
+const isMobile = useIsMobile()
+const mobileNavOpen = ref(false)
+const mobileMoreOpen = ref(false)
+
+interface MobileTab {
+  key: string
+  label: string
+  icon: string
+  /** 一级菜单路径，用于沿用 visibleModules 的现有权限过滤 */
+  modulePath: string
+  /** 底部短名落点 */
+  path: string
+  /** 高亮匹配前缀 */
+  prefixes: string[]
+}
+
+const MOBILE_TABS: MobileTab[] = [
+  { key: 'dashboard', label: '工作台', icon: 'Odometer', modulePath: '/dashboard', path: '/dashboard', prefixes: ['/dashboard'] },
+  {
+    key: 'resources',
+    label: '资源',
+    icon: 'Files',
+    modulePath: '/resources',
+    path: '/resources',
+    prefixes: ['/resources', '/import-convert', '/categories', '/tags'],
+  },
+  {
+    key: 'trade',
+    label: '交易',
+    icon: 'ShoppingCart',
+    modulePath: '/trade',
+    path: '/trade/orders',
+    prefixes: ['/trade', '/finance', '/system/payment-configs'],
+  },
+  {
+    key: 'publish',
+    label: '渠道',
+    icon: 'Promotion',
+    modulePath: '/publish',
+    path: '/publish',
+    prefixes: ['/publish', '/channel-visibility'],
+  },
+]
+
+interface MobileMoreEntryConfig {
+  modulePath: string
+  label: string
+  icon: string
+  /** 指定二级菜单标题；缺省取该模块第一个可见二级菜单 */
+  subTitle?: string
+}
+
+const MOBILE_MORE_ENTRIES: MobileMoreEntryConfig[] = [
+  { modulePath: '/resources', subTitle: '导入与转换', label: '导入与转换', icon: 'Files' },
+  { modulePath: '/resources', subTitle: '素材分类', label: '素材分类', icon: 'FolderOpened' },
+  { modulePath: '/resources', subTitle: '素材标签', label: '素材标签', icon: 'PriceTag' },
+  { modulePath: '/articles', label: '资讯中心', icon: 'Document' },
+  { modulePath: '/members', label: '会员中心', icon: 'User' },
+  { modulePath: '/copyright', label: '合规巡检', icon: 'Collection' },
+  { modulePath: '/reports', label: '数据报表', icon: 'DataAnalysis' },
+  { modulePath: '/system', label: '系统设置', icon: 'Setting' },
+]
+
+interface MobileMoreEntry {
+  label: string
+  icon: string
+  path: string
+}
+
+const mobileTabs = computed(() =>
+  MOBILE_TABS.filter((tab) => visibleModules.value.some((item) => item.path === tab.modulePath)),
+)
+
+/** 「更多」面板：沿用现有菜单可见性与权限判断，不新增权限逻辑 */
+const mobileMoreEntries = computed<MobileMoreEntry[]>(() => {
+  const result: MobileMoreEntry[] = []
+  MOBILE_MORE_ENTRIES.forEach((entry) => {
+    const module = visibleModules.value.find((item) => item.path === entry.modulePath)
+    if (!module) return
+    const subs = visibleSubs(module)
+    if (entry.subTitle) {
+      const sub = subs.find((item) => item.title === entry.subTitle)
+      if (sub) result.push({ label: entry.label, icon: entry.icon, path: sub.path })
+      return
+    }
+    result.push({ label: entry.label, icon: entry.icon, path: subs[0]?.path ?? module.path })
+  })
+  return result
+})
+
+const activeMobileTab = computed(() => {
+  const tab = mobileTabs.value.find((item) =>
+    item.prefixes.some((prefix) => route.path === prefix || route.path.startsWith(`${prefix}/`)),
+  )
+  if (tab) return tab.key
+  const matched = mobileMoreEntries.value.some(
+    (entry) => route.path === entry.path || route.path.startsWith(`${entry.path}/`),
+  )
+  return matched ? 'more' : ''
+})
+
+function closeMobileOverlays(): void {
+  mobileNavOpen.value = false
+  mobileMoreOpen.value = false
+}
+
+function openMobileMore(): void {
+  mobileNavOpen.value = false
+  mobileMoreOpen.value = !mobileMoreOpen.value
+}
+
+function goMobileTab(tab: MobileTab): void {
+  closeMobileOverlays()
+  goModule(tab.path)
+}
+
+function goMoreEntry(entry: MobileMoreEntry): void {
+  closeMobileOverlays()
+  goModule(entry.path)
+}
 
 const activeModulePath = computed(() => {
   if (typeof route.meta.module === 'string') return route.meta.module
@@ -101,7 +232,8 @@ function toggleOpen(path: string): void {
   openSubs.value[path] = !isOpen(path)
 }
 
-const collapsed = computed(() => appStore.sidebarCollapsed)
+/** 桌面端按用户偏好收起；移动端抽屉内始终展开（完整菜单） */
+const collapsed = computed(() => appStore.sidebarCollapsed && !isMobile.value)
 
 function goFirstVisible(item: AdminModule): void {
   const target = visibleSubs(item)[0]?.path ?? item.path
@@ -119,10 +251,12 @@ function handleModuleClick(item: AdminModule): void {
 }
 
 function goModule(path: string): void {
+  closeMobileOverlays()
   if (route.path !== path) void router.push(path)
 }
 
 function goSub(path: string): void {
+  closeMobileOverlays()
   void router.push(path)
 }
 
@@ -141,6 +275,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     event.preventDefault()
     searchOpen.value = true
   }
+  if (event.key === 'Escape') closeMobileOverlays()
 }
 
 function syncFullscreen(): void {
@@ -231,6 +366,7 @@ async function refreshCurrent(): Promise<void> {
 watch(
   () => route.path,
   async () => {
+    closeMobileOverlays()
     closeTabMenu()
     await nextTick()
     tabsEl.value?.querySelector<HTMLElement>('.tab-chip.active')?.scrollIntoView({
@@ -239,6 +375,11 @@ watch(
     })
   },
 )
+
+/** 视口回到桌面端时收起移动端浮层，避免残留遮罩 */
+watch(isMobile, (value) => {
+  if (!value) closeMobileOverlays()
+})
 
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeydown)
@@ -262,9 +403,9 @@ async function handleLogout(): Promise<void> {
 </script>
 
 <template>
-  <div class="layout" :class="{ 'is-collapsed': collapsed }">
+  <div class="layout" :class="{ 'is-collapsed': collapsed, 'mobile-nav-open': mobileNavOpen }">
     <div class="route-progress" :class="appStore.routePhase" />
-    <aside class="sidebar">
+    <aside class="sidebar" :aria-hidden="isMobile && !mobileNavOpen">
       <div class="brand">
         <div class="brand-mark">星</div>
         <div v-if="!collapsed" class="brand-text">
@@ -272,6 +413,15 @@ async function handleLogout(): Promise<void> {
           <span class="brand-sub">管理后台</span>
         </div>
       </div>
+      <button
+        v-if="isMobile"
+        class="icon-btn drawer-close"
+        type="button"
+        aria-label="关闭菜单"
+        @click="mobileNavOpen = false"
+      >
+        <el-icon><Close /></el-icon>
+      </button>
 
       <nav class="nav">
         <template v-for="item in visibleModules" :key="item.path">
@@ -324,11 +474,24 @@ async function handleLogout(): Promise<void> {
             <span>{{ roleText }}</span>
           </div>
         </div>
+        <button v-if="isMobile" class="drawer-logout" type="button" @click="handleLogout">
+          <el-icon><SwitchButton /></el-icon>
+          退出登录
+        </button>
       </div>
     </aside>
 
     <div class="shell">
       <header class="topbar">
+        <button
+          v-if="isMobile"
+          class="icon-btn mobile-menu-btn"
+          type="button"
+          aria-label="打开菜单"
+          @click="mobileNavOpen = true"
+        >
+          <el-icon><Menu /></el-icon>
+        </button>
         <button
           class="icon-btn collapse-btn"
           type="button"
@@ -337,6 +500,7 @@ async function handleLogout(): Promise<void> {
         >
           <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
         </button>
+        <div class="mobile-title">{{ currentTitle }}</div>
         <div class="crumb">
           <span class="crumb-root">星辰微库</span>
           <template v-if="currentGroup">
@@ -381,6 +545,7 @@ async function handleLogout(): Promise<void> {
             退出
           </el-button>
         </div>
+        <span v-if="isMobile" class="avatar mobile-avatar">{{ avatarText }}</span>
       </header>
 
       <div class="tabs-bar">
@@ -441,6 +606,62 @@ async function handleLogout(): Promise<void> {
         <span class="spacer" />
         <span>API 0.6.0-stage3</span>
       </footer>
+    </div>
+
+    <div
+      class="nav-mask"
+      :class="{ show: mobileNavOpen || mobileMoreOpen }"
+      aria-hidden="true"
+      @click="closeMobileOverlays"
+    />
+
+    <nav v-if="isMobile" class="mobile-tabbar" aria-label="移动端功能菜单">
+      <button
+        v-for="tab in mobileTabs"
+        :key="tab.key"
+        class="m-tab"
+        :class="{ active: activeMobileTab === tab.key }"
+        type="button"
+        @click="goMobileTab(tab)"
+      >
+        <el-icon class="m-tab-icon"><component :is="iconMap[tab.icon]" /></el-icon>
+        <span class="m-tab-text">{{ tab.label }}</span>
+      </button>
+      <button
+        class="m-tab"
+        :class="{ active: activeMobileTab === 'more' }"
+        type="button"
+        @click="openMobileMore"
+      >
+        <el-icon class="m-tab-icon"><Grid /></el-icon>
+        <span class="m-tab-text">更多</span>
+      </button>
+    </nav>
+
+    <div
+      v-if="isMobile"
+      class="mobile-more"
+      :class="{ show: mobileMoreOpen }"
+      :aria-hidden="!mobileMoreOpen"
+    >
+      <div class="mobile-more-head">
+        <b>更多功能</b>
+        <button class="icon-btn" type="button" aria-label="关闭更多" @click="mobileMoreOpen = false">
+          <el-icon><Close /></el-icon>
+        </button>
+      </div>
+      <div class="mobile-more-grid">
+        <button
+          v-for="entry in mobileMoreEntries"
+          :key="entry.label"
+          class="more-item"
+          type="button"
+          @click="goMoreEntry(entry)"
+        >
+          <span class="more-ico"><el-icon><component :is="iconMap[entry.icon]" /></el-icon></span>
+          <span class="more-text">{{ entry.label }}</span>
+        </button>
+      </div>
     </div>
 
     <MenuSearch v-model="searchOpen" />
@@ -1128,6 +1349,317 @@ async function handleLogout(): Promise<void> {
 
   .top-user {
     display: none;
+  }
+}
+
+/* ===================== 移动端（< 900px）：抽屉侧栏 + 底部功能菜单 =====================
+   断点与 tokens.css 的 --bp-md、composables/useIsMobile.ts 的 MOBILE_BREAKPOINT 一致 */
+
+.mobile-menu-btn,
+.mobile-title,
+.mobile-avatar,
+.drawer-close,
+.drawer-logout,
+.mobile-tabbar,
+.mobile-more {
+  display: none;
+}
+
+.nav-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(18, 36, 28, 0.44);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.nav-mask.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (min-width: 901px) {
+  .nav-mask {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    flex-basis: auto;
+    width: 278px;
+    height: 100vh;
+    padding: 12px 10px;
+    box-shadow: 24px 0 60px -40px rgba(18, 36, 28, 0.55);
+    transform: translateX(-102%);
+    transition: transform 0.24s cubic-bezier(0.22, 0.8, 0.3, 1);
+  }
+
+  .layout.mobile-nav-open .sidebar {
+    transform: translateX(0);
+  }
+
+  .brand {
+    padding: 0 2px 12px;
+    padding-right: 46px;
+  }
+
+  .drawer-close {
+    position: absolute;
+    top: 10px;
+    right: 8px;
+    display: grid;
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+
+  .nav-item {
+    height: var(--touch-target);
+  }
+
+  .nav-sub {
+    padding: 2px 0 4px 28px;
+  }
+
+  .nav-sub-item {
+    height: 38px;
+    font-size: 12.5px;
+  }
+
+  .side-foot {
+    padding-top: var(--space-3);
+  }
+
+  .drawer-logout {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    height: var(--touch-target);
+    margin-top: 4px;
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .drawer-logout:hover {
+    color: var(--primary-deep);
+    background: var(--nav-hover-bg);
+  }
+
+  .topbar {
+    height: var(--mobile-topbar-height);
+    flex-basis: var(--mobile-topbar-height);
+    gap: 4px;
+    padding: 0 8px;
+  }
+
+  .mobile-menu-btn {
+    display: grid;
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+
+  .collapse-btn,
+  .crumb,
+  .cmdbar,
+  .top-actions {
+    display: none;
+  }
+
+  .mobile-title {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: var(--font-weight-strong);
+    letter-spacing: 0.1px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-avatar {
+    display: grid;
+    margin: 0 8px 0 0;
+  }
+
+  .tabs-bar {
+    display: none;
+  }
+
+  .view {
+    padding: var(--space-6) var(--space-6) calc(var(--mobile-tabbar-height) + 18px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .statusbar {
+    display: none;
+  }
+
+  .mobile-tabbar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 25;
+    display: flex;
+    height: calc(var(--mobile-tabbar-height) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: rgba(255, 255, 255, 0.98);
+    border-top: 1px solid var(--line);
+  }
+
+  .m-tab {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.1;
+    white-space: nowrap;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .m-tab.active {
+    color: var(--primary-deep);
+    font-weight: var(--font-weight-strong);
+  }
+
+  .m-tab.active::before {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 22px;
+    height: 2px;
+    content: '';
+    background: var(--gold);
+    border-radius: 2px;
+    transform: translateX(-50%);
+  }
+
+  .m-tab-icon {
+    font-size: 18px;
+  }
+
+  .m-tab-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-more {
+    position: fixed;
+    right: 0;
+    bottom: calc(var(--mobile-tabbar-height) + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 16px 16px;
+    pointer-events: none;
+    visibility: hidden;
+    background: var(--panel);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -24px 60px -30px rgba(18, 36, 28, 0.45);
+    transform: translateY(calc(100% + var(--mobile-tabbar-height) + 24px));
+    transition: transform 0.26s cubic-bezier(0.22, 0.8, 0.3, 1), visibility 0.26s;
+  }
+
+  .mobile-more.show {
+    pointer-events: auto;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  .mobile-more-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mobile-more-head b {
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-strong);
+  }
+
+  .mobile-more-head .icon-btn {
+    width: 40px;
+    height: 40px;
+    margin-left: auto;
+  }
+
+  .mobile-more-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 10px;
+  }
+
+  .more-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    padding: 0 10px;
+    color: var(--text-2);
+    font-size: 12.5px;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .more-item:hover,
+  .more-item:active {
+    color: var(--primary-deep);
+    background: var(--primary-soft);
+  }
+
+  .more-ico {
+    display: grid;
+    flex: 0 0 30px;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    color: var(--muted);
+    background: var(--panel-2);
+    border-radius: var(--radius-md);
+  }
+
+  .more-item:hover .more-ico {
+    color: var(--primary-deep);
+    background: var(--panel);
+  }
+
+  .more-ico .el-icon {
+    font-size: 16px;
+  }
+
+  .more-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 </style>

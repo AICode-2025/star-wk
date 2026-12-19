@@ -10,6 +10,7 @@ import {
   listOrders,
 } from '@/api/orders'
 import { useUserStore } from '@/stores'
+import { useIsMobile } from '@/composables/useIsMobile'
 import type {
   Order,
   OrderBizType,
@@ -32,6 +33,8 @@ import { formatDateTime } from '@/utils/format'
 import { apiErrorText, extractFieldErrors, fieldErrorText, type FieldErrors } from '@/utils/errors'
 
 const userStore = useUserStore()
+/** 断点与 MainLayout / useIsMobile 一致（900px）：仅用于收窄分页数字个数与尺寸 */
+const isMobile = useIsMobile()
 const canManageOrder = computed(() => userStore.hasPermission('order.manage'))
 const canRefund = computed(() => userStore.hasPermission('refund.approve'))
 
@@ -373,9 +376,25 @@ onMounted(() => {
         <el-select v-model="filters.sort" class="sort-select" @change="applyFilters">
           <el-option v-for="item in sortOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
-        <span class="spacer" />
         <el-button type="primary" :icon="Search" @click="applyFilters">查询</el-button>
         <el-button @click="resetFilters">重置</el-button>
+
+        <!-- 分页并入工具栏右侧：与条件组同一操作栏，宽度不足时整块换行并保持右对齐 -->
+        <div class="toolbar-pager">
+          <span class="pager-total">共 {{ total }} 条</span>
+          <el-pagination
+            :current-page="filters.page"
+            :page-size="filters.pageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="total"
+            :pager-count="isMobile ? 5 : 7"
+            :small="isMobile"
+            layout="sizes, prev, pager, next"
+            background
+            @current-change="handlePageChange"
+            @size-change="handleSizeChange"
+          />
+        </div>
       </div>
 
       <el-table v-loading="loading" :data="orders" row-key="order_id" empty-text="暂无订单">
@@ -445,20 +464,6 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
-
-      <div class="pager">
-        <span>共 {{ total }} 条</span>
-        <el-pagination
-          :current-page="filters.page"
-          :page-size="filters.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          layout="sizes, prev, pager, next"
-          background
-          @current-change="handlePageChange"
-          @size-change="handleSizeChange"
-        />
-      </div>
     </div>
 
     <el-drawer v-model="drawerVisible" title="订单详情" size="760px" destroy-on-close>
@@ -738,24 +743,39 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* 工具栏：条件组宽度按内容收敛，查询/重置紧随其后，分页固定右对齐 */
 .order-input {
-  width: 190px;
+  width: 180px;
 }
 
 .id-input {
-  width: 110px;
+  width: 88px;
 }
 
 .filter-select {
-  width: 126px;
+  width: 104px;
 }
 
 .sort-select {
-  width: 150px;
+  width: 140px;
 }
 
 .date-range {
-  width: 330px;
+  width: 320px;
+}
+
+.toolbar-pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.pager-total {
+  flex: 0 0 auto;
 }
 
 .sub-line {
@@ -809,5 +829,27 @@ onMounted(() => {
 .dialog-label {
   flex: 0 0 44px;
   color: var(--muted);
+}
+
+/* 移动端（< 900px）：条件两列自适应换行，分页独占一行右对齐，不横向溢出 */
+@media (max-width: 900px) {
+  .order-input,
+  .date-range {
+    width: 100%;
+  }
+
+  .id-input,
+  .filter-select,
+  .sort-select {
+    flex: 1 1 calc(50% - var(--space-1));
+    width: auto;
+    min-width: 0;
+  }
+
+  .toolbar-pager {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
 }
 </style>
