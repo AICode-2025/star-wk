@@ -13,7 +13,7 @@ Vue 3 + Vite + TypeScript（strict）+ Pinia + Vue Router + Element Plus 的管�
 ```bash
 cd admin
 npm install          # 走 .npmrc 的 npmmirror registry
-npm run dev          # http://127.0.0.1:5173/admin/，/adminapi 代理到 127.0.0.1:8899
+npm run dev          # http://127.0.0.1:5173，/adminapi 代理到 127.0.0.1:8899
 npm run type-check   # vue-tsc --noEmit
 npm run build        # vue-tsc --noEmit && vite build，产物 admin/dist/（不入库）
 npm run preview      # http://127.0.0.1:4173
