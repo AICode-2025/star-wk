@@ -5,6 +5,7 @@
 	import { setGlobalPCClass } from './common/usePc'
 	import { startAttribution } from './common/attribution'
 	import { initThemeMode } from './platform/theme-mode'
+	import { initPalette } from './platform/palette'
 
 	let firstBackTime = 0
 
@@ -15,6 +16,8 @@
 		useThemeStore().load()
 		// 外观主题：恢复「跟随系统 / 浅色 / 深色」选择并监听系统主题变化
 		initThemeMode()
+		// 品牌配色模板：恢复红 / 蓝 / 绿选择，默认 green
+		initPalette()
 		// 注册前置路由守卫（uni.onBeforeAppRoute）
 		setupRouteGuard()
 		// PC 宽屏检测：>=1280 给 html/body 加 .is-pc 全局 class
