@@ -4,25 +4,18 @@
  * 运行入口：npm run test:web（见 test/uni-test-runner.js）
  * - 测试环境 / teardown 直接复用 HBuilderX 内置的 @dcloudio/uni-automator，
  *   项目内只需安装 jest + jest-environment-node（不复制 automator 源码）。
- * - HBuilderX 安装目录可用环境变量 HBUILDERX_HOME 覆盖，默认 D:/HBuilderX。
+ * - HBuilderX 安装目录可用环境变量 HBUILDERX_HOME 覆盖，默认取本机常见安装路径。
  */
 const fs = require('fs')
 const path = require('path')
 
-const HX_ROOT = process.env.HBUILDERX_HOME
-if (!HX_ROOT) {
-	throw new Error(
-		'[uni-auto-test] 未设置环境变量 HBUILDERX_HOME。' +
-		'请设置 HBUILDERX_HOME 指向 HBuilderX 安装目录（如 /opt/HBuilderX 或 ~/HBuilderX），' +
-		'然后再运行测试脚本。'
-	)
-}
+const HX_ROOT = process.env.HBUILDERX_HOME || 'D:/HBuilderX'
 const AUTOMATOR_DIST = path.join(HX_ROOT, 'plugins/uniapp-cli-vite/node_modules/@dcloudio/uni-automator/dist')
 
 if (!fs.existsSync(AUTOMATOR_DIST)) {
 	throw new Error(
 		'[uni-auto-test] 未找到 HBuilderX 内置 uni-automator：' + AUTOMATOR_DIST +
-		'。请检查 HBUILDERX_HOME 指向的目录是否包含 plugins/uniapp-cli-vite。'
+		'。请确认 HBuilderX 已安装，或设置环境变量 HBUILDERX_HOME 指向安装目录。'
 	)
 }
 

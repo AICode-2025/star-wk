@@ -14,19 +14,14 @@
  *   npm run test:mp-weixin
  *
  * 依赖：项目内仅需 jest + jest-environment-node（devDependencies）；
- * 编译器与 @dcloudio/uni-automator 复用 HBuilderX 安装目录（默认 D:/HBuilderX）。
+ * 编译器与 @dcloudio/uni-automator 复用 HBuilderX 安装目录（默认取本机常见安装路径）。
  */
 const { spawn } = require('child_process')
 const fs = require('fs')
 const path = require('path')
 
 const PROJECT_ROOT = path.resolve(__dirname, '..')
-const HX_ROOT = process.env.HBUILDERX_HOME
-if (!HX_ROOT) {
-	console.error('[uni-auto-test] 未设置环境变量 HBUILDERX_HOME。')
-	console.error('[uni-auto-test] 请设置 HBUILDERX_HOME 指向 HBuilderX 安装目录（如 /opt/HBuilderX 或 ~/HBuilderX），然后再运行测试。')
-	process.exit(1)
-}
+const HX_ROOT = process.env.HBUILDERX_HOME || 'D:/HBuilderX'
 const HX_PLUGINS = path.join(HX_ROOT, 'plugins')
 const UNI_CLI_VITE = path.join(HX_PLUGINS, 'uniapp-cli-vite')
 
@@ -56,7 +51,7 @@ const BROWSER_MAP = {
 
 if (!fs.existsSync(UNI_CLI_VITE)) {
 	console.error('[uni-auto-test] 未找到 HBuilderX 编译器插件：' + UNI_CLI_VITE)
-	console.error('[uni-auto-test] 请检查 HBUILDERX_HOME 指向的目录是否包含 plugins/uniapp-cli-vite。')
+	console.error('[uni-auto-test] 请确认 HBuilderX 已安装，或设置环境变量 HBUILDERX_HOME 指向安装目录。')
 	process.exit(1)
 }
 
