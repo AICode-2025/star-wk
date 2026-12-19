@@ -19,68 +19,82 @@
 				</view>
 			</view>
 
-			<!-- 两级分类（由首页整体移到本页） -->
-			<view class="su-block">
-				<view class="su-block-head">
-					<text class="su-block-idx">01</text>
-					<text class="su-block-name">分类</text>
+			<!-- 分类宫格：一级分类 4 列（含全部） -->
+			<view class="su-grid">
+				<view class="su-grid-item" :class="selectedRootId === 0 ? 'su-grid-item--on' : ''" @click="selectRoot(0)">
+					<view class="su-grid-ic" :class="selectedRootId === 0 ? 'su-grid-ic--on' : ''">
+						<text class="su-grid-ic-txt">全</text>
+					</view>
+					<text class="su-grid-label" :class="selectedRootId === 0 ? 'su-grid-label--on' : ''">全部</text>
 				</view>
-				<scroll-view class="su-scroll" scroll-x>
-					<view class="su-chip-row">
-						<view class="su-chip" :class="selectedRootId === 0 ? 'su-chip--on' : ''" @click="selectRoot(0)">
-							<text class="su-chip-txt" :class="selectedRootId === 0 ? 'su-chip-txt--on' : ''">全部</text>
-						</view>
-						<view
-							v-for="cat in categories"
-							:key="cat.category_id"
-							class="su-chip"
-							:class="selectedRootId === cat.category_id ? 'su-chip--on' : ''"
-							@click="selectRoot(cat.category_id)"
-						>
-							<text class="su-chip-txt" :class="selectedRootId === cat.category_id ? 'su-chip-txt--on' : ''">{{ cat.name }}</text>
-						</view>
+				<view
+					v-for="cat in categories"
+					:key="cat.category_id"
+					class="su-grid-item"
+					:class="selectedRootId === cat.category_id ? 'su-grid-item--on' : ''"
+					@click="selectRoot(cat.category_id)"
+				>
+					<view class="su-grid-ic" :class="selectedRootId === cat.category_id ? 'su-grid-ic--on' : ''">
+						<text class="su-grid-ic-txt">{{ cat.name.substring(0, 1) }}</text>
 					</view>
-				</scroll-view>
-				<scroll-view v-if="subCategories.length > 0" class="su-scroll su-scroll--sub" scroll-x>
-					<view class="su-chip-row">
-						<view class="su-chip su-chip--sub" :class="selectedSubId === 0 ? 'su-chip--on' : ''" @click="selectSub(0)">
-							<text class="su-chip-txt su-chip-txt--sub" :class="selectedSubId === 0 ? 'su-chip-txt--on' : ''">全部</text>
-						</view>
-						<view
-							v-for="sub in subCategories"
-							:key="sub.category_id"
-							class="su-chip su-chip--sub"
-							:class="selectedSubId === sub.category_id ? 'su-chip--on' : ''"
-							@click="selectSub(sub.category_id)"
-						>
-							<text class="su-chip-txt su-chip-txt--sub" :class="selectedSubId === sub.category_id ? 'su-chip-txt--on' : ''">{{ sub.name }}</text>
-						</view>
-					</view>
-				</scroll-view>
+					<text class="su-grid-label" :class="selectedRootId === cat.category_id ? 'su-grid-label--on' : ''">{{ cat.name }}</text>
+				</view>
 			</view>
 
-			<!-- 类型 + 排序 -->
-			<view class="su-block">
-				<view class="su-block-head">
-					<text class="su-block-idx">02</text>
-					<text class="su-block-name">类型</text>
-					<view class="su-sort" hover-class="su-sort--press" @click="toggleSort">
-						<text class="su-sort-txt">{{ sortLabel }}</text>
-					</view>
+			<!-- 收起态筛选条：类型 pill 展开 chips；排序 pill 直接切换 -->
+			<view class="su-filter-row">
+				<view class="su-pill" :class="typeExpanded ? 'su-pill--on' : ''" hover-class="su-pill--press" @click="toggleType">
+					<text class="su-pill-txt" :class="typeExpanded ? 'su-pill-txt--on' : ''">类型</text>
+					<text class="su-pill-arr">▾</text>
 				</view>
-				<scroll-view class="su-scroll" scroll-x>
-					<view class="su-chip-row">
-						<view
-							v-for="opt in typeOptions"
-							:key="opt.value"
-							class="su-chip"
-							:class="selectedType === opt.value ? 'su-chip--on' : ''"
-							@click="selectType(opt.value)"
-						>
-							<text class="su-chip-txt" :class="selectedType === opt.value ? 'su-chip-txt--on' : ''">{{ opt.label }}</text>
-						</view>
-					</view>
-				</scroll-view>
+				<view class="su-pill" hover-class="su-pill--press" @click="toggleSort">
+					<text class="su-pill-txt">{{ sortLabel }}</text>
+					<text class="su-pill-arr">▾</text>
+				</view>
+			</view>
+
+			<!-- 类型 chips（展开态） -->
+			<view v-if="typeExpanded" class="su-chips">
+				<view
+					v-for="opt in typeOptions"
+					:key="opt.value"
+					class="su-chip"
+					:class="selectedType === opt.value ? 'on' : ''"
+					@click="selectType(opt.value)"
+				>
+					<text class="su-chip-txt" :class="selectedType === opt.value ? 'on' : ''">{{ opt.label }}</text>
+				</view>
+			</view>
+
+			<!-- 二级分类 chips（选中一级且有子项时展示） -->
+			<view v-if="subCategories.length > 0" class="su-chips">
+				<view class="su-chip" :class="selectedSubId === 0 ? 'on' : ''" @click="selectSub(0)">
+					<text class="su-chip-txt" :class="selectedSubId === 0 ? 'on' : ''">全部</text>
+				</view>
+				<view
+					v-for="sub in subCategories"
+					:key="sub.category_id"
+					class="su-chip"
+					:class="selectedSubId === sub.category_id ? 'on' : ''"
+					@click="selectSub(sub.category_id)"
+				>
+					<text class="su-chip-txt" :class="selectedSubId === sub.category_id ? 'on' : ''">{{ sub.name }}</text>
+				</view>
+			</view>
+
+			<!-- 结果计数 -->
+			<view class="su-result">
+				<view class="su-result-left">
+					<text class="su-result-label">共</text>
+					<text class="su-result-num">{{ total }}</text>
+					<text class="su-result-label">份素材</text>
+				</view>
+				<text class="su-result-sort">{{ sortLabel }}</text>
+			</view>
+
+			<!-- 分区标题 -->
+			<view class="su-section">
+				<text class="su-section-title">最新更新</text>
 			</view>
 
 			<!-- 最新列表 -->
@@ -127,7 +141,7 @@
 <script setup lang="ts">
 	/** 素材页（tabBar 第 2 项）：分类导航优先的素材浏览入口。
 	 *  与首页的区别：首页是「hero 推荐位 + 素材/资讯 2:1 混排」的信息流；
-	 *  本页承接从首页移出的两级分类，只做 分类 + 类型 + 排序 的浏览与最新列表，不复制首页信息流。
+	 *  本页承接分类宫格 + 类型/排序筛选 + 最新列表，不复制首页信息流。
 	 *  数据源：GET /resources、GET /categories/tree（openapi.yaml 公开字段）。
 	 */
 	import { ref, computed } from 'vue'
@@ -144,6 +158,7 @@
 	import { usePc } from '../../common/usePc'
 	import { hideNativeTabbar } from '../../common/tabbar'
 	import { useThemeMode } from '../../platform/theme-mode'
+	import { usePalette } from '../../platform/palette'
 	import type { CategoryTreeNode, ResourceListItem, ResourceSort, ResourceType } from '../../types/resource'
 
 	const PAGE_SIZE = 20
@@ -160,9 +175,10 @@
 
 	const { isPc } = usePc()
 	const { themeClass } = useThemeMode()
+	const { paletteClass } = usePalette()
 	const statusBarHeight = ref<number>(0)
 	/** 主题类挂在根节点：明暗两套令牌由 theme-tokens.css 提供，页面不写死颜色 */
-	const pageClass = computed<string>(() => 'su-page ' + themeClass.value + (isPc.value ? ' su-page--pc' : ''))
+	const pageClass = computed<string>(() => 'su-page ' + themeClass.value + ' ' + paletteClass.value + (isPc.value ? ' su-page--pc' : ''))
 	const pageStyle = computed<string>(() => 'padding-top:' + (statusBarHeight.value + 14) + 'px;')
 	const categories = ref<CategoryTreeNode[]>([])
 	/** 两级分类：selectedRootId 一级，selectedSubId 二级（0 = 该级全部） */
@@ -170,6 +186,8 @@
 	const selectedSubId = ref<number>(0)
 	const selectedType = ref<string>('')
 	const sort = ref<ResourceSort>('created_at:desc')
+	/** 类型 chips 展开态（收起态只显示筛选条） */
+	const typeExpanded = ref<boolean>(false)
 
 	const list = ref<ResourceListItem[]>([])
 	const total = ref<number>(0)
@@ -262,6 +280,10 @@
 		loadList(false)
 	}
 
+	function toggleType(): void {
+		typeExpanded.value = !typeExpanded.value
+	}
+
 	function selectRoot(id: number): void {
 		if (selectedRootId.value === id) return
 		selectedRootId.value = id
@@ -278,6 +300,7 @@
 	function selectType(value: string): void {
 		if (selectedType.value === value) return
 		selectedType.value = value
+		typeExpanded.value = false
 		loadList(true)
 	}
 
@@ -292,6 +315,7 @@
 		selectedSubId.value = 0
 		selectedType.value = ''
 		sort.value = 'created_at:desc'
+		typeExpanded.value = false
 		if (changed) loadList(true)
 	}
 
@@ -393,13 +417,13 @@
 	.su-search-row {
 		flex-direction: row;
 		align-items: center;
-		margin-bottom: 12px;
+		margin-bottom: 14px;
 	}
 	.su-searchbar {
 		flex: 1;
 		flex-direction: row;
 		align-items: center;
-		height: 42px;
+		height: 44px;
 		padding-left: 14px;
 		padding-right: 14px;
 		background-color: var(--c-panel);
@@ -418,93 +442,160 @@
 		color: var(--c-muted);
 	}
 
-	/* 分类 / 类型块 */
-	.su-block {
+	/* 分类宫格 */
+	.su-grid {
+		flex-direction: row;
+		flex-wrap: wrap;
+		margin-bottom: 14px;
+	}
+	.su-grid-item {
+		width: 25%;
 		flex-direction: column;
-		margin-bottom: 12px;
-	}
-	.su-block-head {
-		flex-direction: row;
 		align-items: center;
-		padding: 2px 2px 8px 2px;
+		padding-top: 4px;
+		padding-bottom: 4px;
 	}
-	.su-block-idx {
-		font-family: var(--c-font-mono);
-		font-size: 9.5px;
-		letter-spacing: 0.8px;
-		color: var(--c-gold);
-		font-weight: bold;
-	}
-	.su-block-name {
-		margin-left: 7px;
-		font-size: 13px;
-		font-weight: bold;
-		color: var(--c-text);
-		flex: 1;
-	}
-	.su-sort {
-		flex-direction: row;
-		align-items: center;
-		height: 26px;
-		padding-left: 11px;
-		padding-right: 11px;
+	.su-grid-ic {
+		width: 44px;
+		height: 44px;
+		border-radius: 14px;
+		background-color: var(--c-panel-2);
 		border-width: 1px;
 		border-style: solid;
 		border-color: var(--c-line);
-		border-radius: 13px;
-		background-color: var(--c-panel);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
 	}
-	.su-sort--press {
-		background-color: var(--c-panel-2);
+	.su-grid-ic-txt {
+		font-size: 18px;
+		font-weight: 700;
+		color: var(--c-primary-deep);
 	}
-	.su-sort-txt {
+	.su-grid-label {
+		margin-top: 7px;
 		font-size: 11px;
 		color: var(--c-text-2);
 	}
-	.su-scroll {
-		width: 100%;
-		flex-direction: row;
+	.su-grid-ic--on {
+		background-color: var(--c-primary-soft);
+		border-color: var(--c-primary-line);
 	}
-	.su-scroll--sub {
-		margin-top: 7px;
+	.su-grid-label--on {
+		color: var(--c-primary-deep);
+		font-weight: bold;
 	}
-	.su-chip-row {
+
+	/* 筛选条（收起态） */
+	.su-filter-row {
 		flex-direction: row;
+		align-items: center;
+		margin-bottom: 10px;
+	}
+	.su-pill {
+		flex-direction: row;
+		align-items: center;
+		height: 44px;
+		padding-left: 14px;
+		padding-right: 14px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--c-line);
+		border-radius: 22px;
+		background-color: var(--c-panel);
+		margin-right: 8px;
+	}
+	.su-pill--press {
+		background-color: var(--c-panel-2);
+	}
+	.su-pill--on {
+		background-color: var(--c-primary-soft);
+		border-color: var(--c-primary-line);
+	}
+	.su-pill-txt {
+		font-size: 12px;
+		color: var(--c-text-2);
+	}
+	.su-pill-txt--on {
+		color: var(--c-primary-deep);
+		font-weight: bold;
+	}
+	.su-pill-arr {
+		margin-left: 6px;
+		font-size: 10px;
+		color: var(--c-muted);
+	}
+
+	/* chips 行 */
+	.su-chips {
+		flex-direction: row;
+		flex-wrap: wrap;
+		margin-bottom: 12px;
 	}
 	.su-chip {
 		flex-direction: row;
 		align-items: center;
-		height: 30px;
-		margin-right: 8px;
-		padding-left: 13px;
-		padding-right: 13px;
+		height: 28px;
+		padding-left: 12px;
+		padding-right: 12px;
 		border-width: 1px;
 		border-style: solid;
 		border-color: var(--c-line);
-		border-radius: 15px;
-		background-color: var(--c-panel);
-	}
-	.su-chip--sub {
-		height: 26px;
-		padding-left: 11px;
-		padding-right: 11px;
-		border-radius: 13px;
+		border-radius: 14px;
 		background-color: var(--c-panel-2);
+		margin-right: 8px;
+		margin-bottom: 8px;
 	}
-	.su-chip--on {
+	.su-chip.on {
 		background-color: var(--c-primary-soft);
 		border-color: var(--c-primary-line);
 	}
 	.su-chip-txt {
-		font-size: 12px;
+		font-size: 11.5px;
 		color: var(--c-text-2);
 	}
-	.su-chip-txt--sub {
-		font-size: 11px;
-	}
-	.su-chip-txt--on {
+	.su-chip-txt.on {
 		color: var(--c-primary-deep);
-		font-weight: bold;
+		font-weight: 600;
+	}
+
+	/* 结果计数 */
+	.su-result {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin: 6px 0 12px;
+	}
+	.su-result-left {
+		flex-direction: row;
+		align-items: baseline;
+	}
+	.su-result-label {
+		font-size: 12px;
+		color: var(--c-muted);
+	}
+	.su-result-num {
+		font-size: 12px;
+		font-weight: 700;
+		color: var(--c-text);
+		margin-left: 3px;
+		margin-right: 3px;
+	}
+	.su-result-sort {
+		font-size: 11px;
+		color: var(--c-primary-deep);
+	}
+
+	/* 分区标题 */
+	.su-section {
+		flex-direction: row;
+		align-items: baseline;
+		margin: 16px 0 4px;
+	}
+	.su-section-title {
+		font-size: 15px;
+		font-weight: 700;
+		color: var(--c-text);
 	}
 
 	/* 列表面板 */

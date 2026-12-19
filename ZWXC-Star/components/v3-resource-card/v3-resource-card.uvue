@@ -1,41 +1,27 @@
 <template>
 	<view class="v3-card" hover-class="v3-card--press" @click="onTap">
-		<view class="v3-card-top">
-			<view class="v3-seal" :class="sealClass">
-				<text class="v3-seal-txt" :class="sealTxtClass">{{ sealText }}</text>
-			</view>
-			<view class="v3-kind">
-				<view class="v3-kind-row">
-					<text class="v3-kind-name">{{ typeLabel }}</text>
-					<text v-if="subTypeLabel !== ''" class="v3-kind-dot">·</text>
-					<text v-if="subTypeLabel !== ''" class="v3-kind-sub">{{ subTypeLabel }}</text>
-				</view>
-				<view class="v3-meta">
-					<text class="v3-meta-idx">{{ indexText }}</text>
-					<text v-if="dateText !== ''" class="v3-meta-sep">/</text>
-					<text v-if="dateText !== ''" class="v3-meta-date">{{ dateText }}</text>
-				</view>
-			</view>
-			<view class="v3-tags">
+		<view class="v3-thumb" :class="thumbClass">
+			<text class="v3-thumb-txt" :class="thumbTxtClass">{{ sealText }}</text>
+		</view>
+		<view class="v3-body">
+			<view class="v3-top">
+				<text class="v3-title">{{ item.title }}</text>
 				<view class="v3-tag" :class="tierClass">
 					<text class="v3-tag-txt" :class="tierTxtClass">{{ tierLabel }}</text>
 				</view>
-				<view v-if="formatText !== ''" class="v3-tag v3-tag--fmt">
-					<text class="v3-tag-txt v3-tag-txt--fmt">{{ formatText }}</text>
-				</view>
 			</view>
-		</view>
-		<text class="v3-title">{{ item.title }}</text>
-		<text v-if="summaryText !== ''" class="v3-summary">{{ summaryText }}</text>
-		<view v-if="showDoc" class="v3-file">
-			<view class="v3-file-badge">
-				<text class="v3-file-badge-txt">{{ docIconText }}</text>
+			<text v-if="summaryText !== ''" class="v3-summary">{{ summaryText }}</text>
+			<view class="v3-meta">
+				<text class="v3-meta-kind">{{ typeLabel }}</text>
+				<text v-if="subTypeLabel !== ''" class="v3-meta-sep">·</text>
+				<text v-if="subTypeLabel !== ''" class="v3-meta-sub">{{ subTypeLabel }}</text>
+				<text v-if="formatText !== ''" class="v3-meta-sep">·</text>
+				<text v-if="formatText !== ''" class="v3-meta-fmt">{{ formatText }}</text>
+				<text v-if="dateText !== ''" class="v3-meta-sep">·</text>
+				<text v-if="dateText !== ''" class="v3-meta-date">{{ dateText }}</text>
+				<text v-if="isLink" class="v3-meta-sep">·</text>
+				<text v-if="isLink" class="v3-meta-link">外链</text>
 			</view>
-			<view class="v3-file-main">
-				<text class="v3-file-name">{{ item.title }}</text>
-				<text class="v3-file-sub">{{ docSubText }}</text>
-			</view>
-			<text class="v3-file-chev">›</text>
 		</view>
 	</view>
 </template>
@@ -52,22 +38,19 @@
 		typeThumbClass
 	} from '../../common/resourceMeta'
 
-	/** C 端 V3 信息流卡（对齐 .tmp/c-end-home-proto 素材卡）：
-	 *  印章字 + 分类/子类 + 等宽序号/日期 + 权益标签 + 标题 + 摘要 + 文件块。
+	/** C 端素材信息流卡（首页 / 素材页共用同一套）：
+	 *  左类型缩略位（渐变占位，后端补封面后换真图）+ 右信息层级（标题 / 权益标签 / 摘要 / meta）。
 	 *  只读 openapi 公开字段；颜色全走 theme-tokens.css 的 --c-seal-* 与 --c-* 令牌，明暗自适应。 */
 	const props = defineProps<{
 		item: ResourceListItem
+		/** 兼容调用方传入的序号；新布局不再渲染序号 */
 		index?: number
 	}>()
 
 	const emit = defineEmits<{ (e: 'tap'): void }>()
 
-	const indexText = computed<string>(() => {
-		const n = (props.index === undefined ? 0 : props.index) + 1
-		return 'NO.' + (n < 10 ? '0' + String(n) : String(n))
-	})
 	const typeLabel = computed<string>(() => resourceTypeLabel(props.item.type))
-	/** 印章字：取类型名首字（模板→模 / 文档→文 / 视频→视 / 压缩包→压），不新增字段 */
+	/** 缩略字：取类型名首字（模板→模 / 文档→文 / 视频→视 / 压缩包→压），不新增字段 */
 	const sealText = computed<string>(() => {
 		const label = typeLabel.value
 		return label.length > 0 ? label.substring(0, 1) : '资'
@@ -78,14 +61,14 @@
 		const label = RESOURCE_SUBTYPE_LABELS[sub]
 		return label === undefined ? '' : label
 	})
-	/** typeThumbClass 返回 v2-thumb--doc|code|media|link，映射为印章配色 */
-	const sealClass = computed<string>(() => {
+	/** typeThumbClass 返回 v2-thumb--doc|code|media|link，映射为缩略配色 */
+	const thumbClass = computed<string>(() => {
 		const k = typeThumbClass(props.item.type).replace('v2-thumb--', '')
-		return 'v3-seal--' + (k === 'link' ? 'other' : k)
+		return 'v3-thumb--' + (k === 'link' ? 'other' : k)
 	})
-	const sealTxtClass = computed<string>(() => {
+	const thumbTxtClass = computed<string>(() => {
 		const k = typeThumbClass(props.item.type).replace('v2-thumb--', '')
-		return 'v3-seal-txt--' + (k === 'link' ? 'other' : k)
+		return 'v3-thumb-txt--' + (k === 'link' ? 'other' : k)
 	})
 	const tierLabel = computed<string>(() => tierText(props.item))
 	const tierClass = computed<string>(() => 'v3-tag--' + tierKey(props.item))
@@ -99,26 +82,7 @@
 		return String(s).replace(/\s+/g, ' ').trim()
 	})
 	const dateText = computed<string>(() => formatDateOnly(props.item.updated_at || props.item.created_at))
-	const showDoc = computed<boolean>(() => {
-		const t = props.item.type
-		return t === 'document' || t === 'template' || t === 'archive' || t === 'software' || t === 'dataset'
-	})
-	const DOC_ICON: Record<string, string> = {
-		document: 'DOC',
-		template: 'TPL',
-		archive: 'ZIP',
-		software: 'APP',
-		dataset: 'DATA'
-	}
-	const docIconText = computed<string>(() => DOC_ICON[props.item.type] || 'FILE')
-	const docSubText = computed<string>(() => {
-		const parts: string[] = []
-		if (formatText.value !== '') parts.push(formatText.value)
-		if (props.item.storage_kind === 'link_only') parts.push('外链资源')
-		else parts.push('站内文件')
-		if (dateText.value !== '') parts.push(dateText.value)
-		return parts.join(' · ')
-	})
+	const isLink = computed<boolean>(() => props.item.storage_kind === 'link_only')
 
 	function onTap(): void {
 		emit('tap')
@@ -126,120 +90,83 @@
 </script>
 
 <style>
-	/* 卡片：面板色 + 卡间发丝线，无投影（与「我的」A 版纸感一致） */
+	/* 卡片：面板色 + 卡间发丝线，无投影 */
 	.v3-card {
-		flex-direction: column;
-		padding: 15px 15px 17px 15px;
-		background-color: var(--c-panel);
+		flex-direction: row;
+		align-items: flex-start;
+		padding: 14px 15px;
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: var(--c-line);
+		border-bottom-color: var(--c-line-strong);
 	}
 	.v3-card--press {
 		background-color: var(--c-panel-2);
 	}
 
-	/* 顶部：印章 + 分类/序号 + 权益标签 */
-	.v3-card-top {
-		flex-direction: row;
-		align-items: center;
-	}
-	.v3-seal {
-		width: 38px;
-		height: 38px;
-		border-radius: 10px;
+	/* 左缩略位 */
+	.v3-thumb {
+		width: 64px;
+		height: 64px;
+		border-radius: 13px;
 		border-width: 1px;
 		border-style: solid;
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
+		flex: none;
 	}
-	.v3-seal--doc {
+	.v3-thumb--doc {
 		background-color: var(--c-seal-doc-bg);
 		border-color: var(--c-seal-doc-line);
 	}
-	.v3-seal--media {
+	.v3-thumb--media {
 		background-color: var(--c-seal-media-bg);
 		border-color: var(--c-seal-media-line);
 	}
-	.v3-seal--code {
+	.v3-thumb--code {
 		background-color: var(--c-seal-code-bg);
 		border-color: var(--c-seal-code-line);
 	}
-	.v3-seal--other {
+	.v3-thumb--other {
 		background-color: var(--c-seal-other-bg);
 		border-color: var(--c-seal-other-line);
 	}
-	.v3-seal-txt {
-		font-size: 15px;
-		font-weight: 600;
+	.v3-thumb-txt {
+		font-size: 22px;
+		font-weight: 700;
 	}
-	.v3-seal-txt--doc {
+	.v3-thumb-txt--doc {
 		color: var(--c-seal-doc-fg);
 	}
-	.v3-seal-txt--media {
+	.v3-thumb-txt--media {
 		color: var(--c-seal-media-fg);
 	}
-	.v3-seal-txt--code {
+	.v3-thumb-txt--code {
 		color: var(--c-seal-code-fg);
 	}
-	.v3-seal-txt--other {
+	.v3-thumb-txt--other {
 		color: var(--c-seal-other-fg);
 	}
-	.v3-kind {
+
+	/* 右信息区 */
+	.v3-body {
 		flex: 1;
 		flex-direction: column;
-		margin-left: 10px;
 		min-width: 0;
+		margin-left: 12px;
 	}
-	.v3-kind-row {
+	.v3-top {
 		flex-direction: row;
-		align-items: center;
+		align-items: flex-start;
 	}
-	.v3-kind-name {
-		font-size: 12.5px;
-		font-weight: bold;
+	.v3-title {
+		flex: 1;
+		font-size: 14.5px;
+		line-height: 21px;
+		font-weight: 600;
+		letter-spacing: 0.2px;
 		color: var(--c-text);
-	}
-	.v3-kind-dot {
-		margin-left: 5px;
-		margin-right: 5px;
-		font-size: 12.5px;
-		color: var(--c-muted-soft);
-	}
-	.v3-kind-sub {
-		font-size: 11px;
-		color: var(--c-muted);
-	}
-	.v3-meta {
-		flex-direction: row;
-		align-items: center;
-		margin-top: 3px;
-	}
-	.v3-meta-idx {
-		font-family: var(--c-font-mono);
-		font-size: 9.5px;
-		letter-spacing: 0.6px;
-		color: var(--c-gold);
-		font-weight: bold;
-	}
-	.v3-meta-sep {
-		margin-left: 5px;
-		margin-right: 5px;
-		font-family: var(--c-font-mono);
-		font-size: 9.5px;
-		color: var(--c-line-strong);
-	}
-	.v3-meta-date {
-		font-family: var(--c-font-mono);
-		font-size: 9.5px;
-		letter-spacing: 0.4px;
-		color: var(--c-muted-soft);
-	}
-	.v3-tags {
-		flex-direction: row;
-		align-items: center;
-		margin-left: 8px;
+		overflow: hidden;
 	}
 	.v3-tag {
 		height: 19px;
@@ -248,9 +175,11 @@
 		border-radius: 10px;
 		border-width: 1px;
 		border-style: solid;
-		margin-left: 4px;
 		flex-direction: row;
 		align-items: center;
+		flex: none;
+		margin-top: 2px;
+		margin-left: 8px;
 	}
 	.v3-tag--free {
 		background-color: var(--c-free-bg);
@@ -264,10 +193,6 @@
 		background-color: var(--c-single-bg);
 		border-color: var(--c-single-line);
 	}
-	.v3-tag--fmt {
-		background-color: transparent;
-		border-color: var(--c-line-strong);
-	}
 	.v3-tag-txt {
 		font-size: 10px;
 	}
@@ -280,84 +205,48 @@
 	.v3-tag-txt--single {
 		color: var(--c-single-fg);
 	}
-	.v3-tag-txt--fmt {
-		font-family: var(--c-font-mono);
-		font-size: 9px;
-		letter-spacing: 0.5px;
-		color: var(--c-muted);
-	}
 
-	.v3-title {
-		margin-top: 11px;
-		font-size: 16px;
-		line-height: 24px;
-		font-weight: 600;
-		letter-spacing: 0.2px;
-		color: var(--c-text);
-		overflow: hidden;
-	}
 	.v3-summary {
 		margin-top: 5px;
 		font-size: 12.5px;
-		line-height: 21px;
+		line-height: 19px;
 		color: var(--c-text-2);
 		overflow: hidden;
 	}
 
-	/* 文件块：文档/模板/压缩包等站内文件才展示 */
-	.v3-file {
+	.v3-meta {
 		flex-direction: row;
 		align-items: center;
-		margin-top: 11px;
-		padding: 9px 11px 9px 11px;
-		border-width: 1px;
-		border-style: solid;
-		border-color: var(--c-line);
-		border-radius: var(--c-radius-sm);
-		background-color: var(--c-panel-2);
+		margin-top: 7px;
 	}
-	.v3-file-badge {
-		width: 30px;
-		height: 30px;
-		border-radius: 7px;
-		background-color: var(--c-primary-soft);
-		border-width: 1px;
-		border-style: solid;
-		border-color: var(--c-primary-line);
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
+	.v3-meta-kind {
+		font-size: 10.5px;
+		color: var(--c-muted);
 	}
-	.v3-file-badge-txt {
+	.v3-meta-sep {
+		margin-left: 5px;
+		margin-right: 5px;
+		font-size: 10.5px;
+		color: var(--c-line-strong);
+	}
+	.v3-meta-sub {
+		font-size: 10.5px;
+		color: var(--c-muted);
+	}
+	.v3-meta-fmt {
 		font-family: var(--c-font-mono);
-		font-size: 9px;
-		font-weight: bold;
+		font-size: 9.5px;
 		letter-spacing: 0.4px;
-		color: var(--c-primary-deep);
+		color: var(--c-muted);
 	}
-	.v3-file-main {
-		flex: 1;
-		flex-direction: column;
-		margin-left: 10px;
-		min-width: 0;
-	}
-	.v3-file-name {
-		font-size: 12px;
-		font-weight: 600;
-		color: var(--c-text);
-		overflow: hidden;
-	}
-	.v3-file-sub {
-		margin-top: 2px;
+	.v3-meta-date {
 		font-family: var(--c-font-mono);
 		font-size: 9.5px;
 		letter-spacing: 0.4px;
 		color: var(--c-muted-soft);
 	}
-	.v3-file-chev {
-		margin-left: 8px;
-		font-size: 16px;
-		line-height: 16px;
-		color: var(--c-muted-soft);
+	.v3-meta-link {
+		font-size: 10.5px;
+		color: var(--c-muted);
 	}
 </style>

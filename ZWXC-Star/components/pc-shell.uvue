@@ -1,5 +1,5 @@
 <template>
-	<view class="pc-shell" :class="themeClass">
+	<view class="pc-shell" :class="[themeClass, paletteClass]">
 		<view v-if="isPc" class="pc-topbar">
 			<view class="pc-topbar-inner">
 				<!-- 品牌 -->
@@ -89,6 +89,7 @@ import AppTabbar from './app-tabbar/app-tabbar.uvue'
 import { useUserStore } from '../stores/user'
 import { useConfigStore } from '../stores/config'
 import { useThemeMode } from '../platform/theme-mode'
+import { usePalette } from '../platform/palette'
 import { resolveTabIndex } from '../common/tabbar'
 
 /** navBack：H5 关闭系统导航栏的页面传 true，由本外壳补移动端返回入口；
@@ -102,6 +103,7 @@ const props = defineProps<{
 /** PC 顶栏与页脚只在宽屏渲染；手机/小程序/App 端保持原有移动端布局 */
 const { isPc } = usePc()
 const { themeClass } = useThemeMode()
+const { paletteClass } = usePalette()
 
 /** 底部导航：移动端常驻；宽屏由顶栏承担导航，不渲染 */
 const showTabbar = computed<boolean>(() => props.noTabbar !== true && !isPc.value)

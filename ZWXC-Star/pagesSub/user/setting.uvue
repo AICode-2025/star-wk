@@ -3,7 +3,7 @@
 	     结构：账号白卡（头像/昵称/登录态）→ 个人资料入口 → 退出登录按钮
 	     退出：清 token + userinfo 后 reLaunch 首页（AGENTS.md §5） -->
 <pc-shell :nav-back="true">
-<view :class="{ 'is-pc': isPc }" class="setting uni-app-x-tokens">
+<view :class="[paletteClass, { 'is-pc': isPc }]" class="setting uni-app-x-tokens">
 		<view class="account">
 			<image v-if="avatarUrl !== ''" class="account__avatar" :src="avatarUrl" mode="aspectFill" />
 			<view v-else class="account__avatar account__avatar--empty">
@@ -95,8 +95,10 @@
 	import { useUserStore } from '../../stores/user'
 	import { assetUrl } from '../../stores/theme'
 	import { useThemeMode, type ThemeMode } from '../../platform/theme-mode'
+	import { usePalette } from '../../platform/palette'
 
 	const userStore = useUserStore()
+	const { paletteClass } = usePalette()
 
 	/** 外观主题：三项与 platform/theme-mode.ts 的 mode 一一对应；
 	 *  选中即调 setThemeMode 落本地存储并切换全局令牌，页面不自行判端/不产出颜色。 */

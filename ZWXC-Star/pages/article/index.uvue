@@ -84,15 +84,17 @@
 	import { usePc } from '../../common/usePc'
 	import { hideNativeTabbar } from '../../common/tabbar'
 	import { useThemeMode } from '../../platform/theme-mode'
+	import { usePalette } from '../../platform/palette'
 	import type { ArticleListItem } from '../../types/article'
 
 	const PAGE_SIZE = 20
 
 	const { isPc } = usePc()
 	const { themeClass } = useThemeMode()
+	const { paletteClass } = usePalette()
 	const statusBarHeight = ref<number>(0)
 	/** 主题类挂在根节点：明暗两套令牌由 theme-tokens.css 提供，页面不写死颜色 */
-	const pageClass = computed<string>(() => 'art-page ' + themeClass.value + (isPc.value ? ' art-page--pc' : ''))
+	const pageClass = computed<string>(() => 'art-page ' + themeClass.value + ' ' + paletteClass.value + (isPc.value ? ' art-page--pc' : ''))
 	const pageStyle = computed<string>(() => 'padding-top:' + (statusBarHeight.value + 14) + 'px;')
 	const list = ref<ArticleListItem[]>([])
 	const total = ref<number>(0)

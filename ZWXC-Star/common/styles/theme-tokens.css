@@ -97,6 +97,10 @@
 	--c-hero-a: var(--p-green-900);
 	--c-hero-b: var(--p-green-700);
 	--c-hero-c: var(--p-green-600);
+	/* 配色模板示意色点（固定展示三套品牌主色，不随明暗变化） */
+	--c-swatch-green: #16a07a;
+	--c-swatch-red: #9e2f22;
+	--c-swatch-blue: #2456a6;
 	--c-hero-text: #f7faf8;
 	--c-hero-sub: rgba(247, 250, 248, 0.8);
 	--c-hero-frame: rgba(215, 184, 122, 0.38);
@@ -248,6 +252,10 @@
 	--c-hero-a: var(--p-green-900);
 	--c-hero-b: #0a2019;
 	--c-hero-c: var(--p-green-700);
+	/* 配色模板示意色点（固定展示三套品牌主色，不随明暗变化） */
+	--c-swatch-green: #16a07a;
+	--c-swatch-red: #9e2f22;
+	--c-swatch-blue: #2456a6;
 	--c-hero-text: #f2f7f4;
 	--c-hero-sub: rgba(242, 247, 244, 0.72);
 	--c-hero-frame: rgba(214, 182, 117, 0.26);
@@ -309,4 +317,112 @@
 	--color-tab-active: var(--c-primary-deep);
 	--color-tab-inactive: var(--c-muted);
 	--color-text-place: var(--c-muted-soft);
+}
+
+/* ============================ 品牌配色模板（与明暗正交，默认 green 不覆盖） ============================ */
+/* A 朱砂红 · 浅色 */
+.palette-red.theme-light {
+	--c-bg: #f6f1ea;
+	--c-bg-2: #f1e9e0;
+	--c-panel: #fffdfb;
+	--c-panel-2: #faf3ec;
+	--c-line: #ecdfd3;
+	--c-line-2: #f1e7dc;
+	--c-text: #2b211c;
+	--c-text-2: #5c4f47;
+	--c-muted: #8a7a70;
+	--c-primary: #9e2f22;
+	--c-primary-deep: #7d2419;
+	--c-primary-soft: #f6e3df;
+	--c-primary-line: #ecc9c2;
+	--c-member-bg: #f6e3df;
+	--c-member-fg: #9e2f22;
+	--c-member-line: #ecc9c2;
+	--c-hero-a: #7d2419;
+	--c-hero-b: #9e2f22;
+	--c-hero-c: #b8463a;
+	--v3-primary: var(--c-primary);
+	--v3-primary-deep: var(--c-primary-deep);
+	--v3-primary-soft: var(--c-primary-soft);
+	--v3-primary-line: var(--c-primary-line);
+	--color-primary: var(--c-primary);
+	--color-primary-dark: var(--c-primary-deep);
+	--color-primary-light: var(--c-primary-soft);
+	--color-brand: var(--c-primary);
+	--color-tab-active: var(--c-primary-deep);
+}
+/* B 深蓝 · 浅色 */
+.palette-blue.theme-light {
+	--c-bg: #f5f8fc;
+	--c-bg-2: #eef3f9;
+	--c-panel: #ffffff;
+	--c-panel-2: #f1f5fb;
+	--c-line: #e4ecf5;
+	--c-line-2: #eef3f9;
+	--c-text: #1a2733;
+	--c-text-2: #4d5f70;
+	--c-muted: #7e90a0;
+	--c-primary: #2456a6;
+	--c-primary-deep: #1d4280;
+	--c-primary-soft: #e7effa;
+	--c-primary-line: #c6d9f0;
+	--c-member-bg: #e7effa;
+	--c-member-fg: #2456a6;
+	--c-member-line: #c6d9f0;
+	--c-hero-a: #1d4280;
+	--c-hero-b: #2456a6;
+	--c-hero-c: #3f6fb8;
+	--v3-primary: var(--c-primary);
+	--v3-primary-deep: var(--c-primary-deep);
+	--v3-primary-soft: var(--c-primary-soft);
+	--v3-primary-line: var(--c-primary-line);
+	--color-primary: var(--c-primary);
+	--color-primary-dark: var(--c-primary-deep);
+	--color-primary-light: var(--c-primary-soft);
+	--color-brand: var(--c-primary);
+	--color-tab-active: var(--c-primary-deep);
+}
+/* A 朱砂红 · 深色 */
+.palette-red.theme-dark {
+	--c-primary: #e08073;
+	--c-primary-deep: #f0a89e;
+	--c-primary-soft: rgba(224, 128, 115, 0.14);
+	--c-primary-line: rgba(224, 128, 115, 0.28);
+	--c-member-bg: rgba(224, 128, 115, 0.12);
+	--c-member-fg: #e08073;
+	--c-member-line: rgba(224, 128, 115, 0.26);
+	--c-hero-a: #3a1512;
+	--c-hero-b: #7d2419;
+	--c-hero-c: #9e2f22;
+	--v3-primary: var(--c-primary);
+	--v3-primary-deep: var(--c-primary-deep);
+	--v3-primary-soft: var(--c-primary-soft);
+	--v3-primary-line: var(--c-primary-line);
+	--color-primary: var(--c-primary);
+	--color-primary-dark: var(--c-primary-deep);
+	--color-primary-light: var(--c-primary-soft);
+	--color-brand: var(--c-primary);
+	--color-tab-active: var(--c-primary-deep);
+}
+/* B 深蓝 · 深色 */
+.palette-blue.theme-dark {
+	--c-primary: #7ea6e6;
+	--c-primary-deep: #a9c6f2;
+	--c-primary-soft: rgba(126, 166, 230, 0.14);
+	--c-primary-line: rgba(126, 166, 230, 0.28);
+	--c-member-bg: rgba(126, 166, 230, 0.12);
+	--c-member-fg: #7ea6e6;
+	--c-member-line: rgba(126, 166, 230, 0.26);
+	--c-hero-a: #12263f;
+	--c-hero-b: #1d4280;
+	--c-hero-c: #2456a6;
+	--v3-primary: var(--c-primary);
+	--v3-primary-deep: var(--c-primary-deep);
+	--v3-primary-soft: var(--c-primary-soft);
+	--v3-primary-line: var(--c-primary-line);
+	--color-primary: var(--c-primary);
+	--color-primary-dark: var(--c-primary-deep);
+	--color-primary-light: var(--c-primary-soft);
+	--color-brand: var(--c-primary);
+	--color-tab-active: var(--c-primary-deep);
 }
