@@ -56,7 +56,7 @@ npm run build              # 产物 admin/dist/（不入库）
 npm run preview
 ```
 
-默认请求真实 `/adminapi`；仅在 `VITE_USE_MOCK=true` 时启用无后端预览。环境变量见 `admin/.env.example`，说明见 [`admin/README.md`](admin/README.md)。
+默认请求真实 `/adminapi`（基址由 `VITE_API_BASE` 配置）；源码树不保留内存 mock。环境变量见 `admin/.env.example`，说明见 [`admin/README.md`](admin/README.md)。
 
 ### C 端（`ZWXC-Star/`）
 
@@ -100,7 +100,7 @@ npm run build              # 服务端/混合构建（按需）
 
 ## 分支与发布
 
-- `main` 是唯一长驻分支，同时是主干与发布分支；开发从 `main` 开短期 `feature/*`、`fix/*`、`docs/*`、`test/*` 分支，合并后删除。
-- 合并与推送由运维按合并闸门执行；禁止 force push、禁止直推 `main`。
+- `main` 是唯一长驻分支，同时是主干与发布分支；日常改动可直接在 `main` 提交并推送 `origin/main`（D-040），需要隔离验证时从 `main` 开短期 `feature/*`、`fix/*`、`docs/*`、`test/*` 分支，完成后删除。
+- 仍禁止 force push/改写已推送历史、禁止把工作分支推成第二条主干或并行集成分支。
 - 发布在 `main` 上打 `vX.Y.Z` 附注 tag 标记。
 - 本地发布前检查：`scripts/publish.sh --mode check`（只检查 / 构建，不部署、不上传、不推送）；发布步骤见 [`deploy/RELEASE_CHECKLIST.md`](deploy/RELEASE_CHECKLIST.md)、[`docs/07-运维&上线交付文档/发布与运维手册.md`](docs/07-运维&上线交付文档/发布与运维手册.md) 与 [`发布清单与运行手册.md`](docs/07-运维&上线交付文档/发布清单与运行手册.md)。

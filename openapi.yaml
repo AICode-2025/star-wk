@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 星辰微库 C 端 API
-  version: 1.0.0
+  version: 1.0.1
   description: |-
     星辰微库 C 端接口契约，描述 `/api/*` 下资源、搜索、分类/标签、微信登录、会员、订单与支付、外链、提现、版权投诉、资讯/周报、流量来源归因、广告、专题合集与用户行为等接口。
 
@@ -1609,7 +1609,7 @@ paths:
       operationId: getAdConfig
       security: []
       x-auth: public
-      x-todo: 位置命名与展示位待 AD-02；`ad_unit_id` 格式与各位置取值由用户提供待 AD-01；频控默认数值待 AD-03；广告事件上报端点已补充 `POST /ads/events`（待实现），限流阈值/事件保留期待 AD-06。
+      x-todo: 位置命名与展示位待 AD-02；`ad_unit_id` 格式与各位置取值由用户提供待 AD-01；频控默认数值待 AD-03；广告事件上报端点 `POST /ads/events` 已实现，限流阈值/事件保留期待 AD-06。
       responses:
         '200':
           description: 当前可渲染广告位配置（未配置/关闭时为空配置）
@@ -1627,7 +1627,7 @@ paths:
         - Ad
       summary: 上报广告事件（）
       description: |-
-        上报广告曝光/点击/激励/降级事件并写入 `ad_event`（待实现）。可选 JWT（`security: [{}, {bearerAuth: []}]`）：携带有效 token 时归到登录用户 `user_id`，未携带按匿名（需 `device_id`）；token 无效/过期返回 `401/40101`/`401/40102` 且不落库，客户端清 token 后可匿名重试。事件上报为异步观察与频控依据，**不阻断下载/外链/下单流程**（客户端 fail-open，上报失败静默丢弃/重试）。
+        上报广告曝光/点击/激励/降级事件并写入 `ad_event`（已实现）。可选 JWT（`security: [{}, {bearerAuth: []}]`）：携带有效 token 时归到登录用户 `user_id`，未携带按匿名（需 `device_id`）；token 无效/过期返回 `401/40101`/`401/40102` 且不落库，客户端清 token 后可匿名重试。事件上报为异步观察与频控依据，**不阻断下载/外链/下单流程**（客户端 fail-open，上报失败静默丢弃/重试）。
         - **字段与 `GET /ads/config` 对应**：`slot` 与配置 `slots[].slot` 同枚举；`ad_type` 由 `slot` 固定映射推导（与配置 `slots[].ad_type` 一致），请求不传；配置 `daily_limit_per_user` 对应服务端按 `(actor, slot, 计数事件, 自然日 Asia/Shanghai)` 统计 `ad_event` 条数（激励类位置 `reward_video` 计数事件为 `reward_complete`，展示类位置 `banner`/`interstitial`/`native` 计数事件为 `exposure`，`0` 表示不限制）；`min_interval_seconds` 对展示类位置按同一主体+位置最近一条 `exposure.occurred_at` 校验（客户端预判 + 服务端以此口径为准）；配置 `enabled`/`ad_unit_id` 仅用于客户端渲染，不进事件请求也不落 `ad_event`。`slot` 在当前配置中未启用或配置变更后仍接受上报（仅记录/计次，不反查配置拒绝）。
         - **事件类型与位置兼容**：`exposure`/`click`/`load_fail`/`fallback` 适用于全部位置；`reward_complete`/`reward_abandon` 仅适用于激励类位置（`reward_download`/`reward_netdisk`，`ad_type=reward_video`）；`click` 仅适用于展示类位置（`banner`/`interstitial`/`native`）；不兼容返回 `422/40002`（字段 `event_type`）。`click` 复用既有 `ad_event.event_type VARCHAR(24)` 列（DDL 注释同步与点击统计口径待 AD-06；不改表结构）。
         - **主体与频控入参**：登录用户以 `user_id` 为频控主体；匿名以 `device_id`（客户端随机 16–32 位 `[A-Za-z0-9_-]`、本地持久化）为频控主体，未登录且无 `device_id` 返回 `422/40001`（字段 `device_id`）；登录用户同时上报 `device_id` 时两者都落库并取更严格上限（同受日上限约束）。`resource_id` 用于同一资源重复进入不重复计（`0` 表示不绑定资源，如列表 Banner/原生模板）；`reason` 仅对 `load_fail`/`fallback` 生效（其余事件忽略并写空串）。
@@ -1705,7 +1705,7 @@ paths:
       description: |-
         分页查询 `topic` 表（专题与合集同表，`kind` 区分），仅返回 `status=published` 的专题/合集；默认按 `sort` 降序、`topic_id` 倒序。
         筛选：`kind`（`topic`/`collection`，非法 `422/40002`）；`channel=mp` 时隐藏 `mp_visible=false` 的专题（小程序渠道可见性口径，APP/H5/WEB 不受影响），省略 `channel` 时不做该层过滤（与既有渠道可见性行为一致）。
-        仅返回公开字段（不返回 `cover_key`、`created_by`、内部状态/审计字段）；首版免费聚合，不返回付费/订单/权益字段。`item_count` 为当前渠道与请求下可见的关联内容数。共 1 path / 1 op（待实现）。
+        仅返回公开字段（不返回 `cover_key`、`created_by`、内部状态/审计字段）；首版免费聚合，不返回付费/订单/权益字段。`item_count` 为当前渠道与请求下可见的关联内容数。专题公开只读接口共 3 path / 3 op（`GET /topics`、`GET /topics/{topic_id}`、`GET /topics/{topic_id}/items`，均待实现）。
       operationId: listTopics
       security: []
       x-auth: public

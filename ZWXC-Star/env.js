@@ -1,5 +1,6 @@
 // uni-app (x) 自动化测试启动配置（被 @dcloudio/uni-automator 读取）
 // 参考文档: https://uniapp.dcloud.net.cn/worktile/auto/hbuilderx-extension/#envjs
+const chromePath = process.env.CHROME_PATH || ''
 module.exports = {
 	"is-custom-runtime": false,
 	"UNI_TEST_CUSTOM_ENV": {},
@@ -9,8 +10,9 @@ module.exports = {
 	"h5": {
 		"options": {
 			"headless": false,
-			// 用本机 Chrome 启动，省去 playwright 浏览器内核下载
-			"executablePath": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+			// 本机 Chrome 路径：通过环境变量 CHROME_PATH 传入；未设置时留空让 automator 自行定位
+			// （HBuilderX 内置 playwright 会尝试系统默认安装路径）
+			"executablePath": chromePath,
 			"defaultViewport": {
 				"width": 375,
 				"height": 667

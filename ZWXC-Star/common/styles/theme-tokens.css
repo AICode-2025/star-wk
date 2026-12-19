@@ -7,25 +7,28 @@
  *   默认（未挂类）仍由 tokens.css 的 page{} 提供浅色兜底，不影响未改造页面。
  * 兼容别名：--v3-* 与旧 --color-* 全部指向 L1，保证既有页面/组件在深色下同样生效。
  * 规则：页面不写死颜色与字号，只引用变量；主题判定与持久化在 platform/theme-mode.ts。
+ * 2026-12-19 修正：L0 浅色值对齐 v2-tokens.css / v3-tokens.css 已落地视觉基线；
+ *   L1 primary-deep 映射到 p-green-700（#12604a）、gold 映射到 p-gold-600（#b08a3e）；
+ *   c-mask 直接值对齐 v2/v3-mask。dark 侧为独立深色设计，不改动。
  */
 
 /* ============================ 浅色（白天） ============================ */
 .theme-light {
-	/* L0 基础色板 */
+	/* L0 基础色板（对齐 v2-tokens / v3-tokens 已落地视觉基线） */
 	--p-green-900: #0b382c;
 	--p-green-800: #0f5340;
 	--p-green-700: #12604a;
 	--p-green-600: #1a7f62;
-	--p-green-100: #e9f4ef;
+	--p-green-100: #e8f4ef;
 	--p-green-200: #cde2d7;
 	--p-gold-800: #8d6a22;
 	--p-gold-600: #b08a3e;
 	--p-gold-400: #c3a05a;
-	--p-gold-100: #f8f2e5;
+	--p-gold-100: #f7f1e4;
 	--p-gold-200: #e8d8b8;
-	--p-ink-900: #15211b;
+	--p-ink-900: #17231d;
 	--p-ink-700: #3c4b43;
-	--p-ink-600: #54645b;
+	--p-ink-600: #56665d;
 	--p-ink-500: #63736a;
 	--p-ink-400: #7a8a81;
 	--p-paper-0: #ffffff;
@@ -59,10 +62,10 @@
 	--c-muted: var(--p-ink-500);
 	--c-muted-soft: var(--p-ink-400);
 	--c-primary: var(--p-green-600);
-	--c-primary-deep: var(--p-green-800);
+	--c-primary-deep: var(--p-green-700);
 	--c-primary-soft: var(--p-green-100);
 	--c-primary-line: var(--p-green-200);
-	--c-gold: var(--p-gold-800);
+	--c-gold: var(--p-gold-600);
 	--c-gold-2: var(--p-gold-400);
 	--c-gold-soft: var(--p-gold-100);
 	--c-gold-line: var(--p-gold-200);
@@ -71,7 +74,7 @@
 	--c-amber: var(--p-amber-800);
 	--c-amber-soft: var(--p-amber-100);
 	--c-free-bg: var(--p-green-100);
-	--c-free-fg: var(--p-green-800);
+	--c-free-fg: var(--p-green-700);
 	--c-free-line: var(--p-green-200);
 	--c-member-bg: var(--p-gold-100);
 	--c-member-fg: var(--p-gold-800);
@@ -107,7 +110,7 @@
 	--c-cover-c: #eef3ef;
 	--c-cover-frame: rgba(157, 122, 44, 0.3);
 	--c-cover-ink: rgba(21, 33, 27, 0.18);
-	--c-mask: rgba(16, 30, 24, 0.42);
+	--c-mask: rgba(18, 36, 28, 0.45);
 	--c-shadow: 0 1px 2px rgba(18, 36, 28, 0.04), 0 18px 40px -32px rgba(18, 36, 28, 0.45);
 
 	/* L2 组件层

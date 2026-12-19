@@ -53,9 +53,8 @@ scripts/verify-scripts.sh
 
 | 变量名 | 用途 | 获取/填写方式 | 必需 |
 |---|---|---|---|
-| `VITE_API_BASE` | 管理接口基址（请求层自动拼接 `/adminapi`） | 运维提供生产 https 地址（不可为 `127.0.0.1`/localhost）；写入不入库的 `admin/.env.production` 或构建环境 | 是 |
+| `VITE_API_BASE` | 管理接口基址（请求层自动拼接 `/adminapi`） | 运维提供生产 https 地址（不可为 `127.0.0.1`/localhost）；写入不入库的 `admin/.env.production` 或构建环境。**构建必须显式提供**；否则 `admin/src/api/http.ts:70-78` 会回退 `http://127.0.0.1:8899`，产物内嵌 `http://127.0.0.1:8899/adminapi` | 是 |
 | `VITE_APP_TITLE` | 站点标题/品牌 | 固定 `星辰微库` | 是 |
-| `VITE_USE_MOCK` | 内存 Mock 开关 | 生产禁止 `true`（保持未设置或 `false`） | 否（但禁止 true） |
 
 ### 3.2 后端（server 生产 `.env`）
 
@@ -120,13 +119,27 @@ scripts/verify-scripts.sh
 
 ## 4. 管理后台（admin）
 
-**前置检查**：`scripts/publish.sh --platform admin --mode check`（检查 node/npm、lock 文件、`VITE_API_BASE`/`VITE_APP_TITLE`/`VITE_USE_MOCK`）。
+**前置检查**：`scripts/publish.sh --platform admin --mode check`（检查 node/npm、lock 文件、`VITE_API_BASE`/`VITE_APP_TITLE`）。
 
 **步骤**：
-1. 确认 `admin/.env.production` 或构建环境已配置 §3.1 变量。
-2. `scripts/publish.sh --platform admin --mode build`（执行 `cd admin && npm ci && npm run build` 并打包 `admin/dist/`）。
+1. 确认 `admin/.env.production` 或构建环境已配置 §3.1 变量；**必须显式提供生产 `VITE_API_BASE`**（如 `https://<生产域名>`），否则产物会回退并内嵌 `http://127.0.0.1:8899/adminapi`，浏览器无法访问。
+2. `scripts/publish.sh --platform admin --mode build`（执行 `cd admin && npm ci && npm run build` 并打包 `admin/dist/`）；构建后确认产物含 `index.html`/`assets/` 且无 `127.0.0.1:8899`。
 3. 记录产物路径与 SHA-256；人工确认无 P0/P1、已打 tag、用户已同意发布。
-4. 人工将包上传/解压到生产发布目录，切换 Nginx 站点根/软链（`releases/<tag>/admin`），`nginx -t` 后重载 Nginx。
+4. 人工将包上传/解压到生产发布目录（`releases/<tag>/admin`），切换 `current/admin` 软链；**Nginx 不能只切换站点根，必须配置 `/admin/` location**（`admin/vite.config.ts:7` 为 `base: '/admin/'`，`admin/src/router/index.ts:487` 为 `createWebHistory('/admin/')`，history 深链需回退到 `/admin/index.html`）：
+
+```nginx
+location = /admin { return 301 /admin/; }
+location /admin/ {
+    root /srv/xcwk/current;
+    try_files $uri $uri/ /admin/index.html;
+}
+location /adminapi/ {
+    # 保持现有后端转发 / PHP-FPM 配置不变
+}
+```
+
+   - 匹配优先级：`/admin/` 带尾斜杠，不会命中 `/adminapi`；两者是独立前缀 location，Nginx 按最长前缀匹配，`/adminapi/*` 始终进后端。不要写成 `location /admin`（无尾斜杠，会与 `/adminapi` 前缀混淆）；如使用正则 location，须确保不拦截 `/admin/` 静态资源与 `/adminapi`，避免互相遮蔽。若用 `alias` 指向 `releases/<tag>/admin/`，同样保留 `try_files $uri $uri/ /admin/index.html`。
+   - `nginx -t` 后重载 Nginx；直接访问 `/admin/dashboard` 等深链应返回 200 并落到 `/admin/index.html`。
 
 **产物路径**：
 - 原始静态产物：`admin/dist/`（含 `index.html`、`assets/`）
@@ -134,8 +147,8 @@ scripts/verify-scripts.sh
 
 **回滚步骤**：
 1. 保留上一版本 `admin-dist-*.tar.gz` 与解压目录。
-2. 将 Nginx 站点根/软链切回上一版本目录，`nginx -t` 后重载 Nginx。
-3. 强刷验证登录、资源列表与 `/adminapi` 接口；记录回滚时间与原因。
+2. 将 `current/admin` 软链切回上一版本目录，`nginx -t` 后重载 Nginx（`location /admin/` 保持不变，继续指向 `current`）。
+3. 强刷验证登录、资源列表、`/admin/dashboard` 深链与 `/adminapi` 接口；记录回滚时间与原因。
 
 ## 5. 后端（server）
 

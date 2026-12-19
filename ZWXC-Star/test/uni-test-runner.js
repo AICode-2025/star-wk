@@ -14,7 +14,7 @@
  *   npm run test:mp-weixin
  *
  * 依赖：项目内仅需 jest + jest-environment-node（devDependencies）；
- * 编译器与 @dcloudio/uni-automator 复用 HBuilderX 安装目录（默认 D:/HBuilderX）。
+ * 编译器与 @dcloudio/uni-automator 复用 HBuilderX 安装目录（默认取本机常见安装路径）。
  */
 const { spawn } = require('child_process')
 const fs = require('fs')
@@ -51,7 +51,7 @@ const BROWSER_MAP = {
 
 if (!fs.existsSync(UNI_CLI_VITE)) {
 	console.error('[uni-auto-test] 未找到 HBuilderX 编译器插件：' + UNI_CLI_VITE)
-	console.error('[uni-auto-test] 请确认 HBuilderX 安装在 D:/HBuilderX，或设置环境变量 HBUILDERX_HOME。')
+	console.error('[uni-auto-test] 请确认 HBuilderX 已安装，或设置环境变量 HBUILDERX_HOME 指向安装目录。')
 	process.exit(1)
 }
 

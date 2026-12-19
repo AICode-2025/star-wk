@@ -7,7 +7,7 @@
 | 文件 | 范围 | OpenAPI | 当前版本 | 状态 |
 |---|---|---|---|---|
 | `contracts/admin.yaml` | 管理后台接口 `/adminapi/*`（Session + CSRF） | 3.0.3 | `1.0.0` | 管理端接口契约；127 path / 164 operation；未冻结 |
-| `../openapi.yaml` | C 端对外 API `/api/*`（JWT） | 3.1.0 | `1.0.0` | C 端接口契约；45 path / 52 operation；未冻结 |
+| `../openapi.yaml` | C 端对外 API `/api/*`（JWT） | 3.1.0 | `1.0.1` | C 端接口契约；45 path / 52 operation；未冻结 |
 
 > DDL 口径：`contracts/db/core-12.sql` 为结构设计说明，不参与建库；结构与 `server/database/migrations/` 不一致时，以 migrations 为唯一真源（当前迁移合计 60 张业务表，另含 `schema_migrations` 系统表）。
 
@@ -23,7 +23,7 @@
   - 破坏性变更升主版本；
   - 新增可选字段/接口升次版本；
   - 文案与示例修正升修订号；版本号只增不减。
-- 当前管理端与 C 端契约版本均为 `1.0.0`，尚未冻结。
+- 当前管理端契约版本为 `1.0.0`，C 端契约版本为 `1.0.1`，均尚未冻结。
 - 冻结后修改管理端契约必须同步更新：
   1. `contracts/admin.yaml` 的 `info.version`；
   2. 对应后端实现（`server/`）与后台前端类型（`admin/`）；
@@ -66,4 +66,4 @@ npm_config_registry=https://registry.npmmirror.com npx --yes @apidevtools/swagge
 
 ## 7. 变更记录
 
-- 当前版本：管理端与 C 端契约均为 `1.0.0`（草案，未冻结）。
+- 当前版本：管理端契约为 `1.0.0`，C 端契约为 `1.0.1`（草案，未冻结）。
