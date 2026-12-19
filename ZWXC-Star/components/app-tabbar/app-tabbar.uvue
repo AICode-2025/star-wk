@@ -11,14 +11,25 @@
 							:src="navSrc(nav, i)"
 							mode="aspectFit"
 						></image>
+						<!-- 「素材」兜底图标：uicon 字体没有宫格字形，改用四个方块拼 2×2，
+						     与参考源 ic_sucai 的宫格语义一致（原来误用 level 字形，渲染成 V） -->
+						<view v-else-if="nav.fallbackIcon === 'grid'" class="grid-ico">
+							<view class="grid-ico-row">
+								<view class="grid-ico-cell" :class="i === activeIndex ? 'grid-ico-cell--on' : ''"></view>
+								<view class="grid-ico-cell" :class="i === activeIndex ? 'grid-ico-cell--on' : ''"></view>
+							</view>
+							<view class="grid-ico-row">
+								<view class="grid-ico-cell" :class="i === activeIndex ? 'grid-ico-cell--on' : ''"></view>
+								<view class="grid-ico-cell" :class="i === activeIndex ? 'grid-ico-cell--on' : ''"></view>
+							</view>
+						</view>
 						<ui-icon
 							v-else
 							:name="nav.fallbackIcon"
 							:size="22"
-							:color="i === activeIndex ? activeColor : inactiveColor"
 						></ui-icon>
 					</view>
-					<text :style="labelStyle(i)" class="label">{{ nav.text }}</text>
+					<text :class="i === activeIndex ? 'label label--on' : 'label'">{{ nav.text }}</text>
 				</view>
 			</view>
 			<view :style="'height:' + safeBottom + 'px'" class="safe-bottom"></view>
@@ -29,7 +40,7 @@
 <script setup lang="ts">
 	import { computed, ref } from 'vue'
 	import { useThemeStore } from '../../stores/theme'
-	import { hideNativeTabbar } from '../../common/tabbar'
+	import { hideNativeTabbar, tabbarTotalHeight } from '../../common/tabbar'
 	import UiIcon from '../ui-icon/ui-icon.uvue'
 
 	/** tabBar 四项顺序与 pages.json tabBar.list 一致：首页(0) / 素材(1) / 资讯(2) / 我的(3)
@@ -61,7 +72,7 @@
 			pagePath: '/pages/sucai/index',
 			iconPath: theme.img('ic_sucai_inactive'),
 			selectedIconPath: theme.img('ic_sucai_active'),
-			fallbackIcon: 'level'
+			fallbackIcon: 'grid'
 		},
 		{
 			text: theme.s('txt_news_text', '资讯'),
@@ -80,15 +91,12 @@
 	])
 
 	const activeIndex = computed<number>(() => props.active)
-	const activeColor = computed<string>(() => theme.s('c_nav_selected_color', '#12604a'))
-	const inactiveColor = computed<string>(() => theme.s('c_nav_text_color', '#8b9a91'))
 
-	/** 安全区：Android 多为 0，iPhone 带 Home 指示条为 34px */
-	const safeBottom = ref<number>(0)
-	const info = uni.getWindowInfo()
-	if (info.safeAreaInsets) safeBottom.value = info.safeAreaInsets.bottom
-	/** 栏高 56px（微调后），占位由组件 placeholder 自身撑高，页面不再额外放 .tabbar-holder */
-	const totalHeight = computed<number>(() => 56 + safeBottom.value)
+	/** 安全区：Android 多为 0，iPhone 带 Home 指示条为 34px。
+	 *  总高与安全区统一由 common/tabbar.ts 的 tabbarTotalHeight() 产出（56 + safeArea.bottom），
+	 *  页面底部留白与贴底元素偏移取同一口径。 */
+	const totalHeight = ref<number>(tabbarTotalHeight())
+	const safeBottom = computed<number>(() => totalHeight.value - 56)
 
 	/** 原生层隐藏：各 tab 页 onShow 调 common/tabbar.ts 的 hideNativeTabbar()；
 	 *  组件挂载时再兜底一次，避免原生 tabBar 与自绘层叠成两条；
@@ -99,15 +107,16 @@
 		return i === props.active ? nav.selectedIconPath : nav.iconPath
 	}
 
-	function labelStyle(i: number): string {
-		const color = i === props.active ? activeColor.value : inactiveColor.value
-		return 'margin-top:2px;font-size:12px;font-weight:' + (i === props.active ? 'bold' : 'normal') + ';color:' + color + ';'
-	}
-
 	function switchTo(i: number): void {
-		if (i === props.active) return
 		const target = navList.value[i]
 		if (!target) return
+		/** 已在目标 tab 页时不再重复跳转；在二/三级页（底部仍高亮该 tab）时点击应回到该 tab 首页，
+		 *  否则用户从详情页没有返回主列表的入口。 */
+		const pages = getCurrentPages() as unknown as Array<{ route?: string }>
+		const top = pages[pages.length - 1]
+		const route = top && top.route ? top.route : ''
+		const targetRoute = target.pagePath.charAt(0) === '/' ? target.pagePath.substring(1) : target.pagePath
+		if (route === targetRoute) return
 		uni.switchTab({ url: target.pagePath })
 	}
 </script>
@@ -116,6 +125,8 @@
 	/* 数值来自 wxapp/uni_modules/uview-ui/components/u-tabbar(-item)：
 	   栏高 50px→56px（微调）、白底、icon 容器 150rpx 居中、文字 12px 上边距 2px、底部安全区独立一段
 	   微调：去掉顶部分割线改为柔和上投影，选中项图标加浅黄圆角底、文字加粗 */
+	/* 颜色全部走 theme-tokens.css：栏体随页面明暗切换，图标/文字由父容器 class 继承颜色
+	   （ui-icon 不传 color 时不再写内联色），选中态用主色 + 浅主色圆角底。 */
 	.tabbar-wrap { flex-direction: column; --z-tabbar: 40; }
 	.tabbar {
 		position: fixed;
@@ -124,15 +135,15 @@
 		bottom: 0;
 		z-index: var(--z-tabbar);
 		flex-direction: column;
-		background-color: #ffffff;
+		background-color: var(--c-panel);
 		border-top-width: 1px;
 		border-top-style: solid;
-		border-top-color: #e4ebe6;
+		border-top-color: var(--c-line);
 	}
 	.bar {
 		flex-direction: row;
 		height: 56px;
-		background-color: #ffffff;
+		background-color: var(--c-panel);
 	}
 	.item {
 		flex: 1;
@@ -147,23 +158,49 @@
 		/* 参考源 u-tabbar-item__icon 的 150rpx（750 基准）≈ 75px */
 		width: 75px;
 		height: 24px;
+		color: var(--c-muted);
 	}
 	.icon-box--on {
 		width: 34px;
 		height: 24px;
 		border-radius: 8px;
-		background-color: #e8f4ef;
+		background-color: var(--c-primary-soft);
+		color: var(--c-primary);
 	}
 	.icon {
 		width: 24px;
 		height: 24px;
 	}
+	/* 「素材」宫格兜底图标：2×2 方块，尺寸对齐 24px 图标框 */
+	.grid-ico {
+		width: 22px;
+		height: 22px;
+		flex-direction: column;
+		justify-content: space-between;
+	}
+	.grid-ico-row {
+		flex-direction: row;
+		justify-content: space-between;
+	}
+	.grid-ico-cell {
+		width: 9px;
+		height: 9px;
+		border-radius: 2px;
+		background-color: var(--c-muted);
+	}
+	.grid-ico-cell--on {
+		background-color: var(--c-primary);
+	}
 	.label {
 		margin-top: 2px;
 		font-size: 12px;
-		color: var(--color-tab-inactive);
+		color: var(--c-muted);
+	}
+	.label--on {
+		color: var(--c-primary);
+		font-weight: bold;
 	}
 	.safe-bottom {
-		background-color: var(--color-bg-card);
+		background-color: var(--c-panel);
 	}
 </style>

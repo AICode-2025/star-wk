@@ -16,6 +16,25 @@
 		</view>
 
 		<view class="group">
+			<view class="group__head">
+				<text class="group__title">外观主题</text>
+				<text class="group__hint">立即生效，下次打开沿用</text>
+			</view>
+			<view class="seg">
+				<view
+					v-for="(opt, i) in themeOptions"
+					:key="opt.key"
+					class="seg-item"
+					:class="{ 'seg-item--on': themeMode === opt.key, 'seg-item--gap': i > 0 }"
+					hover-class="seg-item--press"
+					@click="pickTheme(opt.key)"
+				>
+					<text class="seg-txt" :class="{ 'seg-txt--on': themeMode === opt.key }">{{ opt.label }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view class="group">
 			<view class="cell" @click="gotoProfile">
 				<text class="cell__label">个人资料</text>
 				<view class="cell__arrow">
@@ -75,8 +94,21 @@
 	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
 	import { useUserStore } from '../../stores/user'
 	import { assetUrl } from '../../stores/theme'
+	import { useThemeMode, type ThemeMode } from '../../platform/theme-mode'
 
 	const userStore = useUserStore()
+
+	/** 外观主题：三项与 platform/theme-mode.ts 的 mode 一一对应；
+	 *  选中即调 setThemeMode 落本地存储并切换全局令牌，页面不自行判端/不产出颜色。 */
+	const { mode: themeMode, setMode: setThemeMode } = useThemeMode()
+	const themeOptions: Array<{ key: ThemeMode; label: string }> = [
+		{ key: 'light', label: '白天' },
+		{ key: 'dark', label: '夜晚' },
+		{ key: 'auto', label: '跟随系统' }
+	]
+	function pickTheme(key: ThemeMode): void {
+		setThemeMode(key)
+	}
 
 	const isLogin = computed<boolean>(() => userStore.isLogin)
 	const nickname = computed<string>(() => {
@@ -148,19 +180,19 @@
 		margin: 12px 12px 0 12px;
 		padding: 16px 12px;
 		border-radius: 10px;
-		background-color: #ffffff;
+		background-color: var(--c-panel);
 	}
 	.account__avatar {
 		width: 50px;
 		height: 50px;
 		border-radius: 50%;
-		background-color: #efefef;
+		background-color: var(--c-panel-2);
 	}
 	.account__avatar--empty {
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
-		background-color: #c0c4cc;
+		background-color: var(--c-muted-soft);
 	}
 	.account__info {
 		flex-direction: column;
@@ -168,18 +200,69 @@
 	}
 	.account__name {
 		font-size: 16px;
-		color: #333333;
+		color: var(--c-text);
 	}
 	.account__state {
 		margin-top: 4px;
 		font-size: 12px;
-		color: #b5b5b5;
+		color: var(--c-muted);
 	}
 	.group {
 		margin: 12px 12px 0 12px;
 		border-radius: 10px;
-		background-color: #ffffff;
+		background-color: var(--c-panel);
 		flex-direction: column;
+		overflow: hidden;
+	}
+	.group__head {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 12px 12px 4px 12px;
+	}
+	.group__title {
+		font-size: 12px;
+		color: var(--c-text-2);
+	}
+	.group__hint {
+		font-size: 11px;
+		color: var(--c-muted);
+	}
+	/* 外观主题：三等分分段控件，单行横排；选中态用主色浅底 + 主色描边，深浅两套令牌均可见 */
+	.seg {
+		flex-direction: row;
+		margin: 8px 12px 12px 12px;
+		padding: 4px;
+		border-radius: var(--c-radius-sm);
+		background-color: var(--c-line-2);
+	}
+	.seg-item {
+		flex: 1;
+		height: 44px;
+		border-radius: 8px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.seg-item--gap {
+		margin-left: 6px;
+	}
+	.seg-item--press {
+		background-color: var(--c-line);
+	}
+	.seg-item--on {
+		background-color: var(--c-primary-soft);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--c-primary-line);
+	}
+	.seg-txt {
+		font-size: 13px;
+		color: var(--c-muted);
+	}
+	.seg-txt--on {
+		color: var(--c-primary);
+		font-weight: 600;
 	}
 	.cell {
 		flex-direction: row;
@@ -190,12 +273,12 @@
 	}
 	.cell__label {
 		font-size: 14px;
-		color: #333333;
+		color: var(--c-text);
 	}
 	.cell__line {
 		height: 0.5px;
 		margin-left: 12px;
-		background-color: var(--color-divider);
+		background-color: var(--c-line-2);
 	}
 	.cell__arrow {
 		flex-direction: row;
@@ -208,14 +291,14 @@
 	.action__btn {
 		height: 44px;
 		border-radius: 25px;
-		background-color: #ffffff;
+		background-color: var(--c-panel);
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
 	}
 	.action__btn-txt {
 		font-size: 16px;
-		color: #e54d42;
+		color: var(--c-danger);
 	}
 	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
 	.setting.is-pc {

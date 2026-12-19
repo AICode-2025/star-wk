@@ -84,12 +84,13 @@
 
 	const glyph = computed<string>(() => GLYPH[props.name] || '')
 
-	/** 尺寸与颜色走内联，避免每个调用点都写一份 class；
-	 * 默认尺寸 24px（参考源 .slot-icon 与 tabbar 图标一致） */
+	/** 尺寸走内联；颜色默认不写内联，交给上层 class 的 CSS 变量继承（如 app-tabbar），
+	 *  传 color 时按传入值内联，兼容既有调用点。默认尺寸 24px（参考源 .slot-icon 与 tabbar 图标一致） */
 	const iconStyle = computed<string>(() => {
 		const size = props.size === undefined ? 24 : props.size
-		const color = props.color || '#606266'
-		return `font-family:uicon-iconfont;font-size:${size}px;line-height:${size}px;color:${color};`
+		const color = props.color || ''
+		const base = `font-family:uicon-iconfont;font-size:${size}px;line-height:${size}px;`
+		return color === '' ? base : base + `color:${color};`
 	})
 
 	const emit = defineEmits<{ (e: 'click'): void }>()

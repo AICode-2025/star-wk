@@ -4,6 +4,7 @@
 	import { setupRouteGuard } from './common/router'
 	import { setGlobalPCClass } from './common/usePc'
 	import { startAttribution } from './common/attribution'
+	import { initThemeMode } from './platform/theme-mode'
 
 	let firstBackTime = 0
 
@@ -12,6 +13,8 @@
 		useUserStore().hydrate()
 		// 主题：本地默认值（启动不再请求 MyStyle / MiniProgram 配置，页面回落 tokens 静态值）
 		useThemeStore().load()
+		// 外观主题：恢复「跟随系统 / 浅色 / 深色」选择并监听系统主题变化
+		initThemeMode()
 		// 注册前置路由守卫（uni.onBeforeAppRoute）
 		setupRouteGuard()
 		// PC 宽屏检测：>=1280 给 html/body 加 .is-pc 全局 class
@@ -51,6 +54,8 @@
 	@import './common/styles/v2-tokens.css';
 	/* C 端 V3 后台内容中台扁平风令牌（作用域 .v3-tokens） */
 	@import './common/styles/v3-tokens.css';
+	/* C 端视觉体系令牌（L0 色板 / L1 语义 / L2 组件，作用域 .theme-light / .theme-dark） */
+	@import './common/styles/theme-tokens.css';
 
 	/* 图标字体：参考源 uview-ui 的 uicon-iconfont（wxapp/uni_modules/uview-ui/components/u-icon/u-icon.wxss:15-17
 	   原本走 at.alicdn.com 外链，这里改成本地文件，H5 / App 端离线可用） */

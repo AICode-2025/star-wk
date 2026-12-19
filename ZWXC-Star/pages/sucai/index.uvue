@@ -1,9 +1,9 @@
 <template>
 	<pc-shell>
-	<view class="su-page v3-tokens" :class="isPc ? 'su-page--pc' : ''">
+	<view :class="pageClass" :style="pageStyle">
 		<view class="su-wrap" :class="isPc ? 'su-wrap--pc' : ''">
 			<!-- 页头：素材库入口（分类导航优先，区别于首页的混排信息流） -->
-			<view class="su-head" :style="'padding-top:' + (statusBarHeight + 6) + 'px;'">
+			<view class="su-head">
 				<view class="su-head-main">
 					<text class="su-kicker">STAR LIBRARY · COLLECTION</text>
 					<text class="su-h1">素材库</text>
@@ -13,8 +13,8 @@
 
 			<!-- 搜索入口：复用 pages/search/index 的搜索页 -->
 			<view class="su-search-row">
-				<view class="su-searchbar" @click="goSearch">
-					<ui-icon name="search" :size="15" color="#8b9a91" />
+				<view class="su-searchbar" hover-class="su-searchbar--press" @click="goSearch">
+					<ui-icon name="search" :size="15" />
 					<text class="su-search-ph">搜索素材标题、关键词</text>
 				</view>
 			</view>
@@ -44,7 +44,7 @@
 				<scroll-view v-if="subCategories.length > 0" class="su-scroll su-scroll--sub" scroll-x>
 					<view class="su-chip-row">
 						<view class="su-chip su-chip--sub" :class="selectedSubId === 0 ? 'su-chip--on' : ''" @click="selectSub(0)">
-							<text class="su-chip-txt" :class="selectedSubId === 0 ? 'su-chip-txt--on' : ''">全部</text>
+							<text class="su-chip-txt su-chip-txt--sub" :class="selectedSubId === 0 ? 'su-chip-txt--on' : ''">全部</text>
 						</view>
 						<view
 							v-for="sub in subCategories"
@@ -53,7 +53,7 @@
 							:class="selectedSubId === sub.category_id ? 'su-chip--on' : ''"
 							@click="selectSub(sub.category_id)"
 						>
-							<text class="su-chip-txt" :class="selectedSubId === sub.category_id ? 'su-chip-txt--on' : ''">{{ sub.name }}</text>
+							<text class="su-chip-txt su-chip-txt--sub" :class="selectedSubId === sub.category_id ? 'su-chip-txt--on' : ''">{{ sub.name }}</text>
 						</view>
 					</view>
 				</scroll-view>
@@ -64,7 +64,7 @@
 				<view class="su-block-head">
 					<text class="su-block-idx">02</text>
 					<text class="su-block-name">类型</text>
-					<view class="su-sort" @click="toggleSort">
+					<view class="su-sort" hover-class="su-sort--press" @click="toggleSort">
 						<text class="su-sort-txt">{{ sortLabel }}</text>
 					</view>
 				</view>
@@ -120,7 +120,6 @@
 			</view>
 		</view>
 
-		<app-tabbar v-if="!isPc" :active="1" :placeholder="true" />
 	</view>
 	</pc-shell>
 </template>
@@ -139,12 +138,12 @@
 	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
 	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
 	import UiError from '../../components/ui-error/ui-error.uvue'
-	import AppTabbar from '../../components/app-tabbar/app-tabbar.uvue'
 	import V3ResourceCard from '../../components/v3-resource-card/v3-resource-card.uvue'
 	import { listResources, type ResourceListParams } from '../../api/resource'
 	import { getCategoryTree } from '../../api/category'
 	import { usePc } from '../../common/usePc'
 	import { hideNativeTabbar } from '../../common/tabbar'
+	import { useThemeMode } from '../../platform/theme-mode'
 	import type { CategoryTreeNode, ResourceListItem, ResourceSort, ResourceType } from '../../types/resource'
 
 	const PAGE_SIZE = 20
@@ -160,7 +159,11 @@
 	]
 
 	const { isPc } = usePc()
+	const { themeClass } = useThemeMode()
 	const statusBarHeight = ref<number>(0)
+	/** 主题类挂在根节点：明暗两套令牌由 theme-tokens.css 提供，页面不写死颜色 */
+	const pageClass = computed<string>(() => 'su-page ' + themeClass.value + (isPc.value ? ' su-page--pc' : ''))
+	const pageStyle = computed<string>(() => 'padding-top:' + (statusBarHeight.value + 14) + 'px;')
 	const categories = ref<CategoryTreeNode[]>([])
 	/** 两级分类：selectedRootId 一级，selectedSubId 二级（0 = 该级全部） */
 	const selectedRootId = ref<number>(0)
@@ -335,7 +338,12 @@
 	.su-page {
 		flex: 1;
 		flex-direction: column;
-		background-color: var(--v3-bg);
+		min-height: 100vh;
+		padding-left: var(--c-pad);
+		padding-right: var(--c-pad);
+		padding-bottom: 84px;
+		background-color: var(--c-bg);
+		box-sizing: border-box;
 	}
 	.su-page--pc {
 		align-items: center;
@@ -343,7 +351,6 @@
 	.su-wrap {
 		width: 100%;
 		flex-direction: column;
-		padding: 0 14px 80px 14px;
 	}
 	.su-wrap--pc {
 		max-width: 720px;
@@ -355,99 +362,111 @@
 		flex-direction: row;
 		align-items: flex-end;
 		justify-content: space-between;
-		padding-bottom: 10px;
+		padding-bottom: 12px;
 	}
 	.su-head-main {
 		flex-direction: column;
 		flex: 1;
 	}
 	.su-kicker {
-		font-family: var(--v3-font-mono);
-		font-size: 10px;
-		letter-spacing: 1.4px;
-		color: var(--v3-gold);
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 1.9px;
+		color: var(--c-gold);
 		font-weight: bold;
 	}
 	.su-h1 {
-		margin-top: 2px;
-		font-size: 19px;
-		font-weight: bold;
-		color: var(--v3-text);
+		margin-top: 5px;
+		font-size: 26px;
+		line-height: 31px;
+		font-weight: 600;
+		letter-spacing: 0.5px;
+		color: var(--c-text);
 	}
 	.su-sub {
-		margin-top: 2px;
-		font-size: 11px;
-		color: var(--v3-muted);
+		margin-top: 6px;
+		font-size: 11.5px;
+		color: var(--c-muted);
 	}
 
 	/* 搜索入口 */
 	.su-search-row {
 		flex-direction: row;
 		align-items: center;
-		margin-bottom: 10px;
+		margin-bottom: 12px;
 	}
 	.su-searchbar {
 		flex: 1;
 		flex-direction: row;
 		align-items: center;
-		height: 36px;
-		padding: 0 12px 0 12px;
-		background-color: var(--v3-panel);
+		height: 42px;
+		padding-left: 14px;
+		padding-right: 14px;
+		background-color: var(--c-panel);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
-		border-radius: 8px;
+		border-color: var(--c-line);
+		border-radius: var(--c-radius-md);
+		color: var(--c-muted);
+	}
+	.su-searchbar--press {
+		background-color: var(--c-panel-2);
 	}
 	.su-search-ph {
-		margin-left: 8px;
+		margin-left: 9px;
 		font-size: 13px;
-		color: var(--v3-muted);
+		color: var(--c-muted);
 	}
 
 	/* 分类 / 类型块 */
 	.su-block {
 		flex-direction: column;
-		margin-bottom: 10px;
+		margin-bottom: 12px;
 	}
 	.su-block-head {
 		flex-direction: row;
 		align-items: center;
-		padding: 4px 0 6px 0;
+		padding: 2px 2px 8px 2px;
 	}
 	.su-block-idx {
-		font-family: var(--v3-font-mono);
-		font-size: 10px;
-		color: var(--v3-gold);
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 0.8px;
+		color: var(--c-gold);
 		font-weight: bold;
 	}
 	.su-block-name {
-		margin-left: 6px;
+		margin-left: 7px;
 		font-size: 13px;
 		font-weight: bold;
-		color: var(--v3-text);
+		color: var(--c-text);
 		flex: 1;
 	}
 	.su-sort {
 		flex-direction: row;
 		align-items: center;
 		height: 26px;
-		padding: 0 10px 0 10px;
+		padding-left: 11px;
+		padding-right: 11px;
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
+		border-color: var(--c-line);
 		border-radius: 13px;
-		background-color: var(--v3-panel);
+		background-color: var(--c-panel);
+	}
+	.su-sort--press {
+		background-color: var(--c-panel-2);
 	}
 	.su-sort-txt {
 		font-size: 11px;
-		color: var(--v3-text-2);
+		color: var(--c-text-2);
 	}
 	.su-scroll {
 		width: 100%;
 		flex-direction: row;
 	}
 	.su-scroll--sub {
-		margin-top: 6px;
+		margin-top: 7px;
 	}
 	.su-chip-row {
 		flex-direction: row;
@@ -457,28 +476,34 @@
 		align-items: center;
 		height: 30px;
 		margin-right: 8px;
-		padding: 0 12px 0 12px;
+		padding-left: 13px;
+		padding-right: 13px;
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
+		border-color: var(--c-line);
 		border-radius: 15px;
-		background-color: var(--v3-panel);
+		background-color: var(--c-panel);
 	}
 	.su-chip--sub {
 		height: 26px;
+		padding-left: 11px;
+		padding-right: 11px;
 		border-radius: 13px;
-		background-color: var(--v3-panel-2);
+		background-color: var(--c-panel-2);
 	}
 	.su-chip--on {
-		background-color: var(--v3-primary-soft);
-		border-color: var(--v3-primary-line);
+		background-color: var(--c-primary-soft);
+		border-color: var(--c-primary-line);
 	}
 	.su-chip-txt {
 		font-size: 12px;
-		color: var(--v3-text-2);
+		color: var(--c-text-2);
+	}
+	.su-chip-txt--sub {
+		font-size: 11px;
 	}
 	.su-chip-txt--on {
-		color: var(--v3-primary-deep);
+		color: var(--c-primary-deep);
 		font-weight: bold;
 	}
 
@@ -486,34 +511,36 @@
 	.su-panel {
 		width: 100%;
 		flex-direction: column;
-		margin-top: 4px;
-		background-color: var(--v3-panel);
+		margin-top: 2px;
+		background-color: var(--c-panel);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
-		border-radius: 14px;
+		border-color: var(--c-line);
+		border-radius: var(--c-radius-lg);
 		overflow: hidden;
 	}
 	.su-state {
 		flex-direction: column;
 		align-items: center;
-		padding: 40px 16px;
+		padding: 40px 16px 40px 16px;
 	}
 	.su-state-action {
 		flex-direction: row;
 		align-items: center;
+		justify-content: center;
 		height: 32px;
-		margin-top: 12px;
-		padding: 0 16px 0 16px;
+		margin-top: 14px;
+		padding-left: 16px;
+		padding-right: 16px;
 		border-radius: 16px;
-		background-color: var(--v3-primary-soft);
+		background-color: var(--c-primary-soft);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-primary-line);
+		border-color: var(--c-primary-line);
 	}
 	.su-state-action-txt {
 		font-size: 12px;
-		color: var(--v3-primary-deep);
+		color: var(--c-primary-deep);
 	}
 	.su-rows {
 		width: 100%;

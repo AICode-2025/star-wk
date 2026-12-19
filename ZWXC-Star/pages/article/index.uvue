@@ -1,9 +1,9 @@
 <template>
 	<pc-shell>
-		<view class="art-page v3-tokens" :class="isPc ? 'art-page--pc' : ''">
+		<view :class="pageClass" :style="pageStyle">
 			<view class="art-wrap" :class="isPc ? 'art-wrap--pc' : ''">
 				<!-- 页头：资讯主线 -->
-				<view class="art-head" :style="'padding-top:' + (statusBarHeight + 6) + 'px;'">
+				<view class="art-head">
 					<view class="art-head-main">
 						<text class="art-kicker">STAR LIBRARY · NEWS</text>
 						<text class="art-h1">资讯</text>
@@ -25,7 +25,7 @@
 					</view>
 					<view class="art-weekly-go">
 						<text class="art-weekly-go-txt">全部周报</text>
-						<ui-icon name="arrow-right" :size="12" color="#b08a3e" />
+						<text class="art-weekly-go-chev">›</text>
 					</view>
 				</view>
 
@@ -63,7 +63,6 @@
 				</view>
 			</view>
 
-			<app-tabbar v-if="!isPc" :active="2" :placeholder="true" />
 		</view>
 	</pc-shell>
 </template>
@@ -73,25 +72,28 @@
 	 *  顶部固定周报入口 → /pages/weekly/index；详情 → /pages/article/detail。
 	 *  旧专题页 pages/topic/index 保留但不再作为资讯 tab。
 	 */
-	import { ref } from 'vue'
+	import { ref, computed } from 'vue'
 	import { onLoad, onShow, onPullDownRefresh, onReachBottom, onResize } from '@dcloudio/uni-app'
 	import PcShell from '../../components/pc-shell.uvue'
-	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
 	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
 	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
 	import UiError from '../../components/ui-error/ui-error.uvue'
-	import AppTabbar from '../../components/app-tabbar/app-tabbar.uvue'
 	import V3ArticleCard from '../../components/v3-article-card/v3-article-card.uvue'
 	import { listArticles } from '../../api/article'
 	import { usePc } from '../../common/usePc'
 	import { hideNativeTabbar } from '../../common/tabbar'
+	import { useThemeMode } from '../../platform/theme-mode'
 	import type { ArticleListItem } from '../../types/article'
 
 	const PAGE_SIZE = 20
 
 	const { isPc } = usePc()
+	const { themeClass } = useThemeMode()
 	const statusBarHeight = ref<number>(0)
+	/** 主题类挂在根节点：明暗两套令牌由 theme-tokens.css 提供，页面不写死颜色 */
+	const pageClass = computed<string>(() => 'art-page ' + themeClass.value + (isPc.value ? ' art-page--pc' : ''))
+	const pageStyle = computed<string>(() => 'padding-top:' + (statusBarHeight.value + 14) + 'px;')
 	const list = ref<ArticleListItem[]>([])
 	const total = ref<number>(0)
 	const page = ref<number>(1)
@@ -190,7 +192,12 @@
 	.art-page {
 		flex: 1;
 		flex-direction: column;
-		background-color: var(--v3-bg);
+		min-height: 100vh;
+		padding-left: var(--c-pad);
+		padding-right: var(--c-pad);
+		padding-bottom: 84px;
+		background-color: var(--c-bg);
+		box-sizing: border-box;
 	}
 	.art-page--pc {
 		align-items: center;
@@ -198,7 +205,6 @@
 	.art-wrap {
 		width: 100%;
 		flex-direction: column;
-		padding: 0 14px 80px 14px;
 	}
 	.art-wrap--pc {
 		max-width: 720px;
@@ -210,29 +216,31 @@
 		flex-direction: row;
 		align-items: flex-end;
 		justify-content: space-between;
-		padding-bottom: 10px;
+		padding-bottom: 12px;
 	}
 	.art-head-main {
 		flex-direction: column;
 		flex: 1;
 	}
 	.art-kicker {
-		font-family: var(--v3-font-mono);
-		font-size: 10px;
-		letter-spacing: 1.4px;
-		color: var(--v3-gold);
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 1.9px;
+		color: var(--c-gold);
 		font-weight: bold;
 	}
 	.art-h1 {
-		margin-top: 2px;
-		font-size: 19px;
-		font-weight: bold;
-		color: var(--v3-text);
+		margin-top: 5px;
+		font-size: 26px;
+		line-height: 31px;
+		font-weight: 600;
+		letter-spacing: 0.5px;
+		color: var(--c-text);
 	}
 	.art-sub {
-		margin-top: 2px;
-		font-size: 11px;
-		color: var(--v3-muted);
+		margin-top: 6px;
+		font-size: 11.5px;
+		color: var(--c-muted);
 	}
 
 	/* 周报顶部固定入口 */
@@ -240,16 +248,16 @@
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
-		padding: 12px 14px 12px 14px;
-		margin-bottom: 10px;
+		padding: 13px 14px 13px 14px;
+		margin-bottom: 12px;
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-gold-line);
-		border-radius: 14px;
-		background-image: linear-gradient(120deg, var(--v3-gold-soft) 0%, var(--v3-panel) 70%);
+		border-color: var(--c-gold-line);
+		border-radius: var(--c-radius-lg);
+		background-image: linear-gradient(118deg, var(--c-gold-soft) 0%, var(--c-panel) 74%);
 	}
 	.art-weekly-entry--hover {
-		background-color: var(--v3-panel-2);
+		background-color: var(--c-panel-2);
 	}
 	.art-weekly-left {
 		flex-direction: row;
@@ -260,39 +268,42 @@
 		width: 36px;
 		height: 36px;
 		border-radius: 10px;
-		background-color: var(--v3-gold);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--c-gold-2);
+		background-image: linear-gradient(150deg, var(--c-gold-2) 0%, var(--c-gold) 100%);
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
 	}
 	.art-weekly-badge-txt {
-		font-family: var(--v3-font-mono);
+		font-family: var(--c-font-mono);
 		font-size: 15px;
 		font-weight: bold;
-		color: #ffffff;
+		color: var(--c-hero-text);
 	}
 	.art-weekly-main {
 		flex: 1;
 		flex-direction: column;
-		margin-left: 10px;
+		margin-left: 12px;
 	}
 	.art-weekly-kicker {
-		font-family: var(--v3-font-mono);
-		font-size: 10px;
-		letter-spacing: 1px;
-		color: var(--v3-gold);
+		font-family: var(--c-font-mono);
+		font-size: 9px;
+		letter-spacing: 1.6px;
+		color: var(--c-gold);
 		font-weight: bold;
 	}
 	.art-weekly-title {
-		margin-top: 2px;
-		font-size: 15px;
-		font-weight: bold;
-		color: var(--v3-text);
+		margin-top: 3px;
+		font-size: 14.5px;
+		font-weight: 600;
+		color: var(--c-text);
 	}
 	.art-weekly-desc {
 		margin-top: 2px;
 		font-size: 11px;
-		color: var(--v3-muted);
+		color: var(--c-muted);
 	}
 	.art-weekly-go {
 		flex-direction: row;
@@ -301,20 +312,25 @@
 	}
 	.art-weekly-go-txt {
 		font-size: 11px;
-		color: var(--v3-gold);
+		color: var(--c-gold);
 		font-weight: bold;
-		margin-right: 2px;
+		margin-right: 3px;
+	}
+	.art-weekly-go-chev {
+		font-size: 14px;
+		line-height: 14px;
+		color: var(--c-gold);
 	}
 
 	/* 列表面板 */
 	.art-panel {
 		width: 100%;
 		flex-direction: column;
-		background-color: var(--v3-panel);
+		background-color: var(--c-panel);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
-		border-radius: 14px;
+		border-color: var(--c-line);
+		border-radius: var(--c-radius-lg);
 		overflow: hidden;
 	}
 	.art-state {

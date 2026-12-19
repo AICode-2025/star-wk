@@ -1,12 +1,21 @@
 <template>
-	<view class="v3a-card" hover-class="v3a-card--hover" @click="onTap">
-		<view class="v3a-head">
-			<view class="v3a-avatar" :class="item.type === 'weekly' ? 'v3a-avatar--weekly' : 'v3a-avatar--article'">
-				<ui-icon :name="iconName" :size="16" color="#ffffff" />
+	<view class="v3a-card" hover-class="v3a-card--press" @click="onTap">
+		<view class="v3a-top">
+			<view class="v3a-seal" :class="isWeekly ? 'v3a-seal--weekly' : 'v3a-seal--article'">
+				<text class="v3a-seal-txt" :class="isWeekly ? 'v3a-seal-txt--weekly' : 'v3a-seal-txt--article'">{{ sealText }}</text>
 			</view>
-			<view class="v3a-head-main">
-				<text class="v3a-cat">{{ typeLabel }}</text>
-				<text v-if="subText !== ''" class="v3a-sub">{{ subText }}</text>
+			<view class="v3a-kind">
+				<view class="v3a-kind-row">
+					<text class="v3a-kind-name">{{ typeLabel }}</text>
+					<text v-if="subText !== ''" class="v3a-kind-dot">·</text>
+					<text v-if="subText !== ''" class="v3a-kind-sub">{{ subText }}</text>
+				</view>
+				<view class="v3a-meta">
+					<text class="v3a-meta-idx">{{ indexText }}</text>
+					<text v-if="dateText !== ''" class="v3a-meta-sep">/</text>
+					<text v-if="dateText !== ''" class="v3a-meta-date">{{ dateText }}</text>
+					<text v-if="periodText !== ''" class="v3a-meta-period">{{ periodText }}</text>
+				</view>
 			</view>
 			<view class="v3a-tags">
 				<view v-for="(t, i) in tagList" :key="i" class="v3a-tag">
@@ -14,31 +23,29 @@
 				</view>
 			</view>
 		</view>
-		<view class="v3a-meta">
-			<text class="v3a-meta-idx">{{ indexText }}</text>
-			<text v-if="dateText !== ''" class="v3a-meta-date">{{ dateText }}</text>
-			<text v-if="periodText !== ''" class="v3a-meta-date">{{ periodText }}</text>
-		</view>
 		<text class="v3a-title">{{ item.title }}</text>
 		<text v-if="summaryText !== ''" class="v3a-summary">{{ summaryText }}</text>
 		<image v-if="coverUrl !== ''" class="v3a-cover" :src="coverUrl" mode="aspectFill" />
+		<view v-else class="v3a-cover v3a-cover--ph" :class="isWeekly ? 'v3a-cover--gold' : ''">
+			<text class="v3a-cover-mono">{{ coverMono }}</text>
+		</view>
 		<view class="v3a-foot">
 			<text class="v3a-foot-txt">{{ moreText }}</text>
-			<ui-icon name="arrow-right" :size="12" color="#12604a" />
+			<text class="v3a-foot-chev">›</text>
 		</view>
 	</view>
 </template>
 
 <script setup lang="ts">
 	import { computed } from 'vue'
-	import UiIcon from '../ui-icon/ui-icon.uvue'
 	import { assetUrl } from '../../stores/theme'
 	import { formatDateOnly } from '../../common/resourceMeta'
 	import { formatPeriodText, visibleTags } from '../../common/article'
 	import type { ArticleListItem } from '../../types/article'
 
-	/** C 端资讯/周报卡：复用 V3 令牌与 v3-resource-card 视觉（头部信息 + 标签 + 等宽序号/日期 + 标题 + 摘要）。
-	 *  只读 openapi.yaml 公开字段；周报额外展示期号与覆盖周期。 */
+	/** C 端资讯/周报卡（对齐 .tmp/c-end-home-proto 资讯卡）：
+	 *  印章字 + 类型/期号 + 等宽序号/日期 + 标题 + 摘要 + 封面位 + 阅读入口。
+	 *  只读 openapi.yaml 公开字段；封面缺省时用令牌渐变占位，不留空档。 */
 	const props = defineProps<{
 		item: ArticleListItem
 		index?: number
@@ -52,7 +59,7 @@
 	})
 	const isWeekly = computed<boolean>(() => props.item.type === 'weekly')
 	const typeLabel = computed<string>(() => (isWeekly.value ? '周报' : '资讯'))
-	const iconName = computed<string>(() => (isWeekly.value ? 'file-text' : 'file-text'))
+	const sealText = computed<string>(() => (isWeekly.value ? '周' : '资'))
 	const subText = computed<string>(() => {
 		if (!isWeekly.value) return ''
 		const issue = props.item.issue_no
@@ -70,6 +77,11 @@
 		return String(s).replace(/\s+/g, ' ').trim()
 	})
 	const coverUrl = computed<string>(() => assetUrl(String(props.item.cover_url || '')))
+	const coverMono = computed<string>(() => {
+		if (!isWeekly.value) return 'STAR LIBRARY · JOURNAL'
+		const issue = props.item.issue_no
+		return issue ? 'WEEKLY · ' + String(issue) : 'WEEKLY'
+	})
 	const moreText = computed<string>(() => (isWeekly.value ? '查看周报' : '阅读全文'))
 
 	function onTap(): void {
@@ -80,104 +92,166 @@
 <style>
 	.v3a-card {
 		flex-direction: column;
-		padding: 13px 14px 14px 14px;
-		background-color: var(--v3-panel);
+		padding: 15px 15px 15px 15px;
+		background-color: var(--c-panel);
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: var(--v3-line-2);
+		border-bottom-color: var(--c-line);
 	}
-	.v3a-card--hover {
-		background-color: var(--v3-panel-2);
+	.v3a-card--press {
+		background-color: var(--c-panel-2);
 	}
-	.v3a-head {
+	.v3a-top {
 		flex-direction: row;
 		align-items: center;
 	}
-	.v3a-avatar {
-		width: 32px;
-		height: 32px;
-		border-radius: 8px;
+	.v3a-seal {
+		width: 38px;
+		height: 38px;
+		border-radius: 10px;
+		border-width: 1px;
+		border-style: solid;
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
-		background-image: linear-gradient(140deg, var(--v3-thumb-doc-a), var(--v3-thumb-doc-b));
 	}
-	.v3a-avatar--weekly {
-		background-image: linear-gradient(140deg, var(--v3-gold), var(--v3-gold-line));
+	.v3a-seal--weekly {
+		background-color: var(--c-seal-doc-bg);
+		border-color: var(--c-seal-doc-line);
 	}
-	.v3a-avatar--article {
-		background-image: linear-gradient(140deg, var(--v3-thumb-code-a), var(--v3-thumb-code-b));
+	.v3a-seal--article {
+		background-color: var(--c-seal-code-bg);
+		border-color: var(--c-seal-code-line);
 	}
-	.v3a-head-main {
+	.v3a-seal-txt {
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.v3a-seal-txt--weekly {
+		color: var(--c-seal-doc-fg);
+	}
+	.v3a-seal-txt--article {
+		color: var(--c-seal-code-fg);
+	}
+	.v3a-kind {
 		flex: 1;
 		flex-direction: column;
 		margin-left: 10px;
 		min-width: 0;
 	}
-	.v3a-cat {
-		font-size: 13px;
-		font-weight: bold;
-		color: var(--v3-text);
+	.v3a-kind-row {
+		flex-direction: row;
+		align-items: center;
 	}
-	.v3a-sub {
-		margin-top: 1px;
-		font-family: var(--v3-font-mono);
-		font-size: 10.5px;
-		color: var(--v3-gold);
+	.v3a-kind-name {
+		font-size: 12.5px;
+		font-weight: bold;
+		color: var(--c-text);
+	}
+	.v3a-kind-dot {
+		margin-left: 5px;
+		margin-right: 5px;
+		font-size: 12.5px;
+		color: var(--c-muted-soft);
+	}
+	.v3a-kind-sub {
+		font-family: var(--c-font-mono);
+		font-size: 11px;
+		color: var(--c-gold);
 	}
 	.v3a-tags {
 		flex-direction: row;
 		align-items: center;
+		margin-left: 8px;
 	}
 	.v3a-tag {
-		padding: 1px 7px;
-		border-radius: 999px;
+		height: 19px;
+		padding-left: 8px;
+		padding-right: 8px;
+		border-radius: 10px;
 		margin-left: 4px;
+		background-color: var(--c-primary-soft);
+		border-width: 1px;
+		border-style: solid;
+		border-color: transparent;
 		flex-direction: row;
 		align-items: center;
-		background-color: var(--v3-primary-soft);
 	}
 	.v3a-tag-txt {
-		font-size: 10.5px;
-		color: var(--v3-text-2);
+		font-size: 10px;
+		color: var(--c-text-2);
 	}
 	.v3a-meta {
 		flex-direction: row;
 		align-items: center;
-		margin-top: 8px;
+		margin-top: 3px;
 	}
 	.v3a-meta-idx {
-		font-family: var(--v3-font-mono);
-		font-size: 10.5px;
-		color: var(--v3-gold);
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 0.6px;
+		color: var(--c-gold);
 		font-weight: bold;
+	}
+	.v3a-meta-sep {
+		margin-left: 5px;
+		margin-right: 5px;
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		color: var(--c-line-strong);
 	}
 	.v3a-meta-date {
-		margin-left: 8px;
-		font-family: var(--v3-font-mono);
-		font-size: 10.5px;
-		color: var(--v3-muted);
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 0.4px;
+		color: var(--c-muted-soft);
+	}
+	.v3a-meta-period {
+		margin-left: 6px;
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		color: var(--c-muted-soft);
 	}
 	.v3a-title {
-		margin-top: 6px;
-		font-size: 15px;
-		font-weight: bold;
-		color: var(--v3-text);
-		line-height: 22px;
+		margin-top: 11px;
+		font-size: 16px;
+		line-height: 24px;
+		font-weight: 600;
+		letter-spacing: 0.2px;
+		color: var(--c-text);
+		overflow: hidden;
 	}
 	.v3a-summary {
-		margin-top: 4px;
-		font-size: 13px;
-		line-height: 22px;
-		color: var(--v3-text-2);
+		margin-top: 5px;
+		font-size: 12.5px;
+		line-height: 21px;
+		color: var(--c-text-2);
 		overflow: hidden;
 	}
 	.v3a-cover {
 		width: 100%;
-		height: 140px;
-		margin-top: 10px;
-		border-radius: 8px;
-		background-color: var(--v3-panel-2);
+		height: 120px;
+		margin-top: 11px;
+		border-radius: var(--c-radius-md);
+	}
+	.v3a-cover--ph {
+		padding: 10px 12px 10px 12px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--c-line);
+		background-image: linear-gradient(118deg, var(--c-cover-a) 0%, var(--c-cover-b) 54%, var(--c-cover-c) 100%);
+		flex-direction: column;
+		justify-content: flex-end;
+	}
+	.v3a-cover--gold {
+		background-image: linear-gradient(118deg, var(--c-member-bg) 0%, var(--c-cover-b) 58%, var(--c-cover-c) 100%);
+	}
+	.v3a-cover-mono {
+		font-family: var(--c-font-mono);
+		font-size: 8.5px;
+		letter-spacing: 1.6px;
+		color: var(--c-gold);
+		font-weight: bold;
 	}
 	.v3a-foot {
 		flex-direction: row;
@@ -186,7 +260,12 @@
 	}
 	.v3a-foot-txt {
 		font-size: 11px;
-		color: var(--v3-primary-deep);
+		color: var(--c-primary-deep);
 		margin-right: 4px;
+	}
+	.v3a-foot-chev {
+		font-size: 14px;
+		line-height: 14px;
+		color: var(--c-primary-deep);
 	}
 </style>

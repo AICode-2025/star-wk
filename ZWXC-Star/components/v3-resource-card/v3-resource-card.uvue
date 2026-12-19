@@ -1,43 +1,47 @@
 <template>
-	<view class="v3-card" hover-class="v3-card--hover" @click="onTap">
-		<view class="v3-card-head">
-			<view class="v3-avatar" :class="thumbClass">
-				<ui-icon :name="iconName" :size="16" color="#ffffff" />
+	<view class="v3-card" hover-class="v3-card--press" @click="onTap">
+		<view class="v3-card-top">
+			<view class="v3-seal" :class="sealClass">
+				<text class="v3-seal-txt" :class="sealTxtClass">{{ sealText }}</text>
 			</view>
-			<view class="v3-head-main">
-				<text class="v3-cat">{{ typeLabel }}</text>
-				<text v-if="subTypeLabel !== ''" class="v3-sub">{{ subTypeLabel }}</text>
+			<view class="v3-kind">
+				<view class="v3-kind-row">
+					<text class="v3-kind-name">{{ typeLabel }}</text>
+					<text v-if="subTypeLabel !== ''" class="v3-kind-dot">·</text>
+					<text v-if="subTypeLabel !== ''" class="v3-kind-sub">{{ subTypeLabel }}</text>
+				</view>
+				<view class="v3-meta">
+					<text class="v3-meta-idx">{{ indexText }}</text>
+					<text v-if="dateText !== ''" class="v3-meta-sep">/</text>
+					<text v-if="dateText !== ''" class="v3-meta-date">{{ dateText }}</text>
+				</view>
 			</view>
 			<view class="v3-tags">
 				<view class="v3-tag" :class="tierClass">
-					<text class="v3-tag-txt">{{ tierLabel }}</text>
+					<text class="v3-tag-txt" :class="tierTxtClass">{{ tierLabel }}</text>
 				</view>
-				<view v-if="formatText !== ''" class="v3-tag v3-tag--gray">
-					<text class="v3-tag-txt">{{ formatText }}</text>
+				<view v-if="formatText !== ''" class="v3-tag v3-tag--fmt">
+					<text class="v3-tag-txt v3-tag-txt--fmt">{{ formatText }}</text>
 				</view>
 			</view>
-		</view>
-		<view class="v3-meta">
-			<text class="v3-meta-idx">{{ indexText }}</text>
-			<text v-if="dateText !== ''" class="v3-meta-date">{{ dateText }}</text>
 		</view>
 		<text class="v3-title">{{ item.title }}</text>
 		<text v-if="summaryText !== ''" class="v3-summary">{{ summaryText }}</text>
-		<view v-if="showDoc" class="v3-doc">
-			<view class="v3-doc-icon">
-				<text class="v3-doc-icon-txt">{{ docIconText }}</text>
+		<view v-if="showDoc" class="v3-file">
+			<view class="v3-file-badge">
+				<text class="v3-file-badge-txt">{{ docIconText }}</text>
 			</view>
-			<view class="v3-doc-main">
-				<text class="v3-doc-name">{{ item.title }}</text>
-				<text class="v3-doc-sub">{{ docSubText }}</text>
+			<view class="v3-file-main">
+				<text class="v3-file-name">{{ item.title }}</text>
+				<text class="v3-file-sub">{{ docSubText }}</text>
 			</view>
+			<text class="v3-file-chev">›</text>
 		</view>
 	</view>
 </template>
 
 <script setup lang="ts">
 	import { computed } from 'vue'
-	import UiIcon from '../ui-icon/ui-icon.uvue'
 	import type { ResourceListItem } from '../../types/resource'
 	import {
 		RESOURCE_SUBTYPE_LABELS,
@@ -45,12 +49,12 @@
 		resourceTypeLabel,
 		tierKey,
 		tierText,
-		typeIconName,
 		typeThumbClass
 	} from '../../common/resourceMeta'
 
-	/** C 端 V3 信息流卡：分类行 + 标签 + 等宽序号/日期 + 标题 + 摘要 + 文档块。
-	 *  只读 openapi 公开字段；不含关注按钮与操作栏。 */
+	/** C 端 V3 信息流卡（对齐 .tmp/c-end-home-proto 素材卡）：
+	 *  印章字 + 分类/子类 + 等宽序号/日期 + 权益标签 + 标题 + 摘要 + 文件块。
+	 *  只读 openapi 公开字段；颜色全走 theme-tokens.css 的 --c-seal-* 与 --c-* 令牌，明暗自适应。 */
 	const props = defineProps<{
 		item: ResourceListItem
 		index?: number
@@ -63,23 +67,29 @@
 		return 'NO.' + (n < 10 ? '0' + String(n) : String(n))
 	})
 	const typeLabel = computed<string>(() => resourceTypeLabel(props.item.type))
+	/** 印章字：取类型名首字（模板→模 / 文档→文 / 视频→视 / 压缩包→压），不新增字段 */
+	const sealText = computed<string>(() => {
+		const label = typeLabel.value
+		return label.length > 0 ? label.substring(0, 1) : '资'
+	})
 	const subTypeLabel = computed<string>(() => {
 		const sub = props.item.subtype
 		if (!sub) return ''
 		const label = RESOURCE_SUBTYPE_LABELS[sub]
 		return label === undefined ? '' : label
 	})
-	const thumbClass = computed<string>(() => {
-		// typeThumbClass 返回 v2-thumb--doc|code|media|link，这里映射为 V3 头像底色
+	/** typeThumbClass 返回 v2-thumb--doc|code|media|link，映射为印章配色 */
+	const sealClass = computed<string>(() => {
 		const k = typeThumbClass(props.item.type).replace('v2-thumb--', '')
-		return 'v3-avatar--' + k
+		return 'v3-seal--' + (k === 'link' ? 'other' : k)
 	})
-	const iconName = computed<string>(() => {
-		const n = typeIconName(props.item.type)
-		return n === '' ? 'file-text' : n
+	const sealTxtClass = computed<string>(() => {
+		const k = typeThumbClass(props.item.type).replace('v2-thumb--', '')
+		return 'v3-seal-txt--' + (k === 'link' ? 'other' : k)
 	})
 	const tierLabel = computed<string>(() => tierText(props.item))
 	const tierClass = computed<string>(() => 'v3-tag--' + tierKey(props.item))
+	const tierTxtClass = computed<string>(() => 'v3-tag-txt--' + tierKey(props.item))
 	const formatText = computed<string>(() => {
 		const f = props.item.format
 		return f ? String(f).toUpperCase() : ''
@@ -116,166 +126,238 @@
 </script>
 
 <style>
+	/* 卡片：面板色 + 卡间发丝线，无投影（与「我的」A 版纸感一致） */
 	.v3-card {
 		flex-direction: column;
-		padding: 13px 14px 14px 14px;
-		background-color: var(--v3-panel);
+		padding: 15px 15px 17px 15px;
+		background-color: var(--c-panel);
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: var(--v3-line-2);
+		border-bottom-color: var(--c-line);
 	}
-	.v3-card--hover {
-		background-color: var(--v3-panel-2);
+	.v3-card--press {
+		background-color: var(--c-panel-2);
 	}
-	.v3-card-head {
+
+	/* 顶部：印章 + 分类/序号 + 权益标签 */
+	.v3-card-top {
 		flex-direction: row;
 		align-items: center;
 	}
-	.v3-avatar {
-		width: 32px;
-		height: 32px;
-		border-radius: 8px;
+	.v3-seal {
+		width: 38px;
+		height: 38px;
+		border-radius: 10px;
+		border-width: 1px;
+		border-style: solid;
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
-		background-image: linear-gradient(140deg, var(--v3-thumb-other-a), var(--v3-thumb-other-b));
 	}
-	.v3-avatar--doc {
-		background-image: linear-gradient(140deg, var(--v3-thumb-doc-a), var(--v3-thumb-doc-b));
+	.v3-seal--doc {
+		background-color: var(--c-seal-doc-bg);
+		border-color: var(--c-seal-doc-line);
 	}
-	.v3-avatar--media {
-		background-image: linear-gradient(140deg, var(--v3-thumb-media-a), var(--v3-thumb-media-b));
+	.v3-seal--media {
+		background-color: var(--c-seal-media-bg);
+		border-color: var(--c-seal-media-line);
 	}
-	.v3-avatar--code {
-		background-image: linear-gradient(140deg, var(--v3-thumb-code-a), var(--v3-thumb-code-b));
+	.v3-seal--code {
+		background-color: var(--c-seal-code-bg);
+		border-color: var(--c-seal-code-line);
 	}
-	.v3-avatar--link {
-		background-image: linear-gradient(140deg, var(--v3-thumb-other-a), var(--v3-thumb-other-b));
+	.v3-seal--other {
+		background-color: var(--c-seal-other-bg);
+		border-color: var(--c-seal-other-line);
 	}
-	.v3-head-main {
+	.v3-seal-txt {
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.v3-seal-txt--doc {
+		color: var(--c-seal-doc-fg);
+	}
+	.v3-seal-txt--media {
+		color: var(--c-seal-media-fg);
+	}
+	.v3-seal-txt--code {
+		color: var(--c-seal-code-fg);
+	}
+	.v3-seal-txt--other {
+		color: var(--c-seal-other-fg);
+	}
+	.v3-kind {
 		flex: 1;
 		flex-direction: column;
 		margin-left: 10px;
 		min-width: 0;
 	}
-	.v3-cat {
-		font-size: 13px;
-		font-weight: bold;
-		color: var(--v3-text);
+	.v3-kind-row {
+		flex-direction: row;
+		align-items: center;
 	}
-	.v3-sub {
-		margin-top: 1px;
-		font-size: 10.5px;
-		color: var(--v3-muted);
+	.v3-kind-name {
+		font-size: 12.5px;
+		font-weight: bold;
+		color: var(--c-text);
+	}
+	.v3-kind-dot {
+		margin-left: 5px;
+		margin-right: 5px;
+		font-size: 12.5px;
+		color: var(--c-muted-soft);
+	}
+	.v3-kind-sub {
+		font-size: 11px;
+		color: var(--c-muted);
+	}
+	.v3-meta {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 3px;
+	}
+	.v3-meta-idx {
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 0.6px;
+		color: var(--c-gold);
+		font-weight: bold;
+	}
+	.v3-meta-sep {
+		margin-left: 5px;
+		margin-right: 5px;
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		color: var(--c-line-strong);
+	}
+	.v3-meta-date {
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 0.4px;
+		color: var(--c-muted-soft);
 	}
 	.v3-tags {
 		flex-direction: row;
 		align-items: center;
+		margin-left: 8px;
 	}
 	.v3-tag {
-		padding: 1px 7px;
-		border-radius: 999px;
+		height: 19px;
+		padding-left: 8px;
+		padding-right: 8px;
+		border-radius: 10px;
+		border-width: 1px;
+		border-style: solid;
 		margin-left: 4px;
 		flex-direction: row;
 		align-items: center;
 	}
 	.v3-tag--free {
-		background-color: var(--v3-primary-soft);
+		background-color: var(--c-free-bg);
+		border-color: var(--c-free-line);
 	}
 	.v3-tag--member {
-		background-color: var(--v3-gold-soft);
+		background-color: var(--c-member-bg);
+		border-color: var(--c-member-line);
 	}
 	.v3-tag--single {
-		background-color: var(--v3-amber-soft);
+		background-color: var(--c-single-bg);
+		border-color: var(--c-single-line);
 	}
-	.v3-tag--gray {
-		background-color: var(--v3-panel-2);
-		border-width: 1px;
-		border-style: solid;
-		border-color: var(--v3-line);
+	.v3-tag--fmt {
+		background-color: transparent;
+		border-color: var(--c-line-strong);
 	}
 	.v3-tag-txt {
-		font-size: 10.5px;
-		color: var(--v3-text-2);
+		font-size: 10px;
 	}
-	.v3-meta {
-		flex-direction: row;
-		align-items: center;
-		margin-top: 8px;
+	.v3-tag-txt--free {
+		color: var(--c-free-fg);
 	}
-	.v3-meta-idx {
-		font-family: var(--v3-font-mono);
-		font-size: 10.5px;
-		color: var(--v3-gold);
-		font-weight: bold;
+	.v3-tag-txt--member {
+		color: var(--c-member-fg);
 	}
-	.v3-meta-date {
-		margin-left: 8px;
-		font-family: var(--v3-font-mono);
-		font-size: 10.5px;
-		color: var(--v3-muted);
+	.v3-tag-txt--single {
+		color: var(--c-single-fg);
 	}
+	.v3-tag-txt--fmt {
+		font-family: var(--c-font-mono);
+		font-size: 9px;
+		letter-spacing: 0.5px;
+		color: var(--c-muted);
+	}
+
 	.v3-title {
-		margin-top: 6px;
-		font-size: 15px;
-		font-weight: bold;
-		color: var(--v3-text);
-		line-height: 22px;
-	}
-	.v3-summary {
-		margin-top: 4px;
-		font-size: 13px;
-		line-height: 22px;
-		color: var(--v3-text-2);
+		margin-top: 11px;
+		font-size: 16px;
+		line-height: 24px;
+		font-weight: 600;
+		letter-spacing: 0.2px;
+		color: var(--c-text);
 		overflow: hidden;
 	}
-	.v3-doc {
+	.v3-summary {
+		margin-top: 5px;
+		font-size: 12.5px;
+		line-height: 21px;
+		color: var(--c-text-2);
+		overflow: hidden;
+	}
+
+	/* 文件块：文档/模板/压缩包等站内文件才展示 */
+	.v3-file {
 		flex-direction: row;
 		align-items: center;
-		margin-top: 10px;
+		margin-top: 11px;
 		padding: 9px 11px 9px 11px;
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
-		border-radius: 8px;
-		background-color: var(--v3-panel-2);
+		border-color: var(--c-line);
+		border-radius: var(--c-radius-sm);
+		background-color: var(--c-panel-2);
 	}
-	.v3-doc-icon {
-		width: 34px;
-		height: 34px;
+	.v3-file-badge {
+		width: 30px;
+		height: 30px;
 		border-radius: 7px;
-		background-color: var(--v3-primary-soft);
+		background-color: var(--c-primary-soft);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-primary-line);
+		border-color: var(--c-primary-line);
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
 	}
-	.v3-doc-icon-txt {
-		font-family: var(--v3-font-mono);
-		font-size: 10px;
+	.v3-file-badge-txt {
+		font-family: var(--c-font-mono);
+		font-size: 9px;
 		font-weight: bold;
-		color: var(--v3-primary-deep);
+		letter-spacing: 0.4px;
+		color: var(--c-primary-deep);
 	}
-	.v3-doc-main {
+	.v3-file-main {
 		flex: 1;
 		flex-direction: column;
 		margin-left: 10px;
 		min-width: 0;
 	}
-	.v3-doc-name {
-		font-size: 12.5px;
-		font-weight: bold;
-		color: var(--v3-text);
+	.v3-file-name {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--c-text);
 		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
 	}
-	.v3-doc-sub {
+	.v3-file-sub {
 		margin-top: 2px;
-		font-family: var(--v3-font-mono);
-		font-size: 10.5px;
-		color: var(--v3-muted);
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 0.4px;
+		color: var(--c-muted-soft);
+	}
+	.v3-file-chev {
+		margin-left: 8px;
+		font-size: 16px;
+		line-height: 16px;
+		color: var(--c-muted-soft);
 	}
 </style>

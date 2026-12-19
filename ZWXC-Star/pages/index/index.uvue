@@ -1,26 +1,26 @@
 <template>
 	<pc-shell>
-	<view class="v3-page v3-tokens" :class="isPc ? 'v3-page--pc' : ''">
+	<view :class="pageClass" :style="pageStyle">
 		<view class="v3-wrap" :class="isPc ? 'v3-wrap--pc' : ''">
 			<!-- 页头：kicker + 标题 + 副标题 + 头像 -->
-			<view class="v3-page-head" :style="'padding-top:' + (statusBarHeight + 6) + 'px;'">
+			<view class="v3-page-head">
 				<view class="v3-page-title">
 					<text class="v3-kicker">STAR LIBRARY · HOME</text>
 					<text class="v3-h1">今日推荐</text>
 					<text class="v3-sub">素材 {{ total }} 份 · 资讯 {{ topicTotal }} 条 · 每 2 份素材穿插 1 条资讯</text>
 				</view>
-				<view class="v3-head-avatar" @click="goMine">
+				<view class="v3-head-avatar" hover-class="v3-head-avatar--press" @click="goMine">
 					<text class="v3-head-avatar-txt">星</text>
 				</view>
 			</view>
 
 			<!-- 搜索行 -->
 			<view class="v3-search-row">
-				<view class="v3-searchbar" @click="goSearch">
-					<ui-icon name="search" :size="15" color="#8b9a91" />
+				<view class="v3-searchbar" hover-class="v3-searchbar--press" @click="goSearch">
+					<ui-icon name="search" :size="15" />
 					<text class="v3-search-placeholder">搜索模板、表格、文档…</text>
 				</view>
-				<view class="v3-filter-btn" @click="openFilter">
+				<view class="v3-filter-btn" hover-class="v3-filter-btn--press" @click="openFilter">
 					<text class="v3-filter-btn-txt">筛选</text>
 					<view v-if="filterCount > 0" class="v3-filter-badge">
 						<text class="v3-filter-badge-txt">{{ filterCount }}</text>
@@ -28,18 +28,20 @@
 				</view>
 			</view>
 
-			<!-- hero 轮播条 -->
+			<!-- hero 主视觉 -->
 			<view class="v3-hero">
-				<view class="v3-hero-bar"></view>
+				<view class="v3-hero-frame"></view>
 				<view class="v3-hero-body">
 					<text class="v3-hero-kicker">NEW ARRIVALS / 本周上新</text>
 					<text class="v3-hero-title">精选素材，一站配齐</text>
 					<text class="v3-hero-sub">海报、电商主图、短视频封面与公众号配图，下载即用</text>
 				</view>
-				<view class="v3-hero-dots">
-					<view class="v3-hero-dot v3-hero-dot--on"></view>
-					<view class="v3-hero-dot"></view>
-					<view class="v3-hero-dot"></view>
+				<view class="v3-hero-foot">
+					<view class="v3-hero-dots">
+						<view class="v3-hero-dot v3-hero-dot--on"></view>
+						<view class="v3-hero-dot"></view>
+						<view class="v3-hero-dot"></view>
+					</view>
 				</view>
 			</view>
 
@@ -83,12 +85,15 @@
 							@tap="goDetail(item.resource_id)"
 						/>
 						<!-- 资讯卡：2 素材 : 1 资讯混排（数据源 findTopicList，不新增接口） -->
-						<view v-if="chunk.hasTopic" class="v3-topic" @click="goTopic(chunk.topic.id)">
+						<view v-if="chunk.hasTopic" class="v3-topic" hover-class="v3-topic--press" @click="goTopic(chunk.topic.id)">
 							<image v-if="chunk.topic.cover !== ''" class="v3-topic-cover" :src="chunk.topic.cover" mode="aspectFill" />
+							<view v-else class="v3-topic-cover v3-topic-cover--ph">
+								<text class="v3-topic-cover-mono">JOURNAL</text>
+							</view>
 							<view class="v3-topic-body">
 								<view class="v3-topic-head">
 									<text class="v3-topic-kicker">INFO · 资讯</text>
-									<text class="v3-topic-more">阅读全文 →</text>
+									<text class="v3-topic-more">阅读全文 ›</text>
 								</view>
 								<text class="v3-topic-title">{{ chunk.topic.title }}</text>
 								<text v-if="chunk.topic.desc !== ''" class="v3-topic-desc">{{ chunk.topic.desc }}</text>
@@ -136,7 +141,6 @@
 			</view>
 		</view>
 
-		<app-tabbar v-if="!isPc" :active="0" :placeholder="true" />
 		<ui-back-top v-if="!isPc" :bottom="120" />
 	</view>
 	</pc-shell>
@@ -157,7 +161,6 @@
 	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
 	import UiError from '../../components/ui-error/ui-error.uvue'
 	import UiBackTop from '../../components/ui-back-top/ui-back-top.uvue'
-	import AppTabbar from '../../components/app-tabbar/app-tabbar.uvue'
 	import V3ResourceCard from '../../components/v3-resource-card/v3-resource-card.uvue'
 	import V2FilterPanel from '../../components/v2-filter-panel/v2-filter-panel.uvue'
 	import { listResources, type ResourceListParams } from '../../api/resource'
@@ -165,6 +168,7 @@
 	import { findTopicList } from '../../api/sucaiTopic'
 	import { usePc } from '../../common/usePc'
 	import { hideNativeTabbar } from '../../common/tabbar'
+	import { useThemeMode } from '../../platform/theme-mode'
 	import { assetUrl } from '../../stores/theme'
 	import type { ResourceListItem, ResourceSort, ResourceType, Tag } from '../../types/resource'
 	import type { TopicItem } from '../../types/models'
@@ -173,7 +177,11 @@
 	const TOPIC_PAGE_SIZE = 20
 
 	const { isPc } = usePc()
+	const { themeClass } = useThemeMode()
 	const statusBarHeight = ref<number>(0)
+	/** 主题类挂在根节点：明暗两套令牌由 theme-tokens.css 提供，页面不写死颜色 */
+	const pageClass = computed<string>(() => 'v3-page ' + themeClass.value + (isPc.value ? ' v3-page--pc' : ''))
+	const pageStyle = computed<string>(() => 'padding-top:' + (statusBarHeight.value + 14) + 'px;')
 	const tags = ref<Tag[]>([])
 
 	const list = ref<ResourceListItem[]>([])
@@ -430,7 +438,12 @@
 	.v3-page {
 		flex: 1;
 		flex-direction: column;
-		background-color: var(--v3-bg);
+		min-height: 100vh;
+		padding-left: var(--c-pad);
+		padding-right: var(--c-pad);
+		padding-bottom: 84px;
+		background-color: var(--c-bg);
+		box-sizing: border-box;
 	}
 	.v3-page--pc {
 		align-items: center;
@@ -438,7 +451,6 @@
 	.v3-wrap {
 		width: 100%;
 		flex-direction: column;
-		padding: 0 14px 80px 14px;
 	}
 	.v3-wrap--pc {
 		max-width: 720px;
@@ -450,164 +462,192 @@
 		flex-direction: row;
 		align-items: flex-end;
 		justify-content: space-between;
-		padding-bottom: 10px;
+		padding-bottom: 12px;
 	}
 	.v3-page-title {
 		flex-direction: column;
 		flex: 1;
 	}
 	.v3-kicker {
-		font-family: var(--v3-font-mono);
-		font-size: 10px;
-		letter-spacing: 1.4px;
-		color: var(--v3-gold);
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 1.9px;
+		color: var(--c-gold);
 		font-weight: bold;
 	}
 	.v3-h1 {
-		margin-top: 2px;
-		font-size: 19px;
-		font-weight: bold;
-		color: var(--v3-text);
+		margin-top: 5px;
+		font-size: 26px;
+		line-height: 31px;
+		font-weight: 600;
+		letter-spacing: 0.5px;
+		color: var(--c-text);
 	}
 	.v3-sub {
-		margin-top: 2px;
-		font-size: 11px;
-		color: var(--v3-muted);
+		margin-top: 6px;
+		font-size: 11.5px;
+		color: var(--c-muted);
 	}
 	.v3-head-avatar {
-		width: 34px;
-		height: 34px;
-		border-radius: 17px;
-		background-color: var(--v3-primary-soft);
+		width: 38px;
+		height: 38px;
+		border-radius: 19px;
+		background-color: var(--c-primary-soft);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-primary-line);
+		border-color: var(--c-primary-line);
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
 	}
+	.v3-head-avatar--press {
+		opacity: 0.7;
+	}
 	.v3-head-avatar-txt {
-		font-size: 13px;
-		font-weight: bold;
-		color: var(--v3-primary-deep);
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--c-primary-deep);
 	}
 
 	/* 搜索行 */
 	.v3-search-row {
 		flex-direction: row;
 		align-items: center;
-		margin-bottom: 10px;
+		margin-bottom: 12px;
 	}
 	.v3-searchbar {
 		flex: 1;
 		flex-direction: row;
 		align-items: center;
-		height: 36px;
-		padding: 0 12px 0 12px;
-		background-color: var(--v3-panel);
+		height: 42px;
+		padding-left: 14px;
+		padding-right: 14px;
+		background-color: var(--c-panel);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
-		border-radius: 8px;
+		border-color: var(--c-line);
+		border-radius: var(--c-radius-md);
+		color: var(--c-muted);
+	}
+	.v3-searchbar--press {
+		background-color: var(--c-panel-2);
 	}
 	.v3-search-placeholder {
-		margin-left: 8px;
+		margin-left: 9px;
 		font-size: 13px;
-		color: var(--v3-muted);
+		color: var(--c-muted);
 	}
 	.v3-filter-btn {
 		flex-direction: row;
 		align-items: center;
-		height: 36px;
+		height: 42px;
 		margin-left: 8px;
-		padding: 0 12px 0 12px;
-		background-color: var(--v3-panel);
+		padding-left: 13px;
+		padding-right: 13px;
+		background-color: var(--c-panel);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
-		border-radius: 8px;
+		border-color: var(--c-line);
+		border-radius: var(--c-radius-md);
+	}
+	.v3-filter-btn--press {
+		background-color: var(--c-panel-2);
 	}
 	.v3-filter-btn-txt {
-		font-size: 12px;
-		color: var(--v3-text-2);
+		font-size: 12.5px;
+		color: var(--c-text-2);
 	}
 	.v3-filter-badge {
-		margin-left: 4px;
+		margin-left: 6px;
 		min-width: 16px;
 		height: 16px;
-		padding: 0 4px 0 4px;
+		padding-left: 4px;
+		padding-right: 4px;
 		border-radius: 8px;
-		background-color: var(--v3-primary);
+		background-color: var(--c-primary);
 		flex-direction: row;
 		align-items: center;
 		justify-content: center;
 	}
 	.v3-filter-badge-txt {
-		font-size: 10px;
-		color: #ffffff;
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		color: var(--c-hero-text);
 		font-weight: bold;
 	}
 
-	/* hero 条 */
+	/* hero 主视觉 */
 	.v3-hero {
 		position: relative;
-		height: 112px;
-		border-radius: 14px;
+		min-height: 158px;
+		padding: 20px 20px 16px 20px;
+		border-radius: var(--c-radius-lg);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
+		border-color: var(--c-hero-frame);
 		overflow: hidden;
-		margin-bottom: 10px;
-		background-image: linear-gradient(120deg, #e9f3ed 0%, #ffffff 52%, #f8f3e7 100%);
+		margin-bottom: 14px;
+		background-image: linear-gradient(128deg, var(--c-hero-a) 0%, var(--c-hero-b) 58%, var(--c-hero-c) 100%);
 		flex-direction: column;
-		justify-content: center;
+		justify-content: space-between;
 	}
-	.v3-hero-bar {
+	/* 内嵌发丝框：替代基准图 .hero::before（uvue 不支持伪元素） */
+	.v3-hero-frame {
 		position: absolute;
-		left: 0;
-		top: 0;
-		bottom: 0;
-		width: 4px;
-		background-image: linear-gradient(180deg, #1a7f62 0%, #b08a3e 100%);
+		left: 9px;
+		right: 9px;
+		top: 9px;
+		bottom: 9px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--c-hero-frame);
+		border-radius: var(--c-radius-md);
 	}
 	.v3-hero-body {
 		flex-direction: column;
-		padding: 0 18px 0 18px;
+		padding-left: 2px;
 	}
 	.v3-hero-kicker {
-		font-family: var(--v3-font-mono);
-		font-size: 10px;
-		letter-spacing: 1px;
-		color: var(--v3-gold);
+		font-family: var(--c-font-mono);
+		font-size: 9px;
+		letter-spacing: 1.6px;
+		color: var(--c-gold-2);
+		font-weight: bold;
 	}
 	.v3-hero-title {
-		margin-top: 4px;
-		font-size: 18px;
-		font-weight: bold;
-		color: var(--v3-primary-deep);
+		margin-top: 9px;
+		font-size: 22px;
+		line-height: 30px;
+		font-weight: 600;
+		letter-spacing: 0.6px;
+		color: var(--c-hero-text);
 	}
 	.v3-hero-sub {
-		margin-top: 4px;
-		font-size: 12px;
-		color: var(--v3-text-2);
+		margin-top: 8px;
+		font-size: 11.5px;
+		line-height: 19px;
+		color: var(--c-hero-sub);
+	}
+	.v3-hero-foot {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 14px;
 	}
 	.v3-hero-dots {
-		position: absolute;
-		right: 16px;
-		bottom: 12px;
 		flex-direction: row;
 		align-items: center;
 	}
 	.v3-hero-dot {
-		width: 6px;
-		height: 6px;
+		width: 5px;
+		height: 5px;
 		border-radius: 3px;
-		margin-left: 4px;
-		background-color: #cfd9d2;
+		margin-right: 5px;
+		background-color: var(--c-hero-sub);
 	}
 	.v3-hero-dot--on {
-		width: 18px;
-		background-color: var(--v3-primary);
+		width: 16px;
+		background-color: var(--c-gold-2);
 	}
 
 	/* 混排块：每块 2 张素材卡 + 1 张资讯卡 */
@@ -620,20 +660,40 @@
 	.v3-topic {
 		width: 100%;
 		flex-direction: column;
-		padding: 0 16px 14px 16px;
-		background-color: var(--v3-panel-2);
+		padding: 13px 13px 16px 13px;
+		background-color: var(--c-panel-2);
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: var(--v3-line-2);
+		border-bottom-color: var(--c-line);
+	}
+	.v3-topic--press {
+		background-color: var(--c-bg-2);
 	}
 	.v3-topic-cover {
 		width: 100%;
-		height: 112px;
-		border-radius: 10px;
-		margin-bottom: 8px;
+		height: 120px;
+		border-radius: var(--c-radius-md);
+	}
+	/* 无封面时事的数据也保持节奏：封面位用令牌渐变占位 + 等宽小标 */
+	.v3-topic-cover--ph {
+		padding: 12px 14px 12px 14px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--c-line);
+		background-image: linear-gradient(118deg, var(--c-cover-a) 0%, var(--c-cover-b) 52%, var(--c-cover-c) 100%);
+		flex-direction: column;
+		justify-content: flex-end;
+	}
+	.v3-topic-cover-mono {
+		font-family: var(--c-font-mono);
+		font-size: 9px;
+		letter-spacing: 1.6px;
+		color: var(--c-gold);
+		font-weight: bold;
 	}
 	.v3-topic-body {
 		flex-direction: column;
+		padding-top: 12px;
 	}
 	.v3-topic-head {
 		flex-direction: row;
@@ -641,77 +701,80 @@
 		justify-content: space-between;
 	}
 	.v3-topic-kicker {
-		font-family: var(--v3-font-mono);
-		font-size: 10px;
-		letter-spacing: 1px;
-		color: var(--v3-gold);
+		font-family: var(--c-font-mono);
+		font-size: 9px;
+		letter-spacing: 1.6px;
+		color: var(--c-gold);
 		font-weight: bold;
 	}
 	.v3-topic-more {
 		font-size: 11px;
-		color: var(--v3-primary-deep);
+		color: var(--c-primary-deep);
 	}
 	.v3-topic-title {
-		margin-top: 6px;
+		margin-top: 8px;
 		font-size: 15px;
-		font-weight: bold;
-		color: var(--v3-text);
+		line-height: 24px;
+		font-weight: 600;
+		color: var(--c-text);
 	}
 	.v3-topic-desc {
-		margin-top: 4px;
+		margin-top: 6px;
 		font-size: 12px;
-		line-height: 20px;
-		color: var(--v3-text-2);
+		line-height: 21px;
+		color: var(--c-text-2);
 	}
 
 	/* 排序条 */
 	.v3-filter-block {
-		height: 42px;
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
+		padding: 2px 2px 10px 2px;
 	}
 	.v3-filter-title {
 		flex-direction: row;
 		align-items: center;
 	}
 	.v3-filter-idx {
-		font-family: var(--v3-font-mono);
-		font-size: 10.5px;
-		color: var(--v3-gold);
+		font-family: var(--c-font-mono);
+		font-size: 9.5px;
+		letter-spacing: 0.8px;
+		color: var(--c-gold);
 		font-weight: bold;
-		margin-right: 6px;
+		margin-right: 7px;
 	}
 	.v3-filter-name {
 		font-size: 13px;
 		font-weight: bold;
-		color: var(--v3-text);
+		color: var(--c-text);
 	}
 	.v3-seg {
 		flex-direction: row;
 		padding: 2px 2px 2px 2px;
-		background-color: var(--v3-panel);
+		background-color: var(--c-panel);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
+		border-color: var(--c-line);
 		border-radius: 8px;
 	}
 	.v3-seg-btn {
 		height: 24px;
-		padding: 0 12px 0 12px;
-		border-radius: 6px;
+		padding-left: 12px;
+		padding-right: 12px;
+		border-radius: 7px;
 		flex-direction: row;
 		align-items: center;
 	}
 	.v3-seg-btn--on {
-		background-color: var(--v3-primary-soft);
+		background-color: var(--c-primary-soft);
 	}
 	.v3-seg-txt {
-		font-size: 12px;
-		color: var(--v3-text-2);
+		font-size: 11.5px;
+		color: var(--c-text-2);
 	}
 	.v3-seg-txt--on {
-		color: var(--v3-primary-deep);
+		color: var(--c-primary-deep);
 		font-weight: bold;
 	}
 
@@ -719,11 +782,11 @@
 	.v3-panel {
 		width: 100%;
 		flex-direction: column;
-		background-color: var(--v3-panel);
+		background-color: var(--c-panel);
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
-		border-radius: 14px;
+		border-color: var(--c-line);
+		border-radius: var(--c-radius-lg);
 		overflow: hidden;
 	}
 	.v3-rows {
@@ -736,17 +799,22 @@
 		padding: 40px 18px 40px 18px;
 	}
 	.v3-state-action {
-		margin-top: 12px;
-		padding: 6px 16px 6px 16px;
+		height: 32px;
+		margin-top: 14px;
+		padding-left: 16px;
+		padding-right: 16px;
 		border-width: 1px;
 		border-style: solid;
-		border-color: var(--v3-line);
-		border-radius: 8px;
-		background-color: var(--v3-panel);
+		border-color: var(--c-primary-line);
+		border-radius: 16px;
+		background-color: var(--c-primary-soft);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
 	}
 	.v3-state-action-txt {
 		font-size: 12px;
-		color: var(--v3-primary-deep);
+		color: var(--c-primary-deep);
 	}
 	.v3-loadmore {
 		height: 44px;
@@ -765,21 +833,21 @@
 		z-index: 80;
 		flex-direction: column;
 		justify-content: flex-end;
-		background-color: rgba(18, 36, 28, 0.45);
+		background-color: var(--c-mask);
 	}
 	.v3-sheet {
 		width: 100%;
 		flex-direction: column;
-		padding: 10px 12px 12px 12px;
-		background-color: var(--v3-panel);
-		border-radius: 14px 14px 0 0;
+		padding: 10px 14px 14px 14px;
+		background-color: var(--c-panel);
+		border-radius: var(--c-radius-lg) var(--c-radius-lg) 0 0;
 	}
 	.v3-sheet--pc {
 		width: 460px;
 		max-width: 460px;
 		align-self: center;
 		margin-bottom: 48px;
-		border-radius: 14px;
+		border-radius: var(--c-radius-lg);
 	}
 	.v3-sheet-head {
 		width: 100%;
@@ -790,17 +858,19 @@
 		margin-bottom: 10px;
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: var(--v3-line);
+		border-bottom-color: var(--c-line);
 	}
 	.v3-sheet-title {
 		font-size: 15px;
 		font-weight: bold;
-		color: var(--v3-text);
+		color: var(--c-text);
 	}
 	.v3-sheet-done {
 		font-size: 13px;
-		color: var(--v3-primary-deep);
+		color: var(--c-primary-deep);
 		font-weight: bold;
+		padding-top: 10px;
+		padding-bottom: 10px;
 	}
 	.v3-sheet-body {
 		height: 380px;

@@ -25,7 +25,6 @@
 			<ui-empty text="暂无专题内容" />
 		</view>
 
-		<app-tabbar v-if="!isPc" :active="2" :placeholder="true" />
 		<customer-service v-if="theme.loaded" />
 		<userlogin v-model:show="showLoginModal" />
 </view>
@@ -41,7 +40,6 @@
 	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
 	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
-	import AppTabbar from '../../components/app-tabbar/app-tabbar.uvue'
 	import CustomerService from '../../components/customer-service/customer-service.uvue'
 	import Userlogin from '../../components/userlogin/userlogin.uvue'
 	import { useThemeStore, assetUrl } from '../../stores/theme'

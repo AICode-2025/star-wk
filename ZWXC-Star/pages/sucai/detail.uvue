@@ -80,9 +80,9 @@
 			</view>
 
 			<!-- 02 元数据（后端可选返回，仅展示标量值） -->
-			<view v-if="metadataRows.length > 0" class="v2-block">
+			<view v-if="hasMetadataBlock" class="v2-block">
 				<view class="v2-block-head">
-					<text class="v2-block-idx">02</text>
+					<text class="v2-block-idx">{{ metaBlockNo }}</text>
 					<text class="v2-block-title">元数据</text>
 				</view>
 				<view class="v2-meta-table">
@@ -96,7 +96,7 @@
 			<!-- 访问说明：付费受限区 / 外链声明 / 免费说明 -->
 			<view class="v2-block">
 				<view class="v2-block-head">
-					<text class="v2-block-idx">03</text>
+					<text class="v2-block-idx">{{ accessBlockNo }}</text>
 					<text class="v2-block-title">访问说明</text>
 				</view>
 
@@ -449,6 +449,11 @@
 		}
 		return rows
 	})
+
+	/** 区块编号：元数据块后端可选返回，没有元数据时不占号，避免出现 01 → 03 的断号 */
+	const hasMetadataBlock = computed<boolean>(() => metadataRows.value.length > 0)
+	const metaBlockNo = computed<string>(() => '02')
+	const accessBlockNo = computed<string>(() => (hasMetadataBlock.value ? '03' : '02'))
 
 	function loadDetail(): void {
 		if (!resourceId.value || resourceId.value <= 0) {

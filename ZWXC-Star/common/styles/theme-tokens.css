@@ -1,0 +1,309 @@
+/* 星辰微库 · C 端视觉体系令牌（2026-12-19）
+ * 三层结构：
+ *   L0 基础色板 --p-*   原始色值，只在本文件出现，页面与组件禁止直接引用；
+ *   L1 语义层   --c-*   背景/文本/主色/点缀/权益/印章/主视觉/封面色，页面只消费这一层；
+ *   L2 组件层   --c-radius-* / --c-pad / --c-tabbar-h / 字体栈，组件按组件语义引用。
+ * 明暗两套值：.theme-light / .theme-dark 分别挂一组完整变量，页面根节点二选一；
+ *   默认（未挂类）仍由 tokens.css 的 page{} 提供浅色兜底，不影响未改造页面。
+ * 兼容别名：--v3-* 与旧 --color-* 全部指向 L1，保证既有页面/组件在深色下同样生效。
+ * 规则：页面不写死颜色与字号，只引用变量；主题判定与持久化在 platform/theme-mode.ts。
+ */
+
+/* ============================ 浅色（白天） ============================ */
+.theme-light {
+	/* L0 基础色板 */
+	--p-green-900: #0b382c;
+	--p-green-800: #0f5340;
+	--p-green-700: #12604a;
+	--p-green-600: #1a7f62;
+	--p-green-100: #e9f4ef;
+	--p-green-200: #cde2d7;
+	--p-gold-800: #8d6a22;
+	--p-gold-600: #b08a3e;
+	--p-gold-400: #c3a05a;
+	--p-gold-100: #f8f2e5;
+	--p-gold-200: #e8d8b8;
+	--p-ink-900: #15211b;
+	--p-ink-700: #3c4b43;
+	--p-ink-600: #54645b;
+	--p-ink-500: #63736a;
+	--p-ink-400: #7a8a81;
+	--p-paper-0: #ffffff;
+	--p-paper-25: #f8faf8;
+	--p-paper-50: #f4f6f3;
+	--p-paper-100: #eef2ee;
+	--p-paper-150: #e6eae5;
+	--p-line-100: #eef3ef;
+	--p-line-200: #e4ebe6;
+	--p-line-300: #d7e1d9;
+	--p-red-700: #a8483c;
+	--p-red-50: #fbeeec;
+	--p-amber-800: #8f5a26;
+	--p-amber-100: #fbf3ea;
+	--p-amber-200: #ecd9c1;
+	--p-teal-800: #2f6570;
+	--p-teal-100: #e9f1f2;
+	--p-teal-200: #cfe0e3;
+
+	/* L1 语义层 */
+	--c-bg: var(--p-paper-50);
+	--c-bg-2: var(--p-paper-100);
+	--c-stage: var(--p-paper-150);
+	--c-panel: var(--p-paper-0);
+	--c-panel-2: var(--p-paper-25);
+	--c-line: var(--p-line-200);
+	--c-line-2: var(--p-line-100);
+	--c-line-strong: var(--p-line-300);
+	--c-text: var(--p-ink-900);
+	--c-text-2: var(--p-ink-600);
+	--c-muted: var(--p-ink-500);
+	--c-muted-soft: var(--p-ink-400);
+	--c-primary: var(--p-green-600);
+	--c-primary-deep: var(--p-green-800);
+	--c-primary-soft: var(--p-green-100);
+	--c-primary-line: var(--p-green-200);
+	--c-gold: var(--p-gold-800);
+	--c-gold-2: var(--p-gold-400);
+	--c-gold-soft: var(--p-gold-100);
+	--c-gold-line: var(--p-gold-200);
+	--c-danger: var(--p-red-700);
+	--c-danger-soft: var(--p-red-50);
+	--c-amber: var(--p-amber-800);
+	--c-amber-soft: var(--p-amber-100);
+	--c-free-bg: var(--p-green-100);
+	--c-free-fg: var(--p-green-800);
+	--c-free-line: var(--p-green-200);
+	--c-member-bg: var(--p-gold-100);
+	--c-member-fg: var(--p-gold-800);
+	--c-member-line: var(--p-gold-200);
+	--c-single-bg: var(--p-amber-100);
+	--c-single-fg: var(--p-amber-800);
+	--c-single-line: var(--p-amber-200);
+	--c-seal-doc-bg: #f8f1e0;
+	--c-seal-doc-fg: #8a6a24;
+	--c-seal-doc-line: #ecdcbc;
+	--c-seal-media-bg: #eaf3ee;
+	--c-seal-media-fg: #17624b;
+	--c-seal-media-line: #d3e6db;
+	--c-seal-code-bg: var(--p-teal-100);
+	--c-seal-code-fg: var(--p-teal-800);
+	--c-seal-code-line: var(--p-teal-200);
+	--c-seal-other-bg: #f0f3f1;
+	--c-seal-other-fg: #5a6a61;
+	--c-seal-other-line: #e2e8e3;
+	--c-hero-a: var(--p-green-900);
+	--c-hero-b: var(--p-green-700);
+	--c-hero-c: var(--p-green-600);
+	--c-hero-text: #f7faf8;
+	--c-hero-sub: rgba(247, 250, 248, 0.8);
+	--c-hero-frame: rgba(215, 184, 122, 0.38);
+	--c-hero-glow: rgba(215, 184, 122, 0.22);
+	--c-cover-a: #f8f2e4;
+	--c-cover-b: #fffdf7;
+	--c-cover-c: #eef3ef;
+	--c-cover-frame: rgba(157, 122, 44, 0.3);
+	--c-cover-ink: rgba(21, 33, 27, 0.18);
+	--c-mask: rgba(16, 30, 24, 0.42);
+	--c-shadow: 0 1px 2px rgba(18, 36, 28, 0.04), 0 18px 40px -32px rgba(18, 36, 28, 0.45);
+
+	/* L2 组件层
+	 * 字体：只用系统无衬线栈 + 等宽数字栈建层级（字号 / 字重 / 字距 / 留白），
+	 * 不依赖任何特定字族或网络字体——小程序端不允许远程字体、App 端系统字体不统一，
+	 * 衬线标题会退化成黑体。确需自定义字体时先出方案（体积 / 授权 / 降级）再引入。 */
+	--c-font-sans: -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+	--c-font-mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+	--c-pad: 18px;
+	--c-radius-lg: 18px;
+	--c-radius-md: 12px;
+	--c-radius-sm: 10px;
+	--c-tabbar-h: 58px;
+	--c-seal-size: 38px;
+
+	/* 兼容别名：旧 V3 变量 */
+	--v3-bg: var(--c-bg);
+	--v3-panel: var(--c-panel);
+	--v3-panel-2: var(--c-panel-2);
+	--v3-line: var(--c-line);
+	--v3-line-2: var(--c-line-2);
+	--v3-text: var(--c-text);
+	--v3-text-2: var(--c-text-2);
+	--v3-muted: var(--c-muted);
+	--v3-primary: var(--c-primary);
+	--v3-primary-deep: var(--c-primary-deep);
+	--v3-primary-soft: var(--c-primary-soft);
+	--v3-primary-line: var(--c-primary-line);
+	--v3-gold: var(--c-gold);
+	--v3-gold-soft: var(--c-gold-soft);
+	--v3-gold-line: var(--c-gold-line);
+	--v3-amber: var(--c-amber);
+	--v3-amber-soft: var(--c-amber-soft);
+	--v3-red: var(--c-danger);
+	--v3-red-soft: var(--c-danger-soft);
+	--v3-mask: var(--c-mask);
+	--v3-shadow: var(--c-shadow);
+	--v3-font-mono: var(--c-font-mono);
+	/* 兼容别名：旧 tokens.css 语义 */
+	--color-bg-page: var(--c-bg);
+	--color-bg-card: var(--c-panel);
+	--color-bg-hover: var(--c-panel-2);
+	--color-text-main: var(--c-text);
+	--color-text-content: var(--c-text-2);
+	--color-text-tips: var(--c-muted);
+	--color-primary: var(--c-primary);
+	--color-primary-dark: var(--c-primary-deep);
+	--color-primary-light: var(--c-primary-soft);
+	--color-border: var(--c-line);
+	--color-divider: var(--c-line-2);
+	--color-brand: var(--c-primary);
+	--color-tab-active: var(--c-primary-deep);
+	--color-tab-inactive: var(--c-muted);
+	--color-text-place: var(--c-muted-soft);
+}
+
+/* ============================ 深色（夜晚） ============================ */
+.theme-dark {
+	/* L0 基础色板 */
+	--p-green-900: #050e0c;
+	--p-green-800: #8fdcc0;
+	--p-green-700: #103a2e;
+	--p-green-600: #58c39d;
+	--p-green-100: rgba(88, 195, 157, 0.14);
+	--p-green-200: rgba(88, 195, 157, 0.28);
+	--p-gold-800: #d6b675;
+	--p-gold-600: #c8a867;
+	--p-gold-400: #e6cd95;
+	--p-gold-100: rgba(214, 182, 117, 0.12);
+	--p-gold-200: rgba(214, 182, 117, 0.26);
+	--p-ink-900: #eef4f0;
+	--p-ink-700: #c6d3cc;
+	--p-ink-600: #a9b8b0;
+	--p-ink-500: #85968d;
+	--p-ink-400: #73837b;
+	--p-paper-0: #111a17;
+	--p-paper-25: #15201c;
+	--p-paper-50: #0a1110;
+	--p-paper-100: #0d1513;
+	--p-paper-150: #050a09;
+	--p-line-100: rgba(233, 242, 237, 0.06);
+	--p-line-200: rgba(233, 242, 237, 0.1);
+	--p-line-300: rgba(233, 242, 237, 0.18);
+	--p-red-700: #e08c80;
+	--p-red-50: rgba(224, 140, 128, 0.12);
+	--p-amber-800: #e5b184;
+	--p-amber-100: rgba(224, 160, 110, 0.12);
+	--p-amber-200: rgba(224, 160, 110, 0.26);
+	--p-teal-800: #9ecdd6;
+	--p-teal-100: rgba(120, 190, 205, 0.12);
+	--p-teal-200: rgba(120, 190, 205, 0.22);
+
+	/* L1 语义层 */
+	--c-bg: var(--p-paper-50);
+	--c-bg-2: var(--p-paper-100);
+	--c-stage: var(--p-paper-150);
+	--c-panel: var(--p-paper-0);
+	--c-panel-2: var(--p-paper-25);
+	--c-line: var(--p-line-200);
+	--c-line-2: var(--p-line-100);
+	--c-line-strong: var(--p-line-300);
+	--c-text: var(--p-ink-900);
+	--c-text-2: var(--p-ink-600);
+	--c-muted: var(--p-ink-500);
+	--c-muted-soft: var(--p-ink-400);
+	--c-primary: var(--p-green-600);
+	--c-primary-deep: var(--p-green-800);
+	--c-primary-soft: var(--p-green-100);
+	--c-primary-line: var(--p-green-200);
+	--c-gold: var(--p-gold-800);
+	--c-gold-2: var(--p-gold-400);
+	--c-gold-soft: var(--p-gold-100);
+	--c-gold-line: var(--p-gold-200);
+	--c-danger: var(--p-red-700);
+	--c-danger-soft: var(--p-red-50);
+	--c-amber: var(--p-amber-800);
+	--c-amber-soft: var(--p-amber-100);
+	--c-free-bg: rgba(88, 195, 157, 0.14);
+	--c-free-fg: #8fdcc0;
+	--c-free-line: rgba(88, 195, 157, 0.28);
+	--c-member-bg: rgba(214, 182, 117, 0.12);
+	--c-member-fg: #e0c287;
+	--c-member-line: rgba(214, 182, 117, 0.28);
+	--c-single-bg: rgba(224, 160, 110, 0.12);
+	--c-single-fg: #e5b184;
+	--c-single-line: rgba(224, 160, 110, 0.26);
+	--c-seal-doc-bg: rgba(214, 182, 117, 0.13);
+	--c-seal-doc-fg: #e0c287;
+	--c-seal-doc-line: rgba(214, 182, 117, 0.24);
+	--c-seal-media-bg: rgba(88, 195, 157, 0.13);
+	--c-seal-media-fg: #8fdcc0;
+	--c-seal-media-line: rgba(88, 195, 157, 0.24);
+	--c-seal-code-bg: var(--p-teal-100);
+	--c-seal-code-fg: var(--p-teal-800);
+	--c-seal-code-line: var(--p-teal-200);
+	--c-seal-other-bg: rgba(233, 242, 237, 0.06);
+	--c-seal-other-fg: #a9b8b0;
+	--c-seal-other-line: rgba(233, 242, 237, 0.1);
+	--c-hero-a: var(--p-green-900);
+	--c-hero-b: #0a2019;
+	--c-hero-c: var(--p-green-700);
+	--c-hero-text: #f2f7f4;
+	--c-hero-sub: rgba(242, 247, 244, 0.72);
+	--c-hero-frame: rgba(214, 182, 117, 0.26);
+	--c-hero-glow: rgba(214, 182, 117, 0.18);
+	--c-cover-a: #1a231e;
+	--c-cover-b: #111a17;
+	--c-cover-c: #0e1714;
+	--c-cover-frame: rgba(214, 182, 117, 0.22);
+	--c-cover-ink: rgba(233, 242, 237, 0.16);
+	--c-mask: rgba(3, 8, 6, 0.66);
+	--c-shadow: 0 1px 0 rgba(255, 255, 255, 0.02), 0 18px 40px -34px #000000;
+
+	/* L2 组件层：与浅色同值（结构不随主题变化） */
+	--c-font-sans: -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+	--c-font-mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+	--c-pad: 18px;
+	--c-radius-lg: 18px;
+	--c-radius-md: 12px;
+	--c-radius-sm: 10px;
+	--c-tabbar-h: 58px;
+	--c-seal-size: 38px;
+
+	/* 兼容别名：旧 V3 变量 */
+	--v3-bg: var(--c-bg);
+	--v3-panel: var(--c-panel);
+	--v3-panel-2: var(--c-panel-2);
+	--v3-line: var(--c-line);
+	--v3-line-2: var(--c-line-2);
+	--v3-text: var(--c-text);
+	--v3-text-2: var(--c-text-2);
+	--v3-muted: var(--c-muted);
+	--v3-primary: var(--c-primary);
+	--v3-primary-deep: var(--c-primary-deep);
+	--v3-primary-soft: var(--c-primary-soft);
+	--v3-primary-line: var(--c-primary-line);
+	--v3-gold: var(--c-gold);
+	--v3-gold-soft: var(--c-gold-soft);
+	--v3-gold-line: var(--c-gold-line);
+	--v3-amber: var(--c-amber);
+	--v3-amber-soft: var(--c-amber-soft);
+	--v3-red: var(--c-danger);
+	--v3-red-soft: var(--c-danger-soft);
+	--v3-mask: var(--c-mask);
+	--v3-shadow: var(--c-shadow);
+	--v3-font-mono: var(--c-font-mono);
+	/* 兼容别名：旧 tokens.css 语义 */
+	--color-bg-page: var(--c-bg);
+	--color-bg-card: var(--c-panel);
+	--color-bg-hover: var(--c-panel-2);
+	--color-text-main: var(--c-text);
+	--color-text-content: var(--c-text-2);
+	--color-text-tips: var(--c-muted);
+	--color-primary: var(--c-primary);
+	--color-primary-dark: var(--c-primary-deep);
+	--color-primary-light: var(--c-primary-soft);
+	--color-border: var(--c-line);
+	--color-divider: var(--c-line-2);
+	--color-brand: var(--c-primary);
+	--color-tab-active: var(--c-primary-deep);
+	--color-tab-inactive: var(--c-muted);
+	--color-text-place: var(--c-muted-soft);
+}
