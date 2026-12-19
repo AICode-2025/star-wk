@@ -6,18 +6,46 @@
 	          → showType 2：积分记录列表 + loadmore + 空态
 	          → 客服浮标 → 签到视频确认弹窗 -->
 <pc-shell>
-<view :class="{ 'is-pc': isPc }" class="page-sign uni-app-x-tokens">
-		<view class="top-block" :style="topBlockStyle">
-			<view class="user-score">
-				<view class="score-num"><text class="score-num__txt" :style="scoreNumStyle">{{ currentScore }}</text></view>
-				<view class="score-label" :style="scoreLabelStyle"><text class="score-label__txt">您的当前积分</text></view>
+<view :class="[themeClass, paletteClass, { 'is-pc': isPc }]" class="page-sign uni-app-x-tokens">
+		<!-- 顶部状态卡：签到状态 + 累计积分/签到天数；未提供的数据按空态「—」展示 -->
+		<view class="ci-hero" :style="topBlockStyle">
+			<view class="ci-status">
+				<view class="ci-circle" :class="isTodaySign === 1 ? 'ci-circle--done' : ''">
+					<text class="ci-circle-state" :style="scoreNumStyle">{{ isTodaySign === 1 ? '已签到' : '签到' }}</text>
+					<text class="ci-circle-sub" :style="scoreLabelStyle">{{ isTodaySign === 1 ? '明天再来' : '今日可签到' }}</text>
+				</view>
+				<view class="ci-stats">
+					<view class="ci-stat">
+						<text class="ci-stat-num" :style="scoreNumStyle">{{ currentScore }}</text>
+						<text class="ci-stat-lb" :style="scoreLabelStyle">累计积分</text>
+					</view>
+					<view class="ci-stat">
+						<text class="ci-stat-num" :style="scoreNumStyle">{{ signDaysText }}</text>
+						<text class="ci-stat-lb" :style="scoreLabelStyle">签到天数</text>
+					</view>
+				</view>
 			</view>
-			<view class="score-record" @click="toggleShowType">
-				<view class="score-record__btn" :style="recordBtnStyle"><text class="score-record__btn-txt">{{ showType === 1 ? '积分获取记录' : '签到奖励' }}</text></view>
+		</view>
+
+		<!-- 周历圆点：仅标注今天，未接入真实签到记录前不标记已签 -->
+		<view class="ci-week">
+			<view v-for="(lb, i) in weekLabels" :key="i" class="ci-day">
+				<view class="ci-day-dot" :class="i === todayIndex ? 'ci-day-dot--today' : ''">
+					<text class="ci-day-dot-txt" :class="i === todayIndex ? 'ci-day-dot-txt--today' : ''">{{ dayDot(i) }}</text>
+				</view>
+				<text class="ci-day-lb">{{ lb }}</text>
 			</view>
 		</view>
 
 		<view class="list-block">
+			<view class="ci-tabs">
+				<view class="ci-tab" :class="{ 'ci-tab--on': showType === 1 }" @click="switchShow(1)">
+					<text class="ci-tab-txt" :class="{ 'ci-tab-txt--on': showType === 1 }">每日任务</text>
+				</view>
+				<view class="ci-tab" :class="{ 'ci-tab--on': showType === 2 }" @click="switchShow(2)">
+					<text class="ci-tab-txt" :class="{ 'ci-tab-txt--on': showType === 2 }">积分记录</text>
+				</view>
+			</view>
 			<view class="list-block__title">
 				<view class="title-left">
 					<image v-if="signIcon !== ''" class="title-icon" :src="signIcon" mode="widthFix" />
@@ -123,6 +151,30 @@
 			</view>
 		</view>
 
+		<!-- 规则折叠（纯前端展示，不接后端配置） -->
+		<view class="ci-rules">
+			<view class="rule-row">
+				<view class="rule-head" @click="toggleRule('points')">
+					<text class="rule-label">积分规则</text>
+					<text class="rule-arrow">{{ openRules.points ? '−' : '+' }}</text>
+				</view>
+				<view v-if="openRules.points" class="rule-body">
+					<text class="rule-body-txt">每日签到得基础积分；完成站内任务可额外获得；积分仅用于站内权益兑换，不可提现，具体口径以正式规则为准。</text>
+				</view>
+			</view>
+			<view class="rule-row rule-row--last">
+				<view class="rule-head" @click="toggleRule('privacy')">
+					<text class="rule-label">隐私说明</text>
+					<text class="rule-arrow">{{ openRules.privacy ? '−' : '+' }}</text>
+				</view>
+				<view v-if="openRules.privacy" class="rule-body">
+					<text class="rule-body-txt">签到会记录微信标识与打卡时间，仅用于统计积分，不对外提供；同一账号主体下的积分转接由后台人工审核留痕。</text>
+				</view>
+			</view>
+		</view>
+
+		<text class="ci-foot">签到记录仅用于站内积分统计，不对外提供。</text>
+
 		<view v-if="showVideoModal" class="modal-mask">
 			<view class="modal-box">
 				<view class="modal-title"><text class="modal-title__txt">提示</text></view>
@@ -142,6 +194,10 @@
 	import { usePc } from '../../common/usePc'
 	import PcShell from '../../components/pc-shell.uvue'
 	const { isPc } = usePc()
+	import { useThemeMode } from '../../platform/theme-mode'
+	import { usePalette } from '../../platform/palette'
+	const { themeClass } = useThemeMode()
+	const { paletteClass } = usePalette()
 
 	import { ref, computed } from 'vue'
 	import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
@@ -182,6 +238,20 @@
 	const isOpenVip = ref<number>(0)
 	const showVideoModal = ref<boolean>(false)
 
+	/* 周历：仅本地日期用于标注「今天」，不推测已签记录；签到天数后端暂无字段，按空态「—」展示 */
+	const weekLabels = ['日', '一', '二', '三', '四', '五', '六']
+	const todayIndex = new Date().getDay()
+	const signDaysText = computed<string>(() => '—')
+	function dayDot(i: number): string {
+		return i === todayIndex ? '今' : ''
+	}
+
+	/* 积分规则 / 隐私说明折叠（纯前端展示，不接后端配置） */
+	const openRules = ref<Record<string, boolean>>({ points: false, privacy: false })
+	function toggleRule(key: string): void {
+		openRules.value[key] = !openRules.value[key]
+	}
+
 	/* ------------------------------ 主题取值 ------------------------------ */
 
 	const currentScore = computed<number>(() => {
@@ -193,27 +263,20 @@
 		return !!u && u.vip_id !== undefined && u.vip_id !== null && Number(u.vip_id) > 0
 	})
 	const signIcon = computed<string>(() => theme.img('sign_icon'))
-	const cHighlight = computed<string>(() => theme.color('c_sign_highlight', '#1a7f62'))
+	const cHighlight = computed<string>(() => theme.color('c_sign_highlight', 'var(--color-brand)'))
 	const cScoreText = computed<string>(() => theme.color('c_score_text_color', '#FFFFFF'))
-	const cRecordBtnText = computed<string>(() => theme.color('c_record_btn_text_color', '#FFFFFF'))
 	const cSignBtnText = computed<string>(() => theme.color('c_sign_btn_text_color', '#FFFFFF'))
-	const cSignBtnBg = computed<string>(() => theme.color('c_sign_btn_background_color', '#1a7f62'))
+	const cSignBtnBg = computed<string>(() => theme.color('c_sign_btn_background_color', 'var(--color-brand)'))
 
 	const topBlockBg = computed<string>(() => {
 		const img = theme.img('sign_top_backimg')
-		if (img === '') return '#1a7f62'
+		if (img === '') return 'var(--color-brand)'
 		return 'url(' + img + ') no-repeat center / 100% 100%'
 	})
 	const topBlockStyle = computed<string>(() => 'background:' + topBlockBg.value + ';')
 	const scoreNumStyle = computed<string>(() => 'color:' + cScoreText.value + ';')
 	const scoreLabelStyle = computed<string>(() => 'color:' + cScoreText.value + ';')
 
-	const recordBtnBg = computed<string>(() => {
-		const img = theme.img('sign_btn_background')
-		if (img === '') return 'rgba(255,255,255,0.3)'
-		return 'url(' + img + ') no-repeat center / 100% 100%'
-	})
-	const recordBtnStyle = computed<string>(() => 'color:' + cRecordBtnText.value + ';background:' + recordBtnBg.value + ';')
 	const signBtnStyle = computed<string>(() => 'color:' + cSignBtnText.value + ';background:' + cSignBtnBg.value + ';')
 
 	/* ------------------------------ 配置读取 ------------------------------ */
@@ -268,6 +331,10 @@
 
 	function toggleShowType(): void {
 		showType.value = showType.value === 1 ? 2 : 1
+	}
+
+	function switchShow(type: number): void {
+		showType.value = type
 	}
 
 	function gotoVip(): void {
@@ -380,7 +447,172 @@
 		flex-direction: column;
 		flex: 1;
 	}
-	/* 顶部背景块：260px 高，横向两端对齐、纵向居中（参考源 flex-center-between） */
+	/* 顶部状态卡：品牌底，签到状态 + 累计/今日双统计 */
+	.ci-hero {
+		width: 100%;
+		padding: 26px 20px 30px 20px;
+		flex-direction: column;
+	}
+	.ci-status {
+		flex-direction: row;
+		align-items: center;
+	}
+	.ci-circle {
+		width: 92px;
+		height: 92px;
+		border-radius: 46px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: rgba(255, 255, 255, 0.45);
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.ci-circle--done {
+		background-color: rgba(255, 255, 255, 0.16);
+	}
+	.ci-circle-state {
+		font-size: 16px;
+		font-weight: 700;
+	}
+	.ci-circle-sub {
+		font-size: 11px;
+		margin-top: 4px;
+	}
+	.ci-stats {
+		flex: 1;
+		flex-direction: row;
+		justify-content: space-around;
+	}
+	.ci-stat {
+		flex-direction: column;
+		align-items: center;
+	}
+	.ci-stat-num {
+		font-size: 22px;
+		font-weight: 700;
+	}
+	.ci-stat-lb {
+		font-size: 11px;
+		margin-top: 4px;
+	}
+	.ci-week {
+		flex-direction: row;
+		justify-content: space-between;
+		padding: 14px 20px 0 20px;
+	}
+	.ci-day {
+		flex-direction: column;
+		align-items: center;
+	}
+	.ci-day-dot {
+		width: 30px;
+		height: 30px;
+		border-radius: 15px;
+		background-color: var(--c-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--c-line);
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.ci-day-dot--today {
+		background-color: var(--c-primary);
+		border-color: var(--c-primary);
+	}
+	.ci-day-dot-txt {
+		font-size: 12px;
+		color: var(--c-text);
+	}
+	.ci-day-dot-txt--today {
+		color: #ffffff;
+	}
+	.ci-day-lb {
+		font-size: 10.5px;
+		color: var(--c-muted);
+		margin-top: 4px;
+	}
+	/* 任务 / 记录 切换 */
+	.ci-tabs {
+		flex-direction: row;
+		align-items: center;
+		padding-top: 14px;
+	}
+	.ci-tab {
+		height: 44px;
+		padding: 0 16px;
+		margin-right: 10px;
+		border-radius: 22px;
+		background-color: var(--c-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--c-line);
+		flex-direction: row;
+		align-items: center;
+	}
+	.ci-tab--on {
+		background-color: var(--c-primary-soft);
+		border-color: var(--c-primary-line);
+	}
+	.ci-tab-txt {
+		font-size: 12px;
+		color: var(--c-text-2);
+	}
+	.ci-tab-txt--on {
+		color: var(--c-primary-deep);
+		font-weight: 600;
+	}
+	/* 规则折叠 */
+	.ci-rules {
+		margin: 14px 0 0 0;
+		background-color: var(--c-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--c-line);
+		border-radius: 12px;
+		overflow: hidden;
+	}
+	.rule-row {
+		flex-direction: column;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--c-line-2);
+	}
+	.rule-row--last {
+		border-bottom-width: 0;
+	}
+	.rule-head {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 13px 14px 13px 14px;
+	}
+	.rule-label {
+		font-size: 13px;
+		color: var(--c-text);
+	}
+	.rule-arrow {
+		font-size: 16px;
+		color: var(--c-muted);
+	}
+	.rule-body {
+		padding: 0 14px 13px 14px;
+		flex-direction: column;
+	}
+	.rule-body-txt {
+		font-size: 12px;
+		line-height: 19px;
+		color: var(--c-text-2);
+	}
+	.ci-foot {
+		padding: 12px 16px 24px 16px;
+		font-size: 11px;
+		line-height: 17px;
+		color: var(--c-muted);
+		text-align: center;
+	}
+	/* 顶部背景块（旧结构保留兜底，状态卡已复用品牌底） */
 	.top-block {
 		height: 260px;
 		width: 100%;
@@ -419,7 +651,7 @@
 	}
 	/* 列表块：上移 3em 压住背景，上圆角 15px */
 	.list-block {
-		margin-top: -36px;
+		margin-top: 14px;
 		min-height: 500px;
 		border-top-left-radius: 15px;
 		border-top-right-radius: 15px;

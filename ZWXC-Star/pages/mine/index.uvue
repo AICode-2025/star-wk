@@ -40,13 +40,13 @@
 			<text v-if="showTopVipNote" class="m-note">恭喜您，您已是最高级别的会员</text>
 		</view>
 
-		<!-- 数据概览：三项均为页面已加载数据，点击进入对应明细 -->
+		<!-- 数据概览：三项均为页面已加载数据，点击进入对应明细；积分入口受 SCORE_ENTRY_ENABLED 控制 -->
 		<view class="figures">
-			<view class="figure" hover-class="figure--press" @click="gotoPath('/pagesSub/user/sign-detail')">
+			<view v-if="SCORE_ENTRY_ENABLED" class="figure" hover-class="figure--press" @click="gotoPath('/pagesSub/user/sign-detail')">
 				<text class="figure-num">{{ userScoreNum }}</text>
 				<text class="figure-label">积分</text>
 			</view>
-			<view class="figure figure--line" hover-class="figure--press" @click="gotoPath('/pagesSub/user/spread-user')">
+			<view class="figure" :class="SCORE_ENTRY_ENABLED ? 'figure--line' : ''" hover-class="figure--press" @click="gotoPath('/pagesSub/user/spread-user')">
 				<text class="figure-num">{{ spreadCount }}</text>
 				<text class="figure-label">累计推广</text>
 			</view>
@@ -108,8 +108,12 @@
 					<text class="row-label">我的订单</text>
 					<text class="row-chev">›</text>
 				</view>
-				<view class="row" hover-class="row--press" @click="gotoPath('/pagesSub/user/sign-detail')">
+				<view v-if="SCORE_ENTRY_ENABLED" class="row" hover-class="row--press" @click="gotoPath('/pagesSub/user/sign-detail')">
 					<text class="row-label">积分明细</text>
+					<text class="row-chev">›</text>
+				</view>
+				<view class="row" hover-class="row--press" @click="openPalette">
+					<text class="row-label">切换配色</text>
 					<text class="row-chev">›</text>
 				</view>
 				<view class="row" hover-class="row--press" @click="openVipCard">
@@ -239,6 +243,44 @@
 			</view>
 		</view>
 
+		<!-- 切换配色模板 -->
+		<view v-if="showPalette" class="modal-mask" @click="closePalette">
+			<view class="modal" @click.stop>
+				<text class="modal-title">切换配色模板</text>
+				<view class="pal-list">
+					<view class="pal-row" :class="{ 'pal-row--on': palette === 'green' }" @click="choosePalette('green')">
+						<view class="pal-dot pal-dot--green"></view>
+						<view class="pal-info">
+							<text class="pal-name">C 翠绿 · 默认</text>
+							<text class="pal-sub">浅薄荷，贴近现版墨绿品牌</text>
+						</view>
+						<text class="pal-check" :class="{ 'pal-check--on': palette === 'green' }">✓</text>
+					</view>
+					<view class="pal-row" :class="{ 'pal-row--on': palette === 'red' }" @click="choosePalette('red')">
+						<view class="pal-dot pal-dot--red"></view>
+						<view class="pal-info">
+							<text class="pal-name">A 朱砂红</text>
+							<text class="pal-sub">米白纸感，温润复古</text>
+						</view>
+						<text class="pal-check" :class="{ 'pal-check--on': palette === 'red' }">✓</text>
+					</view>
+					<view class="pal-row pal-row--last" :class="{ 'pal-row--on': palette === 'blue' }" @click="choosePalette('blue')">
+						<view class="pal-dot pal-dot--blue"></view>
+						<view class="pal-info">
+							<text class="pal-name">B 深蓝</text>
+							<text class="pal-sub">白底扁平，商务清晰</text>
+						</view>
+						<text class="pal-check" :class="{ 'pal-check--on': palette === 'blue' }">✓</text>
+					</view>
+				</view>
+				<view class="modal-actions">
+					<view class="modal-action" @click="closePalette">
+						<text class="modal-action-txt">关闭</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
 		<!-- 降级激活 -->
 		<view v-if="showCardDegrade" class="modal-mask" @click="showCardDegrade = false">
 			<view class="modal" @click.stop>
@@ -319,6 +361,7 @@
 	import { useThemeStore, assetUrl } from '../../stores/theme'
 	import { useUserStore } from '../../stores/user'
 	import { useThemeMode } from '../../platform/theme-mode'
+	import { usePalette, type PaletteKey } from '../../platform/palette'
 	import { refreshUserInfo } from '../../api/user'
 	import { getMiniQrcode } from '../../api/miniProgram'
 	import { getNextVip, exchangeByCard, getVipCardInfo } from '../../api/vip'
@@ -338,6 +381,7 @@
 	const theme = useThemeStore()
 	const userStore = useUserStore()
 	const { themeClass } = useThemeMode()
+	const { palette, paletteClass, setPalette } = usePalette()
 
 	const userinfo = ref<UserInfo | null>(null)
 	const nextVip = ref<VipBrief | null>(null)
@@ -355,6 +399,7 @@
 	const showCardDegrade = ref<boolean>(false)
 	const showIncomeIntro = ref<boolean>(false)
 	const showShare = ref<boolean>(false)
+	const showPalette = ref<boolean>(false)
 	const posterQrcode = ref<string>('')
 	const loaded = ref<boolean>(false)
 	const statusBarHeight = ref<number>(0)
@@ -392,6 +437,12 @@
 		return Math.max(0, Math.min(100, p))
 	})
 	const isOpenVip = computed<number>(() => theme.mpNum('is_open_vip', 1))
+	/** 签到入口开关：新后端尚未提供 /api/ScoreRecord/* 与 /api/ViewLog/add（404），先收起入口；
+	 *  接口定稿后改 true 恢复（页面 pages/sign/index 与跳转逻辑保留）。 */
+	const SIGN_ENTRY_ENABLED = false
+	/** 积分入口开关（与签到同组接口）：/api/ScoreRecord/getTodayScore、/api/ScoreRecord/findList 新后端未上线（404），
+	 *  先收起「积分」数字、「积分明细」行与 pagesSub/user/sign-detail 入口；接口定稿后改 true 恢复（页面与路由保留）。 */
+	const SCORE_ENTRY_ENABLED = false
 	const isOpenDistri = computed<number>(() => theme.mpNum('is_open_distri', 1))
 	const isVerifyMode = computed<number>(() => theme.mpNum('is_verify_mode', 0))
 	/** 创作类型开关：参考源 starwk/xcwk-server/wxapp/pages/my/index.js:168 默认 writeType=1，
@@ -431,7 +482,7 @@
 
 	// ---- 页面外观与会员文案 ----
 	/** 主题类挂在根节点：明暗两套令牌由 theme-tokens.css 提供，页面不写死颜色 */
-	const pageClass = computed<string>(() => (isPc.value ? 'page-my is-pc ' + themeClass.value : 'page-my ' + themeClass.value))
+	const pageClass = computed<string>(() => (isPc.value ? 'page-my is-pc ' + themeClass.value + ' ' + paletteClass.value : 'page-my ' + themeClass.value + ' ' + paletteClass.value))
 	const pageStyle = computed<string>(() => 'padding-top:' + (statusBarHeight.value + 14) + 'px;')
 	const expireText = computed<string>(() => {
 		const v = String(userinfo.value?.vip_end_time || '')
@@ -444,13 +495,13 @@
 	/** 身份卡会员行：未登录 / 积分玩法 / 未开通 / 会员名 四种文案，替代原 top-block 里三块 vip-block */
 	const memberPlan = computed<string>(() => {
 		if (userId.value <= 0) return '登录后同步会员与订单'
-		if (isOpenVip.value === 0) return '积分惊喜多多，快去获取积分吧'
+		if (isOpenVip.value === 0 && SIGN_ENTRY_ENABLED) return '积分惊喜多多，快去获取积分吧'
 		if (!hasVip.value) return theme.s('txt_my_vip_tips_text', '开通会员，畅享全站素材')
 		return vipName.value
 	})
 	const memberCta = computed<string>(() => {
 		if (userId.value <= 0) return '登录'
-		if (isOpenVip.value === 0) return '立即前往'
+		if (isOpenVip.value === 0 && SIGN_ENTRY_ENABLED) return '立即前往'
 		if (!hasVip.value) return '立即开通'
 		return '续费'
 	})
@@ -481,10 +532,12 @@
 			const t = (r as unknown as Record<string, unknown>)['total_money']
 			spreadMoney.value = String(t || '0.00')
 		}).catch(() => {})
-		getTodayScore().then((r) => {
-			const v = (r as unknown as Record<string, unknown>)['userScore']
-			userScore.value = Number(v || 0)
-		}).catch(() => {})
+		if (SCORE_ENTRY_ENABLED) {
+			getTodayScore().then((r) => {
+				const v = (r as unknown as Record<string, unknown>)['userScore']
+				userScore.value = Number(v || 0)
+			}).catch(() => {})
+		}
 		/* 参考源 starwk/xcwk-server/wxapp/pages/my/index.js:241-246 / :277-281
 		 * 都调 getMiniQrcode 并写入 poster_qrcode；海报与推广链接共用这一个值。
 		 * 后端 MiniProgram.php:44 未配置小程序时返回空串（不抛错），这里保留空串兜底。 */
@@ -530,10 +583,21 @@
 	function gotoSetting(): void {
 		uni.navigateTo({ url: '/pagesSub/user/setting' })
 	}
+	/** 品牌配色模板切换（仅 C 端 UI 偏好，默认 green） */
+	function openPalette(): void {
+		showPalette.value = true
+	}
+	function closePalette(): void {
+		showPalette.value = false
+	}
+	function choosePalette(key: PaletteKey): void {
+		setPalette(key)
+		showPalette.value = false
+	}
 	/** 身份卡右侧按钮：未登录唤起登录、积分玩法去打卡、其余进会员页 */
 	function onMemberCta(): void {
 		if (userId.value <= 0) { showLoginModal.value = true; return }
-		if (isOpenVip.value === 0) { goScore(); return }
+		if (isOpenVip.value === 0) { if (SIGN_ENTRY_ENABLED) goScore(); else goVip(); return }
 		goVip()
 	}
 	function goVip(): void {
@@ -1275,6 +1339,61 @@
 	}
 	.modal-action-txt--primary {
 		color: var(--c-primary);
+	}
+	.pal-list {
+		padding: 8px 20px 20px 20px;
+		flex-direction: column;
+	}
+	.pal-row {
+		flex-direction: row;
+		align-items: center;
+		padding: 12px 0;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--c-line-2);
+	}
+	.pal-row--last {
+		border-bottom-width: 0;
+	}
+	.pal-dot {
+		width: 30px;
+		height: 30px;
+		border-radius: 10px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+	.pal-dot--green {
+		background-color: var(--c-swatch-green);
+	}
+	.pal-dot--red {
+		background-color: var(--c-swatch-red);
+	}
+	.pal-dot--blue {
+		background-color: var(--c-swatch-blue);
+	}
+	.pal-info {
+		flex: 1;
+		flex-direction: column;
+		padding-left: 12px;
+	}
+	.pal-name {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--c-text);
+	}
+	.pal-sub {
+		font-size: 11px;
+		color: var(--c-muted);
+		margin-top: 2px;
+	}
+	.pal-check {
+		font-size: 16px;
+		color: var(--c-primary);
+		opacity: 0;
+	}
+	.pal-check--on {
+		opacity: 1;
 	}
 	.intro-scroll {
 		height: 300px;
