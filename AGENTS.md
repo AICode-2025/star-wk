@@ -54,7 +54,7 @@
 - **后端**：PHP 8.2 + ThinkPHP 8.1.x，新建 `server/`；POC 已通过（ThinkPHP 8.1.4）；若后续 POC 不通过按 D-016 回退 ThinkPHP 6.1.x 并记录证据。旧 `xcwk-server` 只读。
 - **数据库**：MySQL 8，新库 `bxb_v2`（当前 DDL 不启用表前缀，P0-04 待确认），新表不带 `app_id`；迁移用 DDL + `schema_migrations`。
 - **管理后台**：Vue 3 + Vite + TypeScript + Pinia + Element Plus，目录 `admin/`；只调用 `/adminapi`。
-- **C 端**：uni-app x + 蒸汽模式（vapor）+ uni-ui-x + TypeScript + Pinia，目录 `ZWXC-Star/`；vapor-first 且兼容 VDOM；HBuilderX 版本以实际构建环境为准。**保留现有布局与视觉风格，只做新契约/新后端适配**（接口、字段、登录支付平台层封装），不重做视觉风格，不引入与现状不符的新内容模型。
+- **C 端**：uni-app x + 蒸汽模式（vapor）+ uni-ui-x + TypeScript + Pinia，目录 `ZWXC-Star/`；vapor-first 且兼容 VDOM；HBuilderX 版本以实际构建环境为准。**保留现有信息结构与功能入口，只做新契约/新后端适配**（接口、字段、登录支付平台层封装），不引入与现状不符的新内容模型；视觉体系与外观主题以决策台账 D-041 为准（三层令牌 + 白天/夜晚双主题 + 移动端优先硬约束），与本节旧表述冲突时以 D-041 为准。
 - **支付**：微信支付 API v3 + 支付宝，按端路由与分期（D-016）：
   - 阶段 1B：微信小程序微信支付 JSAPI；
   - 阶段 2：H5 微信支付 + 支付宝 WAP；
