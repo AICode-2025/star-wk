@@ -8,10 +8,13 @@ import {
   listMembershipPlans,
   updateMembershipPlan,
 } from '@/api/membership'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   MembershipPlan,
   MembershipPlanCreateRequest,
+  MembershipPlanListQuery,
   MembershipPlanUpdateRequest,
   VipDurationUnit,
 } from '@/types'
@@ -28,9 +31,7 @@ import { apiErrorText, extractFieldErrors, fieldErrorText, type FieldErrors } fr
 const userStore = useUserStore()
 const canManage = computed(() => userStore.hasPermission('membership_plan.manage'))
 
-const loading = ref(false)
-const plans = ref<MembershipPlan[]>([])
-const total = ref(0)
+
 
 const filters = reactive({
   keyword: '',
@@ -82,30 +83,38 @@ function durationText(row: MembershipPlan): string {
   return '—'
 }
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
-    const data = await listMembershipPlans({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      keyword: filters.keyword.trim() || undefined,
-      is_on_sale:
-        filters.isOnSale === '' ? undefined : filters.isOnSale === 'true',
-    })
-    plans.value = data.list
-    total.value = data.total
-  } catch {
-    plans.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
+const {
+  loading,
+  error,
+  list: plans,
+  total,
+  tableEmptyText,
+  load: loadPlans,
+  retry: retryList,
+} = useListState(
+  (query: MembershipPlanListQuery) => listMembershipPlans(query),
+  { emptyText: '暂无 VIP 套餐', errorFallback: '加载 VIP 套餐失败' },
+)
+
+function buildQuery(page = filters.page): MembershipPlanListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    keyword: filters.keyword.trim() || undefined,
+    is_on_sale:
+      filters.isOnSale === '' ? undefined : filters.isOnSale === 'true',
   }
 }
 
+function fetchList(): Promise<void> {
+  return loadPlans(buildQuery())
+}
+
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadPlans(query)
 }
 
 function resetFilters(): void {
@@ -389,7 +398,9 @@ onMounted(() => {
         <el-button @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="plans" row-key="plan_id" empty-text="暂无 VIP 套餐">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="plans" row-key="plan_id" :empty-text="tableEmptyText">
         <el-table-column label="套餐 ID" width="90">
           <template #default="{ row }">
             <span class="mono">{{ row.plan_id }}</span>

@@ -7,10 +7,13 @@ import {
   listReconcileDiffs,
   resolveReconcileDiff,
 } from '@/api/reconcile'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   PaymentProvider,
   ReconcileDiff,
+  ReconcileDiffListQuery,
   ReconcileDiffStatus,
   ReconcileDiffType,
 } from '@/types'
@@ -28,9 +31,7 @@ import { apiErrorText, extractFieldErrors, fieldErrorText, type FieldErrors } fr
 const userStore = useUserStore()
 const canManage = computed(() => userStore.hasPermission('reconcile.manage'))
 
-const loading = ref(false)
-const diffs = ref<ReconcileDiff[]>([])
-const total = ref(0)
+
 
 const filters = reactive({
   provider: '' as PaymentProvider | '',
@@ -62,32 +63,40 @@ function txText(local: string | null | undefined, provider: string | null | unde
   return `本地 ${local || '—'} / 渠道 ${provider || '—'}`
 }
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
-    const data = await listReconcileDiffs({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      provider: filters.provider || undefined,
-      biz_date: filters.bizDate || undefined,
-      diff_type: filters.diffType || undefined,
-      status: filters.status || undefined,
-      order_no: filters.orderNo.trim() || undefined,
-    })
-    diffs.value = data.list
-    total.value = data.total
-  } catch {
-    diffs.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
+const {
+  loading,
+  error,
+  list: diffs,
+  total,
+  tableEmptyText,
+  load: loadDiffs,
+  retry: retryList,
+} = useListState(
+  (query: ReconcileDiffListQuery) => listReconcileDiffs(query),
+  { emptyText: '暂无对账差异', errorFallback: '加载对账差异失败' },
+)
+
+function buildQuery(page = filters.page): ReconcileDiffListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    provider: filters.provider || undefined,
+    biz_date: filters.bizDate || undefined,
+    diff_type: filters.diffType || undefined,
+    status: filters.status || undefined,
+    order_no: filters.orderNo.trim() || undefined,
   }
 }
 
+function fetchList(): Promise<void> {
+  return loadDiffs(buildQuery())
+}
+
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadDiffs(query)
 }
 
 function resetFilters(): void {
@@ -260,7 +269,9 @@ onMounted(() => {
         <el-button @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="diffs" row-key="diff_id" empty-text="暂无对账差异">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="diffs" row-key="diff_id" :empty-text="tableEmptyText">
         <el-table-column label="ID" width="70">
           <template #default="{ row }"><span class="mono">{{ row.diff_id }}</span></template>
         </el-table-column>

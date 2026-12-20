@@ -476,6 +476,9 @@ export const PERMISSION_OPTIONS: { value: import('@/types').PermissionCode; labe
   { value: 'compliance.view', label: '合规查看' },
   { value: 'compliance.manage', label: '合规管理' },
   { value: 'compliance.override', label: '合规灰区放行' },
+  { value: 'topic.view', label: '专题查看' },
+  { value: 'topic.edit', label: '专题编辑' },
+  { value: 'topic.publish', label: '专题发布' },
 ]
 
 /* ===== 小程序可见性（分类/标签/内容继承） ===== */

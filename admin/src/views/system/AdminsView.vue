@@ -4,10 +4,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { createAdmin, listAdmins, updateAdmin } from '@/api/admins'
 import { listAllRoles } from '@/api/roles'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   AccountStatus,
   AdminCreateRequest,
+  AdminListQuery,
   AdminUpdateRequest,
   AdminUser,
   Role,
@@ -19,9 +22,6 @@ import { apiErrorText, extractFieldErrors, fieldErrorText, type FieldErrors } fr
 const userStore = useUserStore()
 const canManage = computed(() => userStore.hasPermission('admin.manage'))
 
-const loading = ref(false)
-const admins = ref<AdminUser[]>([])
-const total = ref(0)
 const roles = ref<Role[]>([])
 const rolesLoadFailed = ref(false)
 
@@ -52,24 +52,31 @@ function roleNames(row: AdminUser): string {
 
 const currentAdminId = computed(() => userStore.admin?.admin_id ?? null)
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
-    const data = await listAdmins({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      keyword: filters.keyword.trim() || undefined,
-      status: filters.status || undefined,
-    })
-    admins.value = data.list
-    total.value = data.total
-  } catch {
-    admins.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
+const {
+  loading,
+  error,
+  list: admins,
+  total,
+  tableEmptyText,
+  load: loadAdmins,
+  retry: retryList,
+} = useListState(
+  (query: AdminListQuery) => listAdmins(query),
+  { emptyText: '暂无管理员', errorFallback: '加载管理员列表失败' },
+)
+
+function buildQuery(page = filters.page): AdminListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    keyword: filters.keyword.trim() || undefined,
+    status: filters.status || undefined,
   }
+}
+
+function fetchList(): Promise<void> {
+  return loadAdmins(buildQuery())
 }
 
 async function fetchRoles(): Promise<void> {
@@ -83,8 +90,9 @@ async function fetchRoles(): Promise<void> {
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadAdmins(query)
 }
 
 function resetFilters(): void {
@@ -293,7 +301,9 @@ onMounted(() => {
         <span class="muted">角色列表加载失败（缺少 role.manage 权限或无角色数据），角色列暂显示角色 ID。</span>
       </div>
 
-      <el-table v-loading="loading" :data="admins" row-key="admin_id" empty-text="暂无管理员">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="admins" row-key="admin_id" :empty-text="tableEmptyText">
         <el-table-column label="ID" width="80">
           <template #default="{ row }">
             <span class="mono">{{ row.admin_id }}</span>

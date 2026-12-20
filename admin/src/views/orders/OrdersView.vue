@@ -9,12 +9,15 @@ import {
   getOrderDetail,
   listOrders,
 } from '@/api/orders'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useListState } from '@/composables/useListState'
 import type {
   Order,
   OrderBizType,
   OrderDetail,
+  OrderListQuery,
   OrderStatus,
   RefundRecord,
 } from '@/types'
@@ -38,9 +41,7 @@ const isMobile = useIsMobile()
 const canManageOrder = computed(() => userStore.hasPermission('order.manage'))
 const canRefund = computed(() => userStore.hasPermission('refund.approve'))
 
-const loading = ref(false)
-const orders = ref<Order[]>([])
-const total = ref(0)
+
 
 const filters = reactive({
   orderNo: '',
@@ -75,44 +76,50 @@ function parsePositiveId(raw: string): number | null {
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-async function fetchList(): Promise<void> {
-  if (filters.userId.trim() && parsePositiveId(filters.userId) === null) {
+const {
+  loading,
+  error,
+  list: orders,
+  total,
+  tableEmptyText,
+  load: loadOrders,
+  retry: retryList,
+} = useListState(
+  (query: OrderListQuery) => listOrders(query),
+  { emptyText: '暂无订单', errorFallback: '加载订单列表失败' },
+)
+
+function buildQuery(page = filters.page): OrderListQuery | null {
+  const rawUserId = filters.userId.trim()
+  const userId = rawUserId ? parsePositiveId(rawUserId) : null
+  if (rawUserId && userId === null) {
     ElMessage.warning('用户 ID 必须为正整数')
-    return
+    return null
   }
-  loading.value = true
-  try {
-    const userId = filters.userId.trim() ? parsePositiveId(filters.userId) : null
-    const createdFrom = filters.dateRange?.[0] || undefined
-    const createdTo = filters.dateRange?.[1] || undefined
-    const data = await listOrders({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      order_no: filters.orderNo.trim() || undefined,
-      user_id: userId ?? undefined,
-      biz_type: filters.bizType || undefined,
-      status: filters.status || undefined,
-      created_from: createdFrom,
-      created_to: createdTo,
-    })
-    orders.value = data.list
-    total.value = data.total
-  } catch {
-    orders.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    order_no: filters.orderNo.trim() || undefined,
+    user_id: userId ?? undefined,
+    biz_type: filters.bizType || undefined,
+    status: filters.status || undefined,
+    created_from: filters.dateRange?.[0] || undefined,
+    created_to: filters.dateRange?.[1] || undefined,
   }
 }
 
+function fetchList(): Promise<void> {
+  const query = buildQuery()
+  if (!query) return Promise.resolve()
+  return loadOrders(query)
+}
+
 function applyFilters(): void {
-  if (filters.userId.trim() && parsePositiveId(filters.userId) === null) {
-    ElMessage.warning('用户 ID 必须为正整数')
-    return
-  }
+  const query = buildQuery(1)
+  if (!query) return
   filters.page = 1
-  void fetchList()
+  void loadOrders(query)
 }
 
 function resetFilters(): void {
@@ -397,7 +404,9 @@ onMounted(() => {
         </div>
       </div>
 
-      <el-table v-loading="loading" :data="orders" row-key="order_id" empty-text="暂无订单">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="orders" row-key="order_id" :empty-text="tableEmptyText">
         <el-table-column label="订单号" min-width="190">
           <template #default="{ row }">
             <span class="mono">{{ row.order_no }}</span>
