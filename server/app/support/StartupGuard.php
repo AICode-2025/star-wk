@@ -22,28 +22,11 @@ class StartupGuard extends Service
             return;
         }
 
-        if ($this->readBoolEnv('PAYMENT_MOCK_ENABLED')) {
+        if (filter_var(env('PAYMENT_MOCK_ENABLED', false), FILTER_VALIDATE_BOOL)) {
             throw new \RuntimeException('生产环境禁止开启 PAYMENT_MOCK_ENABLED=true，请关闭后重启');
         }
-        if ($this->readBoolEnv('WECHAT_MINI_MOCK')) {
+        if (filter_var(env('WECHAT_MINI_MOCK', false), FILTER_VALIDATE_BOOL)) {
             throw new \RuntimeException('生产环境禁止开启 WECHAT_MINI_MOCK=true，请关闭后重启');
         }
-    }
-
-    private function readBoolEnv(string $name): bool
-    {
-        // 先读进程环境变量再回落到 config/.env：ThinkPHP 的 .env 会覆盖进程环境变量，而真实部署靠环境变量注入，必须进程环境变量优先
-        $raw = getenv($name);
-        if ($raw === false) {
-            $raw = env($name, false);
-        }
-        if (is_bool($raw)) {
-            return $raw;
-        }
-        $value = strtolower(trim((string) $raw));
-        if ($value === '') {
-            return false;
-        }
-        return in_array($value, ['1', 'true', 'on', 'yes'], true);
     }
 }
