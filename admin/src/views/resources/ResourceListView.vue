@@ -141,8 +141,8 @@ const {
   {
     emptyText: '暂无资源',
     errorFallback: '加载资源列表失败',
-    onSuccess: (_data, [query]) => {
-      if (typeof query.page === 'number') filters.page = query.page
+    onSuccess: (data) => {
+      if (typeof data.page === 'number' && data.page !== filters.page) filters.page = data.page
       tableRef.value?.clearSelection()
       selectedResources.value = []
     },
@@ -150,6 +150,7 @@ const {
 )
 
 function fetchList(page = 1): Promise<void> {
+  filters.page = page
   return loadResources(buildQuery(page))
 }
 

@@ -39,20 +39,22 @@ export function useListState<T, A extends unknown[] = []>(
     const seq = ++requestSeq
     lastArgs = args
     loading.value = true
+    let data: ListResponse<T> | null = null
     try {
-      const data = await fetcher(...args)
-      if (seq !== requestSeq) return
-      list.value = data.list
-      total.value = data.total
-      loaded.value = true
-      error.value = ''
-      options.onSuccess?.(data, args)
+      data = await fetcher(...args)
     } catch (err) {
       if (seq !== requestSeq) return
       error.value = apiErrorText(err, options.errorFallback ?? '列表加载失败')
+      return
     } finally {
       if (seq === requestSeq) loading.value = false
     }
+    if (seq !== requestSeq || !data) return
+    list.value = data.list
+    total.value = data.total
+    loaded.value = true
+    error.value = ''
+    options.onSuccess?.(data, args)
   }
 
   /** 重试最近一次查询（沿用最近一次查询参数） */
