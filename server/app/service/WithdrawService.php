@@ -78,10 +78,6 @@ class WithdrawService
             InputValidator::failField('amount_cents', '提现金额低于最低提现额');
         }
         $feeBps = max(0, min(10000, $this->intSetting('withdraw_fee_bps', (int) config('withdraw.fee_bps', 500))));
-        $availableCents = $this->availableBalanceCents($userId);
-        if ($amountCents > $availableCents) {
-            InputValidator::failField('amount_cents', '可提现余额不足');
-        }
 
         $feeCents = intdiv($amountCents * $feeBps, 10000);
         $actualCents = $amountCents - $feeCents;
@@ -91,7 +87,33 @@ class WithdrawService
 
         $now = date('Y-m-d H:i:s');
         $withdrawNo = $this->generateNo((string) config('withdraw.withdraw_no_prefix', 'WD'));
+        Db::startTrans();
         try {
+            // 并发防超额：以 user 行作为用户资金账户锚点加行锁，串行化同一用户的提现申请；
+            // 余额校验与插入 withdraw_apply 在同一事务内完成（先锁后读，保证读到前序已提交扣减）。
+            $account = Db::table('user')->where('user_id', $userId)->lock(true)->find();
+            if ($account === null) {
+                throw new BusinessException(404, 40401, '用户不存在');
+            }
+            // 拿到 user 行锁后先复查幂等键：同键并发重试直接返回既有记录，避免先报「余额不足」
+            if ($key !== null && $requestHash !== '') {
+                $existing = Db::table('withdraw_apply')
+                    ->where('user_id', $userId)
+                    ->where('idempotency_key', $key)
+                    ->find();
+                if ($existing !== null) {
+                    if (!hash_equals((string) $existing['request_hash'], $requestHash)) {
+                        throw new BusinessException(409, 40901, 'Idempotency-Key 冲突：请求体不一致');
+                    }
+                    Db::commit();
+                    return $this->format($existing);
+                }
+            }
+            $availableCents = $this->availableBalanceCents($userId);
+            if ($amountCents > $availableCents) {
+                InputValidator::failField('amount_cents', '可提现余额不足');
+            }
+
             $withdrawId = (int) Db::table('withdraw_apply')->insertGetId([
                 'withdraw_no'     => $withdrawNo,
                 'user_id'         => $userId,
@@ -114,7 +136,9 @@ class WithdrawService
                 'created_at'      => $now,
                 'updated_at'      => $now,
             ]);
+            Db::commit();
         } catch (\Throwable $e) {
+            Db::rollback();
             if ($key !== null && $requestHash !== '' && $this->isDuplicateKey($e)) {
                 $existing = Db::table('withdraw_apply')
                     ->where('user_id', $userId)

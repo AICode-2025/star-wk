@@ -70,6 +70,11 @@ class WechatPayClient implements PaymentProvider
 
     public function isMockAllowed(): bool
     {
+        $appEnv = strtolower(trim((string) env('APP_ENV', 'local')));
+        if (in_array($appEnv, ['production', 'prod'], true)) {
+            return false;
+        }
+
         return (bool) config('payment.mock_enabled', false);
     }
 
