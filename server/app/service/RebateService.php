@@ -118,6 +118,25 @@ class RebateService
             return ['reversed' => 0, 'reversed_cents' => 0];
         }
 
+        // 对受益人 user 行按 id 升序加锁，与提现申请（同样锁 user 行）互斥，
+        // 避免退款冲正与提现余额快照并发导致超额预留。
+        $beneficiaryIds = [];
+        foreach ($rows as $row) {
+            $beneficiaryId = (int) ($row['beneficiary_user_id'] ?? 0);
+            if ($beneficiaryId > 0) {
+                $beneficiaryIds[$beneficiaryId] = $beneficiaryId;
+            }
+        }
+        if ($beneficiaryIds !== []) {
+            $beneficiaryIds = array_values($beneficiaryIds);
+            sort($beneficiaryIds);
+            Db::table('user')
+                ->whereIn('user_id', $beneficiaryIds)
+                ->order('user_id', 'asc')
+                ->lock(true)
+                ->select();
+        }
+
         $now = date('Y-m-d H:i:s');
         $reversed = 0;
         $reversedCents = 0;

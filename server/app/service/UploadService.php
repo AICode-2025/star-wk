@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace app\service;
 
 use app\exception\BusinessException;
+use app\storage\CosObjectInspector;
 use app\support\InputValidator;
 use Qcloud\Cos\Client;
 use think\facade\Cache;
@@ -22,9 +23,11 @@ class UploadService
     public const PROVIDER_ENUM = ['cos', 'local'];
 
     private array $config;
+    private ?CosObjectInspector $cosInspector;
 
-    public function __construct(?array $config = null)
+    public function __construct(?array $config = null, ?CosObjectInspector $cosInspector = null)
     {
+        $this->cosInspector = $cosInspector;
         $base = config('upload');
         $base = is_array($base) ? $base : [];
         $merged = $config === null ? $base : array_replace_recursive($base, $config);
@@ -102,13 +105,18 @@ class UploadService
             ];
         }
 
-        $uploadUrl = $this->presignCosPut($storageKey, $contentType, $expireSeconds);
+        $cosHeaders = ['Content-Type' => $contentType];
+        if ($checksum !== null && $checksum !== '') {
+            // 回调只做 headObject，不下载原件；客户端 PUT 时必须带上该元数据供回调核对 SHA-256
+            $cosHeaders['x-cos-meta-sha256'] = $checksum;
+        }
+        $uploadUrl = $this->presignCosPut($storageKey, $contentType, $expireSeconds, $checksum);
 
         return [
             'provider'    => 'cos',
             'upload_url'  => $uploadUrl,
             'method'      => 'PUT',
-            'headers'     => ['Content-Type' => $contentType],
+            'headers'     => $cosHeaders,
             'storage_key' => $storageKey,
             'expire_at'   => $expireAt,
         ];
@@ -292,7 +300,9 @@ class UploadService
                 InputValidator::failField('checksum_sha256', '回调校验和与本地文件实际不一致');
             }
         }
-        // provider=cos：仅做签名预分配信息与回调值一致性校验；对象存储实际 headObject 校验待真实桶接入。
+        if ($provider === 'cos') {
+            $this->verifyCosObjectOrFail($storageKey, $sizeBytes, $checksum, $pending, $context);
+        }
 
         $dedupHit = (int) Db::table('resource_asset')
             ->where('checksum_sha256', $checksum)
@@ -422,6 +432,103 @@ class UploadService
         ];
     }
 
+    /**
+     * COS 回调强校验：未配置桶硬拒绝；headObject 校验对象存在、ContentLength、SHA-256 一致。
+     * 任一失败：upload_record 置 failed + 写审计 upload.callback(status=failed)，再抛业务异常。
+     *
+     * @param array<string, mixed> $pending
+     * @param array<string, mixed> $context
+     */
+    private function verifyCosObjectOrFail(
+        string $storageKey,
+        int $sizeBytes,
+        string $checksum,
+        array $pending,
+        array $context
+    ): void {
+        $cosConfig = is_array($this->config['cos'] ?? null) ? $this->config['cos'] : [];
+        $inspector = $this->cosInspector ?? new CosObjectInspector($cosConfig);
+        $verification = $inspector->verify($storageKey, $sizeBytes, $checksum);
+        if (empty($verification['ok'])) {
+            $field = $verification['field'] ?? null;
+            $this->failCosCallback(
+                $storageKey,
+                $pending,
+                $context,
+                (string) ($verification['reason'] ?? 'cos_verify_failed'),
+                (string) ($verification['message'] ?? '对象存储校验失败'),
+                (int) ($verification['http_status'] ?? 500),
+                (int) ($verification['biz_code'] ?? 50001),
+                is_string($field) && $field !== '' ? $field : null
+            );
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $pending
+     * @param array<string, mixed> $context
+     */
+    private function failCosCallback(
+        string $storageKey,
+        array $pending,
+        array $context,
+        string $reason,
+        string $message,
+        int $httpStatus,
+        int $bizCode,
+        ?string $field = null
+    ): never {
+        $now = date('Y-m-d H:i:s');
+        $adminId = $this->adminIdOf($context);
+        $existing = $this->findUploadRecord($storageKey);
+        $before = $existing !== null ? ['status' => (string) ($existing['status'] ?? '')] : null;
+        if ($existing !== null) {
+            Db::table('upload_record')
+                ->where('upload_id', (int) $existing['upload_id'])
+                ->update(['status' => 'failed', 'updated_at' => $now]);
+        } else {
+            try {
+                Db::table('upload_record')->insert([
+                    'storage_key'      => $storageKey,
+                    'storage_provider' => 'cos',
+                    'mime_type'        => $this->normalizeMime((string) ($pending['content_type'] ?? '')),
+                    'size_bytes'       => (int) ($pending['size_bytes'] ?? 0),
+                    'checksum_sha256'  => (string) ($pending['checksum_sha256'] ?? ''),
+                    'original_name'    => (string) ($pending['filename'] ?? ''),
+                    'status'           => 'failed',
+                    'uploaded_by'      => $adminId,
+                    'callback_at'      => null,
+                    'created_at'       => $now,
+                    'updated_at'       => $now,
+                ]);
+            } catch (\Throwable $e) {
+                Db::table('upload_record')
+                    ->where('storage_key', $storageKey)
+                    ->update(['status' => 'failed', 'updated_at' => $now]);
+            }
+        }
+        (new AuditService())->write(
+            $adminId,
+            'upload.callback',
+            'upload',
+            $storageKey,
+            $before,
+            [
+                'storage_key'     => $storageKey,
+                'provider'        => 'cos',
+                'status'          => 'failed',
+                'reason'          => $reason,
+                'error'           => $message,
+                'size_bytes'      => (int) ($pending['size_bytes'] ?? 0),
+                'checksum_sha256' => (string) ($pending['checksum_sha256'] ?? ''),
+            ]
+        );
+        if ($field !== null) {
+            InputValidator::failField($field, $message, $bizCode);
+        }
+        throw new BusinessException($httpStatus, $bizCode, $message);
+    }
+
     private function findUploadRecord(string $storageKey): ?array
     {
         try {
@@ -473,8 +580,12 @@ class UploadService
             && (string) ($this->config['storage_driver'] ?? 'local') === 'local';
     }
 
-    private function presignCosPut(string $storageKey, string $contentType, int $expireSeconds): string
-    {
+    private function presignCosPut(
+        string $storageKey,
+        string $contentType,
+        int $expireSeconds,
+        ?string $checksum = null
+    ): string {
         $cos = is_array($this->config['cos'] ?? null) ? $this->config['cos'] : [];
         $region = trim((string) ($cos['region'] ?? ''));
         $bucket = trim((string) ($cos['bucket'] ?? ''));
@@ -482,6 +593,18 @@ class UploadService
         $secretKey = trim((string) ($cos['secret_key'] ?? ''));
         if ($region === '' || $bucket === '' || $secretId === '' || $secretKey === '') {
             throw new BusinessException(500, 50000, '对象存储配置不完整');
+        }
+
+        $putArgs = [
+            'Bucket'      => $bucket,
+            'Key'         => $storageKey,
+            'ContentType' => $contentType,
+            // cos-sdk-v5 的 PutObject 定义中 Body 为必填（仅预签名不发送请求体，传空串占位）
+            'Body'        => '',
+        ];
+        if ($checksum !== null && $checksum !== '') {
+            // SDK v2.6.17 的 getPresignedUrl 仅 3 个参数；Metadata 由 SDK 转成 x-cos-meta-sha256 并纳入签名
+            $putArgs['Metadata'] = ['sha256' => $checksum];
         }
 
         try {
@@ -494,13 +617,11 @@ class UploadService
                 'timeout'     => 10,
                 'timezone'    => 'Asia/Shanghai',
             ]);
-            // cos-sdk-v5 的 PutObject 定义中 Body 为必填（仅预签名不发送请求体，传空串占位）
-            $uri = $client->getPresignedUrl('PutObject', [
-                'Bucket'      => $bucket,
-                'Key'         => $storageKey,
-                'ContentType' => $contentType,
-                'Body'        => '',
-            ], '+' . max(1, $expireSeconds) . ' seconds');
+            $uri = $client->getPresignedUrl(
+                'PutObject',
+                $putArgs,
+                '+' . max(1, $expireSeconds) . ' seconds'
+            );
 
             return (string) $uri;
         } catch (BusinessException $e) {
