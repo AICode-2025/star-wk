@@ -1,1276 +1,453 @@
 <template>
-
-		<!-- 我的收藏：等价参考源 userPage/myFav.wxml（169 行）+ myFav.wxss（466 行）
-	     结构：顶部提示条（u-alert warning）→ 空态 / 瀑布双列素材卡 + loadmore
-	           → 解锁方式弹层（7 个分支）→ 回到顶部 → 登录弹窗 → 长按操作表 → 删除确认弹窗 -->
-	
-<pc-shell :nav-back="true">
-<view :class="{ 'is-pc': isPc }" class="page-subscribe">
-		<view v-if="alertVisible" class="alert">
-			<view class="alert__content">
-				<text class="alert__desc">提示:长按下方素材卡片删除收藏</text>
-			</view>
-			<view class="alert__close" @click="alertVisible = false">
-				<ui-icon name="close" :size="14" color="#f9ae3d"></ui-icon>
-			</view>
-		</view>
-
-		<view v-if="rows.length === 0" class="no-subscribe">
-			<ui-empty text="您尚未收藏任何素材哦" />
-		</view>
-		<view v-else class="subscribe-sucai-list">
-			<view class="list">
-				<view
-					v-for="item in rows"
-					:key="item.id"
-					class="item"
-					:style="item.heightStyle"
-					@click="goSucai(item.id)"
-					@longpress="showDelete(item.index)"
-				>
-					<view class="cover">
-						<image class="cover__img" :src="item.cover" mode="aspectFill" />
-						<view class="view-count">
-							<ui-icon name="eye" :size="12" color="#b5b5b5"></ui-icon>
-							<text class="view-count__num">{{ item.viewCountText }}</text>
-						</view>
-						<view v-if="item.isTop" class="top" :style="topStyle">
-							<text class="top__txt" :style="topTxtStyle">{{ suggestText }}</text>
-						</view>
+	<!-- 我的收藏：数据源 GET /favorites（openapi.yaml），支持分页加载、单条删除、二次确认清空；
+	     不可见内容（available=false）保留 title_snapshot 占位展示。 -->
+	<pc-shell :nav-back="true">
+		<view class="behavior-page v3-tokens" :class="[themeClass, paletteClass, isPc ? 'behavior-page--pc' : '']">
+			<view class="behavior-wrap" :class="isPc ? 'behavior-wrap--pc' : ''">
+				<view class="behavior-head">
+					<view class="behavior-head-main">
+						<text class="behavior-kicker">STAR LIBRARY · FAVORITES</text>
+						<text class="behavior-title">我的收藏</text>
+						<text class="behavior-sub">共 {{ total }} 条</text>
 					</view>
-					<view class="content">
-						<view class="row1">
-							<view class="row1__left">
-								<image class="author-avatar" :src="item.authorAvatar" mode="aspectFill" />
-								<view class="author-name-box">
-									<text class="author-name">{{ item.authorName }}</text>
+					<view
+						v-if="rows.length > 0"
+						class="behavior-clear"
+						:class="clearing ? 'behavior-clear--busy' : ''"
+						hover-class="behavior-clear--press"
+						@click="confirmClear"
+					>
+						<ui-icon name="trash" :size="13" customClass="behavior-clear-icon" />
+						<text class="behavior-clear-txt">{{ clearing ? '清空中…' : '清空' }}</text>
+					</view>
+				</view>
+
+				<view class="behavior-panel">
+					<view v-if="loading && rows.length === 0" class="behavior-state">
+						<ui-skeleton :rows="6" />
+					</view>
+					<view v-else-if="errorText !== '' && rows.length === 0" class="behavior-state">
+						<ui-error :text="errorText" @retry="reload" />
+					</view>
+					<view v-else-if="rows.length === 0" class="behavior-state">
+						<ui-empty mode="favor" text="您尚未收藏任何内容哦" />
+					</view>
+					<view v-else class="behavior-list">
+						<view
+							v-for="item in rows"
+							:key="item.favorite_id"
+							class="behavior-item"
+							:class="item.available ? '' : 'behavior-item--off'"
+							hover-class="behavior-item--press"
+							@click="openItem(item)"
+						>
+							<view class="behavior-item-main">
+								<view class="behavior-item-top">
+									<view class="behavior-tag">
+										<text class="behavior-tag-txt">{{ contentTypeLabel(item.content_type) }}</text>
+									</view>
+									<text class="behavior-time">{{ formatDate(item.created_at) }}</text>
+								</view>
+								<text class="behavior-item-title">{{ titleOf(item) }}</text>
+								<text v-if="summaryOf(item) !== ''" class="behavior-item-desc">{{ summaryOf(item) }}</text>
+								<view v-if="!item.available" class="behavior-off-box">
+									<ui-icon name="info" :size="12" customClass="behavior-off-icon" />
+									<text class="behavior-off-txt">内容已下架或当前不可见</text>
 								</view>
 							</view>
-							<view class="type-icon">
-								<text class="type-icon__txt">{{ item.typeName }}</text>
-							</view>
-						</view>
-						<view class="simple-content">
-							<text class="simple-content__txt">{{ item.content }}</text>
-						</view>
-						<view v-if="item.showPriceRow" class="row3">
-							<view class="price-group">
-								<text v-if="item.showYen" class="price-yen" :style="priceColorStyle">¥</text>
-								<text class="price-main" :style="priceColorStyle">{{ item.mainPrice }}</text>
-								<text v-if="item.showScore" class="price-score" :style="priceColorStyle">积分</text>
-								<text v-if="item.showVirtual" class="price-virtual">{{ item.virtualPrice }}</text>
+							<view
+								class="behavior-del"
+								:class="deletingId === item.favorite_id ? 'behavior-del--busy' : ''"
+								@click.stop="onDelete(item)"
+							>
+								<text class="behavior-del-txt">{{ deletingId === item.favorite_id ? '删除中' : '删除' }}</text>
 							</view>
 						</view>
 					</view>
-				</view>
-			</view>
-			<view class="loadmore">
-				<ui-loadmore :status="status" :icon="true" :line="true" loadingText="努力加载中,先喝杯茶" />
-			</view>
-		</view>
-
-		<ui-back-top />
-
-		<userlogin :show="showLoginModal" @update:show="showLoginModal = $event"></userlogin>
-
-		<!-- 长按操作表（参考源 u-action-sheet title=操作） -->
-		<view v-if="showDeleteAction" class="sheet-wrap">
-			<view class="sheet-overlay" @click="closeDelete"></view>
-			<view class="sheet">
-				<view class="sheet__header">
-					<text class="sheet__header-txt">操作</text>
-				</view>
-				<view class="sheet__item" @click="selectDelete">
-					<text class="sheet__item-name">删除</text>
-					<text class="sheet__item-subname">删除该收藏</text>
-				</view>
-				<view class="sheet__cancel" @click="closeDelete">
-					<text class="sheet__cancel-txt">取消</text>
-				</view>
-			</view>
-		</view>
-
-		<!-- 删除确认弹窗（参考源 u-modal 提示 / 是否删除该收藏？） -->
-		<view v-if="showDeleteModal" class="modal-mask">
-			<view class="modal">
-				<text class="modal__title">提示</text>
-				<view class="modal__content">
-					<text class="modal__text">是否删除该收藏？</text>
-				</view>
-				<view class="modal__btns">
-					<view class="modal__btn modal__btn--left" @click="showDeleteModal = false">
-						<text class="modal__btn-txt">否</text>
-					</view>
-					<view class="modal__btn" @click="deleteHandle">
-						<text class="modal__btn-txt modal__btn-txt--confirm">是</text>
+					<view v-if="rows.length > 0" class="behavior-loadmore">
+						<ui-loadmore :status="loadStatus" :icon="true" :line="true" @loadmore="loadMore" />
 					</view>
 				</view>
 			</view>
 		</view>
-
-		<!-- 解锁方式弹层（参考源 u-popup mode=bottom round=10 closeable） -->
-		<view v-if="showPay" class="popup-wrap">
-			<view class="popup-overlay" @click="showPay = false"></view>
-			<view class="popup">
-				<view class="pay-block">
-					<view class="pay-block__title">
-						<text class="pay-block__title-txt">请选择一种解锁方式</text>
-						<view class="pay-block__close" @click="showPay = false">
-							<ui-icon name="close" :size="18" color="#909399"></ui-icon>
-						</view>
-					</view>
-
-					<!-- ① 支付解锁 -->
-					<view v-if="payWechatShow" class="pay-block__item">
-						<view class="badge-text">
-							<text class="badge-text__txt">支付方式</text>
-						</view>
-						<view class="item-text">
-							<image class="item-icon" src="/static/icon/unlock/wechatpay.png" mode="aspectFit" />
-							<text class="item-text__main">{{ payWechatText }}</text>
-						</view>
-						<view class="operation-btn" :style="opBtnStyle" @click="onPayPick('wechat')">
-							<text class="operation-btn__txt" :style="opBtnTxtStyle">解锁</text>
-						</view>
-					</view>
-
-					<!-- ② 会员额度解锁 -->
-					<view v-if="payVipTimesShow" class="pay-block__item">
-						<view class="badge-text">
-							<text class="badge-text__txt">会员特权</text>
-						</view>
-						<view class="item-text">
-							<image class="item-icon" src="/static/icon/unlock/vip.png" mode="aspectFit" />
-							<text class="item-text__main">{{ payVipTimesText }}</text>
-						</view>
-						<view class="operation-btn" :style="opBtnStyle" @click="onPayPick('vip')">
-							<text class="operation-btn__txt" :style="opBtnTxtStyle">解锁</text>
-						</view>
-					</view>
-
-					<!-- ③ 开通会员免费解锁 -->
-					<view v-if="payOpenVipShow" class="pay-block__item">
-						<view class="badge-text">
-							<text class="badge-text__txt">会员方式</text>
-						</view>
-						<view class="item-text">
-							<image class="item-icon" src="/static/icon/unlock/vip.png" mode="aspectFit" />
-							<text class="item-text__main">开通会员免费解锁</text>
-						</view>
-						<view class="operation-btn" :style="opBtnStyle" @click="onPayPick('openvip')">
-							<text class="operation-btn__txt" :style="opBtnTxtStyle">开通</text>
-						</view>
-					</view>
-
-					<!-- ④ 积分解锁 -->
-					<view v-if="payScoreShow" class="pay-block__item">
-						<view class="badge-text">
-							<text class="badge-text__txt">积分方式</text>
-						</view>
-						<view class="item-text">
-							<image class="item-icon" src="/static/icon/unlock/score.png" mode="aspectFit" />
-							<text class="item-text__main">{{ payScoreText }}</text>
-						</view>
-						<view class="operation-btn" :style="opBtnStyle" @click="onPayPick('score')">
-							<text class="operation-btn__txt" :style="opBtnTxtStyle">解锁</text>
-						</view>
-					</view>
-
-					<!-- ⑤ 观看视频解锁 -->
-					<view v-if="payVideoShow" class="pay-block__item">
-						<view class="badge-text">
-							<text class="badge-text__txt">任务方式</text>
-						</view>
-						<view class="item-text">
-							<image class="item-icon" src="/static/icon/unlock/video.png" mode="aspectFit" />
-							<text class="item-text__main">观看视频激励广告</text>
-						</view>
-						<view v-if="videoLeft" class="operation-btn" :style="opBtnStyle" @click="onPayPick('video')">
-							<text class="operation-btn__txt" :style="opBtnTxtStyle">观看</text>
-						</view>
-						<view v-else class="operation-border-btn">
-							<text class="operation-border-btn__txt">已用完</text>
-						</view>
-					</view>
-
-					<!-- ⑥ 邀请好友助力 -->
-					<view v-if="payInviteShow" class="pay-block__item">
-						<view class="badge-text">
-							<text class="badge-text__txt">任务方式</text>
-						</view>
-						<view class="item-text">
-							<image class="item-icon" src="/static/icon/unlock/invite.png" mode="aspectFit" />
-							<text class="item-text__main">邀请好友助力</text>
-							<text class="item-text__memo">( {{ inviteCount }} / {{ payInviteNum }} )</text>
-						</view>
-						<view class="operation-no-btn">
-							<view class="share-btn" @click="onPayPick('invite')">
-								<text class="share-btn__txt">邀请</text>
-							</view>
-						</view>
-					</view>
-
-					<!-- ⑦ 视频 + 邀请双任务合并卡 -->
-					<view v-if="payBothShow" class="pay-block__item-column">
-						<view class="task-row1">
-							<view class="task-row1__left">
-								<image class="task-icon" src="/static/icon/unlock/video.png" mode="aspectFit" />
-								<text class="task-row1__txt">观看视频激励广告</text>
-							</view>
-							<view v-if="videoLeft" class="operation-btn" :style="opBtnStyle" @click="onPayPick('video')">
-								<text class="operation-btn__txt" :style="opBtnTxtStyle">观看</text>
-							</view>
-							<view v-else class="operation-border-btn">
-								<text class="operation-border-btn__txt">已用完</text>
-							</view>
-						</view>
-						<view class="task-row2">
-							<view class="task-row2__left">
-								<image class="task-icon" src="/static/icon/unlock/invite.png" mode="aspectFit" />
-								<text class="task-row2__txt">邀请好友助力</text>
-								<text class="task-row2__memo">( {{ inviteCount }} / {{ payInviteNum }} )</text>
-							</view>
-							<view class="operation-no-btn">
-								<view class="share-btn" @click="onPayPick('invite')">
-									<text class="share-btn__txt">邀请</text>
-								</view>
-							</view>
-						</view>
-						<view class="badge-text">
-							<text class="badge-text__txt">任务方式</text>
-						</view>
-						<view class="task-tag" :style="taskTagStyle">
-							<text class="task-tag__txt" :style="taskTagTxtStyle">{{ taskTagText }}</text>
-						</view>
-					</view>
-				</view>
-			</view>
-		</view>
-
-		<!-- 参照 userPage/myFav.wxml:168 的 sucai-vip-tips（解锁提示弹窗） -->
-		<ui-vip-tips
-			:isShow="showSucaiVipTips"
-			:vipNames="sucaiVipNames"
-			@update:isShow="closeVipTips"
-		></ui-vip-tips>
-</view>
-</pc-shell></template>
+	</pc-shell>
+</template>
 
 <script setup lang="ts">
-	import { usePc } from '../../common/usePc'
+	import { ref } from 'vue'
+	import { onLoad, onShow, onReachBottom, onPullDownRefresh } from '@dcloudio/uni-app'
 	import PcShell from '../../components/pc-shell.uvue'
-	const { isPc } = usePc()
-
-	import { ref, computed } from 'vue'
-	import { onLoad, onReachBottom, onShow } from '@dcloudio/uni-app'
 	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
 	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
-	import UiBackTop from '../../components/ui-back-top/ui-back-top.uvue'
-	import UiVipTips from '../../components/ui-vip-tips/ui-vip-tips.uvue'
-	import Userlogin from '../../components/userlogin/userlogin.uvue'
-	import { useThemeStore, assetUrl } from '../../stores/theme'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import { usePc } from '../../common/usePc'
+	import { useThemeMode } from '../../platform/theme-mode'
+	import { usePalette } from '../../platform/palette'
 	import { useUserStore } from '../../stores/user'
-	import { findFavList, deleteFav } from '../../api/userFav'
-	import { getTodayUnlock, addVipUnlock } from '../../api/vipUnlock'
-	import { getUserDayHelpCount } from '../../api/inviteRecord'
-	import { getDayVideoFinishCount, createTaskRecord, finishVideoTask } from '../../api/taskRecord'
-	import { createSucaiOrder } from '../../api/sucaiOrder'
-	import { createScoreOrder } from '../../api/scoreOrder'
-	import { getVipList } from '../../api/vip'
-	import { parseImages, subNickname } from '../../common/sucaiView'
-	import { formatNumber, htmlToText } from '../../common/format'
-	import { pay, toPayParams } from '../../platform/pay'
-	import type { SucaiItem } from '../../types/models'
+	import { listFavorites, removeFavorite, clearFavorites } from '../../api/favorites'
+	import { apiErrorMessage, isAuthError } from '../../common/errorMap'
+	import { contentTypeLabel, openBehaviorContent } from '../../common/behavior'
+	import { formatDate } from '../../common/format'
+	import type { Favorite } from '../../types/behavior'
 
-	/** 参考源 myFav.js:data.limit = 10 */
-	const LIMIT = 10
+	const PAGE_SIZE = 10
 
-	const theme = useThemeStore()
+	const { isPc } = usePc()
+	const { themeClass } = useThemeMode()
+	const { paletteClass } = usePalette()
 	const userStore = useUserStore()
 
-	interface FavCard {
-		index: number
-		id: number
-		cover: string
-		viewCountText: string
-		isTop: boolean
-		authorAvatar: string
-		authorName: string
-		typeName: string
-		content: string
-		heightStyle: string
-		showPriceRow: boolean
-		showYen: boolean
-		mainPrice: string
-		showScore: boolean
-		showVirtual: boolean
-		virtualPrice: string
-	}
-
-	const list = ref<SucaiItem[]>([])
+	const rows = ref<Favorite[]>([])
+	const total = ref<number>(0)
 	const page = ref<number>(1)
-	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
 	const loading = ref<boolean>(false)
-	const loaded = ref<boolean>(false)
+	const loadStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const errorText = ref<string>('')
+	const clearing = ref<boolean>(false)
+	const deletingId = ref<number>(0)
+	let requestSeq = 0
+	let appeared = false
 
-	const alertVisible = ref<boolean>(true)
-	const showLoginModal = ref<boolean>(false)
-	const showDeleteAction = ref<boolean>(false)
-	const showDeleteModal = ref<boolean>(false)
-	const currentIndex = ref<number>(-1)
-
-	const showPay = ref<boolean>(false)
-	/** 参照 showSucaiVipTips / sucaiVipContent：会员专属资源提示弹窗状态 */
-	const showSucaiVipTips = ref<boolean>(false)
-	const sucaiVipNames = ref<string[]>([])
-	/** 参照 getVipListByIds：按资源 vip_id 过滤会员等级名 */
-	const vipListCache = ref<Array<{ vip_id: number; vip_name?: string }>>([])
-	/** 参照 isInArray */
-	function isInArray(userVipId: string, ids: string[]): boolean {
-		const u = String(userVipId || '').trim()
-		if (!u) return false
-		return ids.some(x => String(x) === u)
-	}
-	/** 参照 myFav.js:363-368：命中会员等级返回 true；否则弹「解锁提示」返回 false */
-	function checkVipUnlock(item: SucaiItem): boolean {
-		const raw = item as unknown as Record<string, unknown>
-		const vipIds = String(raw.vip_id || '')
-		if (!vipIds) return true
-		const ids = vipIds.split(',').map(x => x.trim()).filter(x => x !== '')
-		if (ids.length === 0) return true
-		const info = userStore.userinfo
-		const userVipId = info ? String(info.vip_id || '') : ''
-		if (userVipId && isInArray(userVipId, ids)) return true
-		sucaiVipNames.value = vipListCache.value
-			.filter(v => ids.indexOf(String(v.vip_id)) >= 0)
-			.map(v => String(v.vip_name || ''))
-			.filter(n => n !== '')
-		showSucaiVipTips.value = true
-		return false
-	}
-	function closeVipTips(): void { showSucaiVipTips.value = false }
-	/** 参照 loadVipList：会员等级名用于提示弹窗展示 */
-	function loadVipList(): Promise<void> {
-		return getVipList().then(res => {
-			const list = (res && res.data) || []
-			vipListCache.value = list.map(v => ({ vip_id: Number(v.vip_id || 0), vip_name: v.vip_name }))
-		}).catch(() => {
-			vipListCache.value = []
-		})
-	}
-	/** onShow 首帧由 onLoad 承担，避免重复请求 */
-	let firstShow = true
-	const paySucai = ref<SucaiItem | null>(null)
-	/** 参考源 vipAlreadyExchangeNum（今日已兑换会员额度次数）与 video_already_time（今日已看视频数） */
-	const vipUsed = ref<number>(0)
-	const videoUsed = ref<number>(0)
-	const inviteHelpedCount = ref<number>(0)
-
-	/** 参考源 miniprogramConfig.is_show_price 决定卡片是否显示价格行与卡片高度 */
-	const isShowPrice = computed<number>(() => theme.mpNum('is_show_price', 1))
-	const suggestText = computed<string>(() => theme.mp('txt_suggest_text', '推荐'))
-	const isOpenVip = computed<number>(() => theme.mpNum('is_open_vip', 0))
-	const taskLogic = computed<number>(() => theme.mpNum('task_logic', 1))
-	const dayVideoLimit = computed<number>(() => theme.mpNum('day_video_limit', 5))
-
-	const topStyle = computed<string>(() => {
-		const bg = theme.color('c_suggest_background_color', '#1a7f62')
-		const c = theme.color('c_suggest_text_color', '#333333')
-		return `background-color:${bg};color:${c};`
-	})
-	const topTxtStyle = computed<string>(() => `color:${theme.color('c_suggest_text_color', '#333333')};`)
-	const priceColorStyle = computed<string>(() => `color:${theme.color('c_price_text_color', '#333333')};`)
-	const opBtnStyle = computed<string>(() => {
-		const bg = theme.color('c_unlock_btn_background', '#f9ae3d')
-		const c = theme.color('c_unlock_btn_text', '#FFFFFF')
-		return `background-color:${bg};color:${c};`
-	})
-	const opBtnTxtStyle = computed<string>(() => `color:${theme.color('c_unlock_btn_text', '#FFFFFF')};`)
-	const taskTagStyle = computed<string>(() => {
-		const bg = theme.color('c_unlock_tag_background', '#333333')
-		return `background-color:${bg};`
-	})
-	const taskTagTxtStyle = computed<string>(() => `color:${theme.color('c_unlock_tag_text', '#FFFFFF')};`)
-	const taskTagText = computed<string>(() => (taskLogic.value === 2 ? '完成以下任意1项即可解锁' : '需同时完成以下2项任务'))
-
-	function num(v: unknown): number {
-		if (v === null || v === undefined || v === '') return 0
-		const n = Number(v)
-		return Number.isNaN(n) ? 0 : n
-	}
-
-	function txt(v: unknown): string {
-		return v === null || v === undefined ? '' : String(v)
-	}
-
-	/** 卡片视图模型：把参考源 wxml 里逐条内联三元条件收敛到一处 */
-	const rows = computed<FavCard[]>(() => {
-		const result: FavCard[] = []
-		const showPrice = isShowPrice.value === 1
-		for (let i = 0; i < list.value.length; i++) {
-			const it = list.value[i]
-			const price = num(it.sucai_price)
-			const score = num(it.sucai_score)
-			const virtual = num(it.sucai_virtual_price)
-			const images = parseImages(it.sucai_images)
-			const first = images.length > 0 ? images[0].url : ''
-			const coverRaw = txt(first) !== '' ? txt(first) : txt(it.sucai_cover)
-			const u = it.user !== undefined && it.user !== null
-				? it.user
-				: (it.author !== undefined && it.author !== null ? it.author : null)
-			const authorName = u === null ? '' : subNickname(txt(u.nickname))
-			const avatarRaw = u === null || u.headimg === undefined || u.headimg === null ? '' : String(u.headimg)
-			const mainPrice = price !== 0 ? price.toFixed(2) : (score !== 0 ? String(score) : '限时免费')
-			result.push({
-				index: i,
-				id: num(it.sucai_id),
-				cover: assetUrl(coverRaw),
-				viewCountText: formatNumber(num(it.view_count)),
-				isTop: num(it.is_top) === 1,
-				authorAvatar: assetUrl(avatarRaw),
-				authorName: authorName,
-				typeName: txt(it.sucai_type_name),
-				content: htmlToText(txt(it.sucai_content)),
-				heightStyle: showPrice ? '' : 'height:205px;',
-				showPriceRow: showPrice,
-				showYen: price !== 0,
-				mainPrice: mainPrice,
-				showScore: price === 0 && score !== 0,
-				showVirtual: price !== 0 && virtual !== 0,
-				virtualPrice: virtual !== 0 ? virtual.toFixed(2) : ''
-			})
+	function titleOf(item: Favorite): string {
+		if (item.available) {
+			if (item.resource && item.resource.title) return String(item.resource.title)
+			if (item.article && item.article.title) return String(item.article.title)
 		}
-		return result
-	})
+		const snapshot = String(item.title_snapshot || '')
+		return snapshot !== '' ? snapshot : '内容已下架或暂不可见'
+	}
 
-	/** 解锁面板条件（参考源 myFav.wxml 45-155 的 7 个分支，缺字段的分支自动不渲染） */
-	const payPrice = computed<number>(() => (paySucai.value === null ? 0 : num(paySucai.value.sucai_price)))
-	const payVipPrice = computed<number>(() => (paySucai.value === null ? 0 : num(paySucai.value.vip_price)))
-	const payScore = computed<number>(() => (paySucai.value === null ? 0 : num(paySucai.value.sucai_score)))
-	const payInviteNum = computed<number>(() => (paySucai.value === null ? 0 : num(paySucai.value.invite_num)))
-	const vipFreeTimes = computed<number>(() => {
-		const info = userStore.userinfo
-		if (info === null) return 0
-		return num(info.free_times)
-	})
-	const userVipId = computed<number>(() => {
-		const info = userStore.userinfo
-		if (info === null) return 0
-		return num(info.vip_id)
-	})
-	const inviteCount = computed<number>(() => inviteHelpedCount.value)
+	function summaryOf(item: Favorite): string {
+		if (!item.available) return ''
+		if (item.resource && item.resource.summary) return String(item.resource.summary)
+		if (item.article && item.article.summary) return String(item.article.summary)
+		return ''
+	}
 
-	const videoLeft = computed<boolean>(() => videoUsed.value < dayVideoLimit.value)
-
-	const payWechatShow = computed<boolean>(() => payPrice.value !== 0)
-	const payWechatText = computed<string>(() => {
-		const usePrice = payVipPrice.value !== 0 ? payVipPrice.value : payPrice.value
-		const discount = payVipPrice.value !== 0 ? '(会员折扣)' : ''
-		return `支付￥${usePrice.toFixed(2)}${discount}元解锁`
-	})
-	const payVipTimesShow = computed<boolean>(() =>
-		userVipId.value !== 0 && isOpenVip.value === 1 && vipFreeTimes.value > 0
-		&& vipFreeTimes.value > vipUsed.value
-		&& paySucai.value !== null && num(paySucai.value.is_vip_unlock_open) === 1)
-	const payVipTimesText = computed<string>(() => `会员额度解锁(${vipUsed.value}/${vipFreeTimes.value})`)
-	const payOpenVipShow = computed<boolean>(() => userVipId.value === 0 && isOpenVip.value === 1)
-	const payScoreShow = computed<boolean>(() => payScore.value > 0)
-	const payScoreText = computed<string>(() => `需要${payScore.value}积分`)
-	const payVideoShow = computed<boolean>(() => {
-		const s = paySucai.value
-		if (s === null) return false
-		return num(s.is_open_video) === 1 && num(s.is_open_invite) !== 1
-	})
-	const payInviteShow = computed<boolean>(() => {
-		const s = paySucai.value
-		if (s === null) return false
-		return num(s.is_open_invite) === 1 && num(s.is_open_video) !== 1
-	})
-	const payBothShow = computed<boolean>(() => {
-		const s = paySucai.value
-		if (s === null) return false
-		return num(s.is_open_video) === 1 && num(s.is_open_invite) === 1
-	})
-
-	function fetchList(reset: boolean): void {
-		if (loading.value) return
-		if (!reset && status.value !== 'loadmore') return
-		if (!userStore.isLogin) {
-			status.value = 'nomore'
-			showLoginModal.value = true
+	function openItem(item: Favorite): void {
+		if (!item.available) {
+			uni.showToast({ title: '内容已下架或暂不可见', icon: 'none' })
 			return
+		}
+		openBehaviorContent(item.content_type, Number(item.content_id))
+	}
+
+	function loadList(reset: boolean): void {
+		if (!reset && (loading.value || loadStatus.value === 'nomore')) return
+		const seq = reset ? ++requestSeq : requestSeq
+		if (reset) {
+			page.value = 1
+			rows.value = []
+			total.value = 0
+			errorText.value = ''
 		}
 		loading.value = true
-		status.value = 'loading'
-		const reqPage = reset ? 1 : page.value
-		findFavList({ page: reqPage, limit: LIMIT }).then((r) => {
-			const data = r.data === undefined ? [] : r.data
-			list.value = reset ? data : list.value.concat(data)
-			const total = num(r.total)
-			if (data.length === 0 || list.value.length >= total) {
-				status.value = 'nomore'
-			} else {
-				page.value = reqPage + 1
-				status.value = 'loadmore'
-			}
-			loading.value = false
-			loaded.value = true
-		}).catch(() => {
-			loading.value = false
-			status.value = 'nomore'
-			loaded.value = true
-		})
-	}
-
-	function goSucai(id: number): void {
-		if (id <= 0) return
-		uni.navigateTo({ url: `/pages/sucai/detail?id=${id}` })
-	}
-
-	/** 长按：参考源 showDelete(index) */
-	function showDelete(index: number): void {
-		currentIndex.value = index
-		showDeleteAction.value = true
-	}
-
-	function closeDelete(): void {
-		showDeleteAction.value = false
-	}
-
-	/** 参考源 selectClick：关操作表、开确认弹窗 */
-	function selectDelete(): void {
-		showDeleteAction.value = false
-		showDeleteModal.value = true
-	}
-
-	function deleteHandle(): void {
-		const idx = currentIndex.value
-		if (idx < 0 || idx >= list.value.length) {
-			showDeleteModal.value = false
-			return
-		}
-		const sucaiId = num(list.value[idx].sucai_id)
-		deleteFav(sucaiId).then(() => {
-			list.value.splice(idx, 1)
-			showDeleteModal.value = false
-			uni.showToast({ title: '删除成功', icon: 'none' })
-		}).catch(() => {
-			showDeleteModal.value = false
-		})
-	}
-
-	/** 打开解锁方式弹层（参考源列表组件 tap → openPay）：未登录先拦，已登录直接弹 */
-	function openPay(item: SucaiItem): void {
-		if (!userStore.isLogin) {
-			showLoginModal.value = true
-			return
-		}
-		/** 参照 myFav.js:363-368：会员专属资源按 vip_id 匹配等级，未命中则弹「解锁提示」并终止 */
-		if (!checkVipUnlock(item)) return
-		paySucai.value = item
-		showPay.value = true
-	}
-
-	/** 参考源 openPayHandle：每次开面板刷新今日额度与助力数 */
-	function refreshUnlockCounters(): void {
-		getTodayUnlock().then((n: number) => {
-			vipUsed.value = num(n)
-		}).catch(() => {})
-		getDayVideoFinishCount().then((n: number) => {
-			videoUsed.value = num(n)
-		}).catch(() => {})
-		getUserDayHelpCount().then((n: number) => {
-			inviteHelpedCount.value = num(n)
-		}).catch(() => {})
-	}
-
-	/** 解锁成功后的收尾：关面板、刷新额度与列表 */
-	function afterUnlock(msg: string): void {
-		showPay.value = false
-		uni.showToast({ title: msg, icon: 'none' })
-		refreshUnlockCounters()
-		fetchList(true)
-	}
-
-	/** 分支按钮：与详情页 onPickMethod 同构，直接调 api，不再降级跳详情 */
-	function onPayPick(method: string): void {
-		const s = paySucai.value
-		if (s === null) {
-			showPay.value = false
-			return
-		}
-		const id = num(s.sucai_id)
-		if (method === 'wechat') { doWechatPay(id); return }
-		if (method === 'score') { doScoreUnlock(id); return }
-		if (method === 'vip') { doVipUnlock(id); return }
-		if (method === 'video') { doVideoTask(id); return }
-		if (method === 'invite') {
-			showPay.value = false
-			uni.showToast({ title: '请点击右上角菜单分享给好友助力', icon: 'none' })
-			return
-		}
-		if (method === 'openvip') {
-			showPay.value = false
-			uni.navigateTo({ url: '/pages/vip/index' })
-		}
-	}
-
-	/** 现金支付：createSucaiOrder（顶层摊平参数）→ platform/pay.pay() */
-	function doWechatPay(id: number): void {
-		createSucaiOrder(id).then((r) => {
-			// 后端已解锁：直接刷新，不再拉起支付
-			if (Number(r.is_unlock || 0) === 1) {
-				showPay.value = false
-				afterUnlock('已解锁')
-				return
-			}
-			const orderNo = String(r.order_no || '')
-			if (orderNo === '') {
-				uni.showToast({ title: '下单失败', icon: 'none' })
-				return
-			}
-			showPay.value = false
-			return pay(toPayParams(orderNo, r, 'sucai')).then((res) => {
-				if (!res.success) {
-					uni.showToast({ title: res.msg || '支付失败', icon: 'none' })
-					return
+		loadStatus.value = 'loading'
+		listFavorites({ page: page.value, page_size: PAGE_SIZE }, { toastError: false })
+			.then((res) => {
+				if (seq !== requestSeq) return
+				const list = res.list || []
+				if (reset) rows.value = list
+				else rows.value = rows.value.concat(list)
+				total.value = Number(res.total || 0)
+				if (list.length < PAGE_SIZE || rows.value.length >= total.value) {
+					loadStatus.value = 'nomore'
+				} else {
+					loadStatus.value = 'loadmore'
+					page.value = (Number(res.page) || page.value) + 1
 				}
-				// H5 已跳转微信收银台，回跳后由页面刷新确认
-				if (res.msg === '已跳转微信支付') return
-				afterUnlock('支付成功')
+				errorText.value = ''
 			})
-		}).catch(() => {})
+			.catch((err: unknown) => {
+				if (seq !== requestSeq) return
+				const message = apiErrorMessage(err, '收藏加载失败')
+				if (reset) {
+					rows.value = []
+					errorText.value = message
+				} else {
+					uni.showToast({ title: message, icon: 'none' })
+				}
+				loadStatus.value = 'loadmore'
+			})
+			.finally(() => {
+				if (seq === requestSeq) loading.value = false
+			})
 	}
 
-	/** 积分兑换 */
-	function doScoreUnlock(id: number): void {
-		createScoreOrder(id).then(() => {
-			afterUnlock('兑换成功')
-		}).catch(() => {})
+	function reload(): void {
+		loadList(true)
 	}
 
-	/** 会员额度解锁 */
-	function doVipUnlock(id: number): void {
-		addVipUnlock(id).then(() => {
-			afterUnlock('解锁成功')
-		}).catch(() => {})
+	function loadMore(): void {
+		loadList(false)
 	}
 
-	/** 视频激励任务：创建记录 → 完成记录（H5/App 无激励视频时直接标记完成） */
-	function doVideoTask(id: number): void {
-		createTaskRecord(id).then((r) => {
-			const recordId = num(r.task_record_id)
-			return finishVideoTask({ task_record_id: recordId, sucai_id: id })
-		}).then(() => {
-			afterUnlock('任务完成')
-		}).catch(() => {})
+	function onDelete(item: Favorite): void {
+		if (deletingId.value !== 0) return
+		const favoriteId = Number(item.favorite_id || 0)
+		if (favoriteId <= 0) return
+		deletingId.value = favoriteId
+		removeFavorite(favoriteId, { toastError: false })
+			.then(() => {
+				const index = rows.value.findIndex((row) => row.favorite_id === favoriteId)
+				if (index >= 0) rows.value.splice(index, 1)
+				total.value = Math.max(0, total.value - 1)
+				if (rows.value.length >= total.value) loadStatus.value = 'nomore'
+				uni.showToast({ title: '已删除', icon: 'none' })
+				if (rows.value.length === 0 && total.value > 0) loadList(true)
+			})
+			.catch((err: unknown) => {
+				if (!isAuthError(err)) uni.showToast({ title: apiErrorMessage(err, '删除失败'), icon: 'none' })
+			})
+			.finally(() => {
+				deletingId.value = 0
+			})
+	}
+
+	function confirmClear(): void {
+		if (clearing.value || rows.value.length === 0) return
+		uni.showModal({
+			title: '清空收藏',
+			content: '确定清空全部收藏吗？此操作不可恢复。',
+			success: (res) => {
+				if (res.confirm) doClear()
+			}
+		})
+	}
+
+	function doClear(): void {
+		if (clearing.value) return
+		clearing.value = true
+		requestSeq++
+		loading.value = false
+		clearFavorites({ toastError: false })
+			.then((res) => {
+				rows.value = []
+				total.value = 0
+				errorText.value = ''
+				loadStatus.value = 'nomore'
+				uni.showToast({
+					title: Number(res.deleted_count || 0) > 0 ? '已清空' : '暂无收藏',
+					icon: 'none'
+				})
+			})
+			.catch((err: unknown) => {
+				if (!isAuthError(err)) uni.showToast({ title: apiErrorMessage(err, '清空失败'), icon: 'none' })
+			})
+			.finally(() => {
+				clearing.value = false
+			})
 	}
 
 	onLoad(() => {
 		userStore.hydrate()
-		theme.load()
-		/** 参考源 getVipListByIds 依赖会员等级列表，用于解锁提示弹窗展示所需等级 */
-		loadVipList()
-		if (userStore.isLogin) {
-			/** 参考源 vipAlreadyExchangeNum ← getTodayUnlock 的返回（今日已兑换会员额度次数） */
-			getTodayUnlock().then((n: number) => {
-				vipUsed.value = num(n)
-			}).catch(() => {
-				vipUsed.value = 0
-			})
-			/** 参考源 openPay 内取 video_already_time（今日已看视频数）与已助力人数 */
-			getDayVideoFinishCount().then((n: number) => {
-				videoUsed.value = num(n)
-			}).catch(() => {
-				videoUsed.value = 0
-			})
-			getUserDayHelpCount().then((n: number) => {
-				inviteHelpedCount.value = num(n)
-			}).catch(() => {
-				inviteHelpedCount.value = 0
-			})
+		loadList(true)
+	})
+
+	onShow(() => {
+		userStore.hydrate()
+		if (!appeared) {
+			appeared = true
+			return
 		}
-		fetchList(true)
+		loadList(true)
+	})
+
+	onPullDownRefresh(() => {
+		loadList(true)
+		uni.stopPullDownRefresh()
 	})
 
 	onReachBottom(() => {
-		if (status.value === 'loadmore') fetchList(false)
-	})
-
-	/** H5 MWEB 支付返回后重查列表，解锁态以后端为准（不伪造成功） */
-	onShow(() => {
-		if (firstShow) { firstShow = false; return }
-		if (userStore.isLogin) fetchList(true)
+		loadList(false)
 	})
 </script>
 
 <style>
-	/* 参考源 page{background-color:#f3f3f3} + .page-subscribe{background-color:#fff;min-height:calc(100vh)} */
-	.page-subscribe {
-		position: relative;
-		flex-direction: column;
-		background-color: #ffffff;
-		flex: 1;
-	}
-	/* u-alert（type=warning + light 模式）：底 #fdf6ec、字 #f9ae3d、padding 8px 10px、radius 4px */
-	.alert {
-		position: relative;
-		background-color: #fdf6ec;
-		padding: 8px 10px;
-		flex-direction: row;
-		align-items: center;
-		border-radius: 4px;
-	}
-	.alert__content {
+	.behavior-page {
 		flex: 1;
 		flex-direction: column;
+		background-color: var(--v3-bg);
 	}
-	.alert__desc {
-		font-size: 14px;
-		color: #f9ae3d;
-		text-align: center;
-	}
-	.alert__close {
-		position: absolute;
-		top: 11px;
-		right: 10px;
-		flex-direction: row;
+	.behavior-page--pc {
 		align-items: center;
 	}
-	/* 参考源 .no-subscribe{margin-top:2em}（2em=28px） */
-	.no-subscribe {
-		margin-top: 28px;
-		flex-direction: column;
-	}
-	/* 参考源 .subscribe-sucai-list{margin-top:.5em}（.5em=7px） */
-	.subscribe-sucai-list {
-		margin-top: 7px;
-		flex-direction: column;
-	}
-	/* 参考源卡片容器内联 flex-wrap:wrap;align-items:center;justify-content:space-between */
-	.list {
-		flex-direction: row;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-	}
-	/* 参考源 .subscribe-sucai-list__item-waterfall */
-	.item {
-		margin: 2%;
-		background-color: #ffffff;
-		border-radius: 10px;
-		height: 240px;
-		font-size: 12px;
-		width: 46%;
-		flex-wrap: wrap;
-		flex-direction: column;
-		align-items: center;
-		justify-content: flex-start;
-	}
-	.cover {
-		position: relative;
+	.behavior-wrap {
 		width: 100%;
-		height: 120px;
-	}
-	.cover__img {
-		width: 100%;
-		height: 120px;
-		border-radius: 10px 10px 0 0;
-		background-color: #f1f1f1;
-	}
-	/* 参考源 right:.5em / bottom:.5em（卡片 font-size:12px → 6px） */
-	.view-count {
-		position: absolute;
-		right: 6px;
-		bottom: 6px;
-		background-color: rgba(0, 0, 0, 0.5);
-		border-radius: 10px;
-		width: 60px;
-		height: 20px;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-	}
-	.view-count__num {
-		font-size: 12px;
-		color: #b5b5b5;
-		margin-left: 2px;
-	}
-	.top {
-		position: absolute;
-		left: 0;
-		top: 0;
-		border-radius: 10px 0 10px 0;
-		width: 40px;
-		height: 20px;
-		line-height: 20px;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-	}
-	.top__txt {
-		font-size: 12px;
-	}
-	.content {
-		width: 95%;
 		flex-direction: column;
-		align-items: center;
-		justify-content: center;
+		padding: 0 14px 40px 14px;
 	}
-	.row1 {
-		height: 30px;
-		width: 100%;
+	.behavior-wrap--pc {
+		max-width: 720px;
+		align-self: center;
+	}
+	.behavior-head {
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
+		padding: 16px 0 10px 0;
 	}
-	.row1__left {
-		flex-direction: row;
-		align-items: center;
+	.behavior-head-main {
 		flex: 1;
+		flex-direction: column;
 	}
-	.author-avatar {
-		width: 20px;
-		height: 20px;
-		border-radius: 50%;
-		background-color: #f1f1f1;
+	.behavior-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		letter-spacing: 1.4px;
+		color: var(--v3-gold);
+		font-weight: bold;
 	}
-	.author-name-box {
+	.behavior-title {
+		margin-top: 2px;
+		font-size: 19px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.behavior-sub {
+		margin-top: 2px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+	.behavior-clear {
 		flex-direction: row;
 		align-items: center;
-		margin-left: 7px;
+		min-height: 36px;
+		padding: 0 10px 0 10px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 999px;
+		background-color: var(--v3-panel);
 	}
-	.author-name {
-		font-size: 12px;
-		color: #b5b5b5;
+	.behavior-clear--press {
+		background-color: var(--v3-panel-2);
 	}
-	.type-icon {
-		border-radius: 10px;
-		width: 40px;
-		height: 20px;
-		background-color: #f1f1f1;
-		color: #606266;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
+	.behavior-clear--busy {
+		opacity: 0.5;
 	}
-	.type-icon__txt {
-		font-size: 12px;
-		color: #606266;
+	.behavior-clear-icon {
+		color: var(--v3-muted);
 	}
-	.simple-content {
+	.behavior-clear-txt {
+		margin-left: 4px;
+		font-size: 11px;
+		color: var(--v3-text-2);
+	}
+	.behavior-panel {
 		width: 100%;
-		height: 50px;
-		line-height: 25px;
+		flex-direction: column;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 14px;
 		overflow: hidden;
-		font-size: 14px;
-		color: #333333;
 	}
-	.simple-content__txt {
-		font-size: 14px;
-		color: #333333;
-		line-height: 25px;
+	.behavior-state {
+		flex-direction: column;
+		align-items: center;
+		padding: 40px 16px 40px 16px;
 	}
-	.row3 {
-		height: 30px;
+	.behavior-list {
 		width: 100%;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.price-group {
-		flex-direction: row;
-		align-items: flex-end;
-		justify-content: center;
-	}
-	.price-yen {
-		font-size: 12px;
-		margin-right: 7px;
-	}
-	.price-main {
-		font-size: 14px;
-	}
-	.price-score {
-		font-size: 12px;
-		margin-left: 7px;
-	}
-	.price-virtual {
-		font-size: 12px;
-		color: #afafaf;
-		text-decoration: line-through;
-		margin-left: 14px;
-	}
-	.loadmore {
 		flex-direction: column;
 	}
-	/* 弹层遮罩 */
-	.sheet-wrap {
-		position: fixed;
-		left: 0;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		z-index: 999998;
-		flex-direction: column;
-		justify-content: flex-end;
-	}
-	.sheet-overlay {
-		position: absolute;
-		left: 0;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		background-color: rgba(0, 0, 0, 0.5);
-	}
-	/* u-action-sheet */
-	.sheet {
-		position: relative;
-		z-index: 999999;
-		background-color: #ffffff;
-		flex-direction: column;
-	}
-	.sheet__header {
-		padding: 12px 30px;
-		flex-direction: column;
-	}
-	.sheet__header-txt {
-		font-size: 16px;
-		font-weight: 700;
-		color: #303133;
-		text-align: center;
-	}
-	.sheet__item {
-		padding: 15px;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-	}
-	.sheet__item-name {
-		font-size: 16px;
-		color: #ffaa7f;
-		text-align: center;
-	}
-	.sheet__item-subname {
-		font-size: 13px;
-		color: #c0c4cc;
-		margin-top: 10px;
-		text-align: center;
-	}
-	.sheet__cancel {
-		padding: 16px;
-		flex-direction: column;
-	}
-	.sheet__cancel-txt {
-		font-size: 16px;
-		color: #606266;
-		text-align: center;
-	}
-	.modal-mask {
-		position: fixed;
-		left: 0;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		background-color: rgba(0, 0, 0, 0.5);
-		z-index: 999999;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-	}
-	.modal {
-		width: 325px;
-		background-color: #ffffff;
-		border-radius: 6px;
-		overflow: hidden;
-		flex-direction: column;
-	}
-	.modal__title {
-		font-size: 16px;
-		font-weight: 700;
-		color: #606266;
-		text-align: center;
-		padding-top: 25px;
-	}
-	.modal__content {
-		padding: 12px 25px 25px 25px;
+	.behavior-item {
 		flex-direction: row;
-		justify-content: center;
-	}
-	.modal__text {
-		font-size: 15px;
-		color: #606266;
-		flex: 1;
-	}
-	.modal__btns {
-		flex-direction: row;
-		border-top: 1px solid #e4e7ed;
-	}
-	.modal__btn {
-		flex: 1;
-		height: 48px;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-	}
-	.modal__btn--left {
-		border-right: 1px solid #e4e7ed;
-	}
-	.modal__btn-txt {
-		font-size: 16px;
-		color: #606266;
-		text-align: center;
-	}
-	.modal__btn-txt--confirm {
-		font-size: 16px;
-		color: #2979ff;
-		text-align: center;
-	}
-	/* u-popup mode=bottom round=10 */
-	.popup-wrap {
-		position: fixed;
-		left: 0;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		z-index: 9999999;
-		flex-direction: column;
-		justify-content: flex-end;
-	}
-	.popup-overlay {
-		position: absolute;
-		left: 0;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		background-color: rgba(0, 0, 0, 0.5);
-	}
-	.popup {
-		position: relative;
-		z-index: 999999;
-		flex-direction: column;
-		background-color: #efefef;
-		border-radius: 10px 10px 0 0;
-	}
-	/* 参考源 .pay-block */
-	.pay-block {
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		background-color: #efefef;
-		border-radius: 10px 10px 0 0;
-	}
-	/* 参考源 .pay-block__title{height:60px;width:100%;line-height:60px;...} */
-	.pay-block__title {
-		position: relative;
-		height: 60px;
-		width: 100%;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-	}
-	.pay-block__title-txt {
-		font-size: 16px;
-		color: #333333;
-		line-height: 60px;
-	}
-	.pay-block__close {
-		position: absolute;
-		right: 12px;
-		top: 0;
-		height: 60px;
-		flex-direction: row;
-		align-items: center;
-	}
-	/* 参考源 .pay-block__item{position:relative;height:90px;width:95%;display:flex;...justify-content:space-between;border-radius:10px;background:#fff;margin-bottom:.5em} */
-	.pay-block__item {
-		position: relative;
-		height: 90px;
-		width: 95%;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		border-radius: 10px;
-		background-color: #ffffff;
-		margin-bottom: 7px;
-	}
-	.item-text {
-		padding: 0 14px;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
-	}
-	.item-icon {
-		width: 24px;
-		height: 24px;
-		margin-right: 7px;
-	}
-	.item-text__main {
-		font-size: 15px;
-		color: #333333;
-	}
-	.item-text__memo {
-		font-size: 12px;
-		color: #888888;
-		margin-left: 7px;
-	}
-	/* 参考源 .badge-text{border-radius:10px 0 10px 0;position:absolute;left:0;top:0;width:70px;height:20px;font-size:12px;...} */
-	.badge-text {
-		position: absolute;
-		left: 0;
-		top: 0;
-		width: 70px;
-		height: 20px;
-		border-radius: 10px 0 10px 0;
-		background-color: #333333;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-	}
-	.badge-text__txt {
-		font-size: 12px;
-		color: #ffffff;
-	}
-	/* 参考源 .operation-btn{margin-right:1em;width:70px;height:25px;border-radius:15px;font-size:12px;display:flex;...} */
-	.operation-btn {
-		margin-right: 14px;
-		width: 70px;
-		height: 25px;
-		border-radius: 15px;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-	}
-	.operation-btn__txt {
-		font-size: 12px;
-	}
-	.operation-border-btn {
-		margin-right: 14px;
-		width: 70px;
-		height: 25px;
-		border-radius: 15px;
-		background-color: #efefef;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-	}
-	.operation-border-btn__txt {
-		font-size: 12px;
-		color: #a7a7a7;
-	}
-	.operation-no-btn {
-		margin-right: 14px;
-		width: 70px;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-	}
-	.share-btn {
-		width: 70px;
-		height: 25px;
-		border-radius: 15px;
-		background-color: #f9ae3d;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-	}
-	.share-btn__txt {
-		font-size: 12px;
-		color: #ffffff;
-	}
-	/* 参考源 .pay-block__item-column{position:relative;height:180px;width:95%;border-radius:10px;background:#fff;margin-bottom:.5em;display:flex;flex-direction:column;align-items:flex-start;justify-content:center} */
-	.pay-block__item-column {
-		position: relative;
-		height: 180px;
-		width: 95%;
-		border-radius: 10px;
-		background-color: #ffffff;
-		margin-bottom: 7px;
-		flex-direction: column;
 		align-items: flex-start;
-		justify-content: center;
+		padding: 12px 12px 12px 12px;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v3-line-2);
 	}
-	/* 参考源右上角说明条：absolute top0 right0 150×20 radius 0 10px 0 10px */
-	.task-tag {
-		position: absolute;
-		top: 0;
-		right: 0;
-		width: 150px;
-		height: 20px;
-		border-radius: 0 10px 0 10px;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
+	.behavior-item--press {
+		background-color: var(--v3-panel-2);
 	}
-	.task-tag__txt {
-		font-size: 12px;
+	.behavior-item--off {
+		background-color: var(--v3-panel-2);
 	}
-	.task-row1 {
-		width: 100%;
-		margin-top: 14px;
+	.behavior-item-main {
+		flex: 1;
+		flex-direction: column;
+	}
+	.behavior-item-top {
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
 	}
-	.task-row2 {
-		margin-top: 35px;
-		width: 100%;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
+	.behavior-tag {
+		padding: 1px 6px 1px 6px;
+		border-radius: 999px;
+		background-color: var(--v3-primary-soft);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-primary-line);
 	}
-	.task-row1__left {
-		margin-left: 14px;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
+	.behavior-tag-txt {
+		font-size: 10px;
+		color: var(--v3-primary-deep);
 	}
-	.task-row2__left {
-		margin-left: 14px;
-		flex-direction: row;
-		align-items: center;
-		flex: 1;
+	.behavior-time {
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-muted);
 	}
-	.task-icon {
-		width: 24px;
-		height: 24px;
+	.behavior-item-title {
+		margin-top: 6px;
+		font-size: 14px;
+		font-weight: 600;
+		line-height: 20px;
+		color: var(--v3-text);
 	}
-	.task-row1__txt {
-		font-size: 15px;
-		color: #333333;
-		margin-left: 7px;
-	}
-	.task-row2__txt {
-		font-size: 15px;
-		color: #333333;
-		margin-left: 7px;
-	}
-	.task-row2__memo {
+	.behavior-item-desc {
+		margin-top: 4px;
 		font-size: 12px;
-		color: #888888;
-		margin-left: 7px;
-	}
-	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
-	.page-subscribe-fav.is-pc {
-		max-width: 1200px;
-		margin: 0 auto;
-		background-color: var(--color-bg-card);
-		min-height: calc(100vh - 138px);
-		border-radius: var(--radius-lg);
+		line-height: 18px;
+		color: var(--v3-muted);
 		overflow: hidden;
-		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-
-
-	/* PC 宽屏：分组选择器（vapor 兼容），H5 端生效 */
-	.page-subscribe.is-pc {
-		max-width: 1200px;
-		margin: 0 auto;
-		background-color: var(--color-bg-card);
-		min-height: calc(100vh - 138px);
-		border-radius: var(--radius-lg);
-		overflow: hidden;
-		box-shadow: 0 4px 24px var(--pc-shadow-panel);
+	.behavior-off-box {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 6px;
 	}
-
+	.behavior-off-icon {
+		color: var(--v3-muted);
+	}
+	.behavior-off-txt {
+		margin-left: 4px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+	.behavior-del {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		min-width: 44px;
+		min-height: 32px;
+		margin-left: 8px;
+		padding: 0 8px 0 8px;
+		border-radius: 8px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+	}
+	.behavior-del--busy {
+		opacity: 0.5;
+	}
+	.behavior-del-txt {
+		font-size: 11px;
+		color: var(--v3-red);
+	}
+	.behavior-loadmore {
+		height: 44px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
 </style>

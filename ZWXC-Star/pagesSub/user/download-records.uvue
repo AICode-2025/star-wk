@@ -1,0 +1,470 @@
+<template>
+	<!-- 下载记录：数据源 GET /download-records（openapi.yaml），仅登录用户、仅本人；
+	     记录由 download-url / link-url 签发成功时服务端自动写入，这里只读展示与单删/清空。 -->
+	<pc-shell :nav-back="true">
+		<view class="behavior-page v3-tokens" :class="[themeClass, paletteClass, isPc ? 'behavior-page--pc' : '']">
+			<view class="behavior-wrap" :class="isPc ? 'behavior-wrap--pc' : ''">
+				<view class="behavior-head">
+					<view class="behavior-head-main">
+						<text class="behavior-kicker">STAR LIBRARY · DOWNLOADS</text>
+						<text class="behavior-title">下载记录</text>
+						<text class="behavior-sub">共 {{ total }} 条</text>
+					</view>
+					<view
+						v-if="rows.length > 0"
+						class="behavior-clear"
+						:class="clearing ? 'behavior-clear--busy' : ''"
+						hover-class="behavior-clear--press"
+						@click="confirmClear"
+					>
+						<ui-icon name="trash" :size="13" customClass="behavior-clear-icon" />
+						<text class="behavior-clear-txt">{{ clearing ? '清空中…' : '清空' }}</text>
+					</view>
+				</view>
+
+				<view class="behavior-panel">
+					<view v-if="loading && rows.length === 0" class="behavior-state">
+						<ui-skeleton :rows="6" />
+					</view>
+					<view v-else-if="errorText !== '' && rows.length === 0" class="behavior-state">
+						<ui-error :text="errorText" @retry="reload" />
+					</view>
+					<view v-else-if="rows.length === 0" class="behavior-state">
+						<ui-empty mode="list" text="您暂时没有下载记录哦" />
+					</view>
+					<view v-else class="behavior-list">
+						<view
+							v-for="item in rows"
+							:key="item.record_id"
+							class="behavior-item"
+							:class="item.available ? '' : 'behavior-item--off'"
+							hover-class="behavior-item--press"
+							@click="openItem(item)"
+						>
+							<view class="behavior-item-main">
+								<view class="behavior-item-top">
+									<view class="behavior-tag">
+										<text class="behavior-tag-txt">{{ recordTypeLabel(item) }}</text>
+									</view>
+									<text class="behavior-time">{{ formatDate(item.created_at) }}</text>
+								</view>
+								<text class="behavior-item-title">{{ titleOf(item) }}</text>
+								<text v-if="summaryOf(item) !== ''" class="behavior-item-desc">{{ summaryOf(item) }}</text>
+								<view v-if="!item.available" class="behavior-off-box">
+									<ui-icon name="info" :size="12" customClass="behavior-off-icon" />
+									<text class="behavior-off-txt">资源已下架或当前不可见</text>
+								</view>
+								<view class="behavior-meta-row">
+									<text v-if="channelOf(item) !== ''" class="behavior-meta">来源 {{ channelOf(item) }}</text>
+								</view>
+							</view>
+							<view
+								class="behavior-del"
+								:class="deletingId === item.record_id ? 'behavior-del--busy' : ''"
+								@click.stop="onDelete(item)"
+							>
+								<text class="behavior-del-txt">{{ deletingId === item.record_id ? '删除中' : '删除' }}</text>
+							</view>
+						</view>
+					</view>
+					<view v-if="rows.length > 0" class="behavior-loadmore">
+						<ui-loadmore :status="loadStatus" :icon="true" :line="true" @loadmore="loadMore" />
+					</view>
+				</view>
+			</view>
+		</view>
+	</pc-shell>
+</template>
+
+<script setup lang="ts">
+	import { ref } from 'vue'
+	import { onLoad, onShow, onReachBottom, onPullDownRefresh } from '@dcloudio/uni-app'
+	import PcShell from '../../components/pc-shell.uvue'
+	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
+	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
+	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
+	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
+	import UiError from '../../components/ui-error/ui-error.uvue'
+	import { usePc } from '../../common/usePc'
+	import { useThemeMode } from '../../platform/theme-mode'
+	import { usePalette } from '../../platform/palette'
+	import { useUserStore } from '../../stores/user'
+	import { listDownloadRecords, removeDownloadRecord, clearDownloadRecords } from '../../api/downloadRecords'
+	import { apiErrorMessage, isAuthError } from '../../common/errorMap'
+	import { channelLabel, downloadRecordTypeLabel, openBehaviorContent } from '../../common/behavior'
+	import { formatDate } from '../../common/format'
+	import type { DownloadRecord } from '../../types/behavior'
+
+	const PAGE_SIZE = 10
+
+	const { isPc } = usePc()
+	const { themeClass } = useThemeMode()
+	const { paletteClass } = usePalette()
+	const userStore = useUserStore()
+
+	const rows = ref<DownloadRecord[]>([])
+	const total = ref<number>(0)
+	const page = ref<number>(1)
+	const loading = ref<boolean>(false)
+	const loadStatus = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
+	const errorText = ref<string>('')
+	const clearing = ref<boolean>(false)
+	const deletingId = ref<number>(0)
+	let requestSeq = 0
+	let appeared = false
+
+	function recordTypeLabel(item: DownloadRecord): string {
+		return downloadRecordTypeLabel(item.record_type)
+	}
+
+	function channelOf(item: DownloadRecord): string {
+		return channelLabel(String(item.channel || ''))
+	}
+
+	function titleOf(item: DownloadRecord): string {
+		if (item.available && item.resource && item.resource.title) return String(item.resource.title)
+		const snapshot = String(item.title_snapshot || '')
+		return snapshot !== '' ? snapshot : '资源已下架或当前不可见'
+	}
+
+	function summaryOf(item: DownloadRecord): string {
+		if (!item.available || !item.resource || !item.resource.summary) return ''
+		return String(item.resource.summary)
+	}
+
+	function openItem(item: DownloadRecord): void {
+		if (!item.available) {
+			uni.showToast({ title: '资源已下架或当前不可见', icon: 'none' })
+			return
+		}
+		openBehaviorContent('resource', Number(item.resource_id))
+	}
+
+	function loadList(reset: boolean): void {
+		if (!reset && (loading.value || loadStatus.value === 'nomore')) return
+		const seq = reset ? ++requestSeq : requestSeq
+		if (reset) {
+			page.value = 1
+			rows.value = []
+			total.value = 0
+			errorText.value = ''
+		}
+		loading.value = true
+		loadStatus.value = 'loading'
+		listDownloadRecords({ page: page.value, page_size: PAGE_SIZE }, { toastError: false })
+			.then((res) => {
+				if (seq !== requestSeq) return
+				const list = res.list || []
+				if (reset) rows.value = list
+				else rows.value = rows.value.concat(list)
+				total.value = Number(res.total || 0)
+				if (list.length < PAGE_SIZE || rows.value.length >= total.value) {
+					loadStatus.value = 'nomore'
+				} else {
+					loadStatus.value = 'loadmore'
+					page.value = (Number(res.page) || page.value) + 1
+				}
+				errorText.value = ''
+			})
+			.catch((err: unknown) => {
+				if (seq !== requestSeq) return
+				const message = apiErrorMessage(err, '下载记录加载失败')
+				if (reset) {
+					rows.value = []
+					errorText.value = message
+				} else {
+					uni.showToast({ title: message, icon: 'none' })
+				}
+				loadStatus.value = 'loadmore'
+			})
+			.finally(() => {
+				if (seq === requestSeq) loading.value = false
+			})
+	}
+
+	function reload(): void {
+		loadList(true)
+	}
+
+	function loadMore(): void {
+		loadList(false)
+	}
+
+	function onDelete(item: DownloadRecord): void {
+		if (deletingId.value !== 0) return
+		const recordId = Number(item.record_id || 0)
+		if (recordId <= 0) return
+		deletingId.value = recordId
+		removeDownloadRecord(recordId, { toastError: false })
+			.then(() => {
+				const index = rows.value.findIndex((row) => row.record_id === recordId)
+				if (index >= 0) rows.value.splice(index, 1)
+				total.value = Math.max(0, total.value - 1)
+				if (rows.value.length >= total.value) loadStatus.value = 'nomore'
+				uni.showToast({ title: '已删除', icon: 'none' })
+				if (rows.value.length === 0 && total.value > 0) loadList(true)
+			})
+			.catch((err: unknown) => {
+				if (!isAuthError(err)) uni.showToast({ title: apiErrorMessage(err, '删除失败'), icon: 'none' })
+			})
+			.finally(() => {
+				deletingId.value = 0
+			})
+	}
+
+	function confirmClear(): void {
+		if (clearing.value || rows.value.length === 0) return
+		uni.showModal({
+			title: '清空下载记录',
+			content: '确定清空全部下载记录吗？此操作不可恢复。',
+			success: (res) => {
+				if (res.confirm) doClear()
+			}
+		})
+	}
+
+	function doClear(): void {
+		if (clearing.value) return
+		clearing.value = true
+		requestSeq++
+		loading.value = false
+		clearDownloadRecords({ toastError: false })
+			.then((res) => {
+				rows.value = []
+				total.value = 0
+				errorText.value = ''
+				loadStatus.value = 'nomore'
+				uni.showToast({
+					title: Number(res.deleted_count || 0) > 0 ? '已清空' : '暂无下载记录',
+					icon: 'none'
+				})
+			})
+			.catch((err: unknown) => {
+				if (!isAuthError(err)) uni.showToast({ title: apiErrorMessage(err, '清空失败'), icon: 'none' })
+			})
+			.finally(() => {
+				clearing.value = false
+			})
+	}
+
+	onLoad(() => {
+		userStore.hydrate()
+		loadList(true)
+	})
+
+	onShow(() => {
+		userStore.hydrate()
+		if (!appeared) {
+			appeared = true
+			return
+		}
+		loadList(true)
+	})
+
+	onPullDownRefresh(() => {
+		loadList(true)
+		uni.stopPullDownRefresh()
+	})
+
+	onReachBottom(() => {
+		loadList(false)
+	})
+</script>
+
+<style>
+	.behavior-page {
+		flex: 1;
+		flex-direction: column;
+		background-color: var(--v3-bg);
+	}
+	.behavior-page--pc {
+		align-items: center;
+	}
+	.behavior-wrap {
+		width: 100%;
+		flex-direction: column;
+		padding: 0 14px 40px 14px;
+	}
+	.behavior-wrap--pc {
+		max-width: 720px;
+		align-self: center;
+	}
+	.behavior-head {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 16px 0 10px 0;
+	}
+	.behavior-head-main {
+		flex: 1;
+		flex-direction: column;
+	}
+	.behavior-kicker {
+		font-family: var(--v3-font-mono);
+		font-size: 10px;
+		letter-spacing: 1.4px;
+		color: var(--v3-gold);
+		font-weight: bold;
+	}
+	.behavior-title {
+		margin-top: 2px;
+		font-size: 19px;
+		font-weight: bold;
+		color: var(--v3-text);
+	}
+	.behavior-sub {
+		margin-top: 2px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+	.behavior-clear {
+		flex-direction: row;
+		align-items: center;
+		min-height: 36px;
+		padding: 0 10px 0 10px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 999px;
+		background-color: var(--v3-panel);
+	}
+	.behavior-clear--press {
+		background-color: var(--v3-panel-2);
+	}
+	.behavior-clear--busy {
+		opacity: 0.5;
+	}
+	.behavior-clear-icon {
+		color: var(--v3-muted);
+	}
+	.behavior-clear-txt {
+		margin-left: 4px;
+		font-size: 11px;
+		color: var(--v3-text-2);
+	}
+	.behavior-panel {
+		width: 100%;
+		flex-direction: column;
+		background-color: var(--v3-panel);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 14px;
+		overflow: hidden;
+	}
+	.behavior-state {
+		flex-direction: column;
+		align-items: center;
+		padding: 40px 16px 40px 16px;
+	}
+	.behavior-list {
+		width: 100%;
+		flex-direction: column;
+	}
+	.behavior-item {
+		flex-direction: row;
+		align-items: flex-start;
+		padding: 12px 12px 12px 12px;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: var(--v3-line-2);
+	}
+	.behavior-item--press {
+		background-color: var(--v3-panel-2);
+	}
+	.behavior-item--off {
+		background-color: var(--v3-panel-2);
+	}
+	.behavior-item-main {
+		flex: 1;
+		flex-direction: column;
+	}
+	.behavior-item-top {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.behavior-tag {
+		padding: 1px 6px 1px 6px;
+		border-radius: 999px;
+		background-color: var(--v3-primary-soft);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-primary-line);
+	}
+	.behavior-tag-txt {
+		font-size: 10px;
+		color: var(--v3-primary-deep);
+	}
+	.behavior-time {
+		font-family: var(--v3-font-mono);
+		font-size: 10.5px;
+		color: var(--v3-muted);
+	}
+	.behavior-item-title {
+		margin-top: 6px;
+		font-size: 14px;
+		font-weight: 600;
+		line-height: 20px;
+		color: var(--v3-text);
+	}
+	.behavior-item-desc {
+		margin-top: 4px;
+		font-size: 12px;
+		line-height: 18px;
+		color: var(--v3-muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.behavior-off-box {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 6px;
+	}
+	.behavior-off-icon {
+		color: var(--v3-muted);
+	}
+	.behavior-off-txt {
+		margin-left: 4px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+	.behavior-meta-row {
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+		margin-top: 6px;
+	}
+	.behavior-meta {
+		margin-right: 10px;
+		font-size: 11px;
+		color: var(--v3-muted);
+	}
+	.behavior-del {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		min-width: 44px;
+		min-height: 32px;
+		margin-left: 8px;
+		padding: 0 8px 0 8px;
+		border-radius: 8px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+	}
+	.behavior-del--busy {
+		opacity: 0.5;
+	}
+	.behavior-del-txt {
+		font-size: 11px;
+		color: var(--v3-red);
+	}
+	.behavior-loadmore {
+		height: 44px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+</style>

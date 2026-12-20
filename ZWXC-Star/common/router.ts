@@ -35,6 +35,8 @@ export const ROUTES = {
 	weekly: '/pages/weekly/index',
 	topicDetail: '/pages/topic/detail',
 	fav: '/pagesSub/user/fav',
+	history: '/pagesSub/user/history',
+	downloadRecords: '/pagesSub/user/download-records',
 	/** H5 独有页（参照无对应，按契约保留） */
 	search: '/pages/search/index',
 	payResult: '/pages/pay/result',

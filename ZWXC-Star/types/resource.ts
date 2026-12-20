@@ -33,6 +33,9 @@ export type TagSort = 'tag_id:desc' | 'tag_id:asc' | 'name:asc' | 'name:desc' | 
 /** 列表/搜索项（公开字段子集） */
 export interface ResourceListItem {
 	resource_id: number
+	content_type?: 'resource' | 'article' | 'weekly'
+	slug?: string | null
+	cover_url?: string | null
 	type: ResourceType
 	subtype?: ResourceSubtype | null
 	title: string
@@ -72,6 +75,8 @@ export interface ResourceDetail extends ResourceListItem {
 	size_bytes?: number
 	metadata?: Record<string, unknown> | null
 	purchase?: PurchaseGuidance
+	/** 当前登录用户是否已收藏该资源（可选 JWT 时返回） */
+	is_favorited?: boolean
 }
 
 export interface ResourcePage {

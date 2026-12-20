@@ -33,6 +33,21 @@
 								<text class="dt-tag-txt">{{ t }}</text>
 							</view>
 						</view>
+						<view class="dt-fav-row">
+							<view
+								class="dt-fav-btn"
+								:class="isFavorited ? 'dt-fav-btn--on' : ''"
+								hover-class="dt-fav-btn--press"
+								@click="onToggleFavorite"
+							>
+								<ui-icon
+									:name="isFavorited ? 'heart-fill' : 'heart'"
+									:size="14"
+									:customClass="isFavorited ? 'dt-fav-icon dt-fav-icon--on' : 'dt-fav-icon'"
+								/>
+								<text class="dt-fav-txt" :class="isFavorited ? 'dt-fav-txt--on' : ''">{{ favoriteText }}</text>
+							</view>
+						</view>
 					</view>
 
 					<!-- 本篇看点：从正文标题解析，无标题则整块隐藏 -->
@@ -88,7 +103,12 @@
 	import UiError from '../../components/ui-error/ui-error.uvue'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
 	import { getArticle, getWeekly, listArticles, listWeeklies } from '../../api/article'
+	import { addFavorite, removeFavorite } from '../../api/favorites'
+	import { recordViewHistory } from '../../api/viewHistories'
+	import { apiErrorMessage, isAuthError } from '../../common/errorMap'
+	import { useUserStore } from '../../stores/user'
 	import { ApiError } from '../../common/request'
+	import type { ContentType } from '../../types/behavior'
 	import { usePc } from '../../common/usePc'
 	import { usePalette } from '../../platform/palette'
 	import { useThemeMode } from '../../platform/theme-mode'
@@ -100,6 +120,7 @@
 	const { isPc } = usePc()
 	const { themeClass } = useThemeMode()
 	const { paletteClass } = usePalette()
+	const userStore = useUserStore()
 	const statusBarHeight = ref<number>(0)
 	const articleId = ref<number>(0)
 	const isWeekly = ref<boolean>(false)
@@ -107,6 +128,16 @@
 	const loading = ref<boolean>(true)
 	const errorText = ref<string>('')
 	const nextArticle = ref<ArticleListItem | null>(null)
+	const isFavorited = ref<boolean>(false)
+	const favoriteId = ref<number>(0)
+	const favoriteBusy = ref<boolean>(false)
+	let viewReported = false
+
+	const favoriteType = computed<ContentType>(() => (isWeekly.value ? 'weekly' : 'article'))
+	const favoriteText = computed<string>(() => {
+		if (favoriteBusy.value) return '处理中…'
+		return isFavorited.value ? '已收藏' : '收藏'
+	})
 
 	const titleText = computed<string>(() => {
 		const a = article.value
@@ -184,6 +215,14 @@
 		request
 			.then((res) => {
 				article.value = res
+				if (res.is_favorited !== undefined) isFavorited.value = res.is_favorited === true
+				if (!viewReported && userStore.isLogin && articleId.value > 0) {
+					viewReported = true
+					recordViewHistory(
+						{ content_type: favoriteType.value, content_id: articleId.value },
+						{ toastError: false, skipAuthRedirect: true }
+					).catch(() => {})
+				}
 				loadNext()
 			})
 			.catch((err: unknown) => {
@@ -231,10 +270,52 @@
 		else uni.switchTab({ url: '/pages/article/index' })
 	}
 
+	/** 收藏/取消收藏：POST /favorites 幂等，created=false（已收藏）按成功处理不报错 */
+	function onToggleFavorite(): void {
+		if (favoriteBusy.value) return
+		if (!userStore.isLogin) {
+			uni.navigateTo({
+				url: '/pages/login/index',
+				fail: () => {
+					uni.reLaunch({ url: '/pages/login/index' })
+				}
+			})
+			return
+		}
+		const id = articleId.value
+		if (id <= 0) return
+		favoriteBusy.value = true
+		const finish = (): void => { favoriteBusy.value = false }
+		if (isFavorited.value && favoriteId.value > 0) {
+			removeFavorite(favoriteId.value, { toastError: false })
+				.then(() => {
+					isFavorited.value = false
+					favoriteId.value = 0
+					uni.showToast({ title: '已取消收藏', icon: 'none' })
+				})
+				.catch((err: unknown) => {
+					if (!isAuthError(err)) uni.showToast({ title: apiErrorMessage(err, '取消收藏失败'), icon: 'none' })
+				})
+				.finally(finish)
+			return
+		}
+		addFavorite({ content_type: favoriteType.value, content_id: id }, { toastError: false })
+			.then((res) => {
+				favoriteId.value = Number(res.favorite.favorite_id || 0)
+				isFavorited.value = true
+				uni.showToast({ title: '已收藏', icon: 'none' })
+			})
+			.catch((err: unknown) => {
+				if (!isAuthError(err)) uni.showToast({ title: apiErrorMessage(err, '收藏失败'), icon: 'none' })
+			})
+			.finally(finish)
+	}
+
 	onLoad((opts) => {
 		const o = (opts || {}) as Record<string, string>
 		articleId.value = Number(o.article_id || o.id || 0)
 		isWeekly.value = o.type === 'weekly' || o.kind === 'weekly' || o.weekly === '1'
+		userStore.hydrate()
 		try {
 			const info = uni.getWindowInfo()
 			statusBarHeight.value = Number(info.statusBarHeight || 0)
@@ -485,5 +566,43 @@
 		font-size: 12.5px;
 		line-height: 19px;
 		color: var(--v3-text);
+	}
+	.dt-fav-row {
+		flex-direction: row;
+		align-items: center;
+		margin-top: 12px;
+	}
+	.dt-fav-btn {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 34px;
+		padding: 0 12px 0 12px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v3-line);
+		border-radius: 999px;
+		background-color: var(--v3-panel);
+	}
+	.dt-fav-btn--press {
+		background-color: var(--v3-panel-2);
+	}
+	.dt-fav-btn--on {
+		border-color: var(--v3-primary-line);
+		background-color: var(--v3-primary-soft);
+	}
+	.dt-fav-icon {
+		color: var(--v3-text-2);
+	}
+	.dt-fav-icon--on {
+		color: var(--v3-primary);
+	}
+	.dt-fav-txt {
+		margin-left: 6px;
+		font-size: 11.5px;
+		color: var(--v3-text-2);
+	}
+	.dt-fav-txt--on {
+		color: var(--v3-primary-deep);
 	}
 </style>
