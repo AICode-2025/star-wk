@@ -173,6 +173,7 @@ async function loadCategories(): Promise<void> {
   try {
     articleCategories.value = await listAllArticleCategories()
   } catch {
+    // 分类加载失败提示由请求层统一处理，清空后按未归类展示
     articleCategories.value = []
   }
 }
@@ -426,6 +427,7 @@ async function handlePublish(): Promise<void> {
       { type: 'warning', confirmButtonText: '确认发布', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   actionLoading.value = 'publish'
@@ -466,6 +468,7 @@ async function handleOffline(): Promise<void> {
       { type: 'warning', confirmButtonText: '确认下线', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   actionLoading.value = 'offline'

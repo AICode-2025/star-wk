@@ -410,6 +410,7 @@ async function handleSaveItems(): Promise<void> {
         { type: 'warning', confirmButtonText: '确认清空保存', cancelButtonText: '取消' },
       )
     } catch {
+      // 用户取消确认，直接返回
       return
     }
   }
@@ -447,6 +448,7 @@ async function handlePublish(): Promise<void> {
       { type: 'warning', confirmButtonText: '确认发布', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   actionLoading.value = 'publish'
@@ -470,6 +472,7 @@ async function handleOffline(): Promise<void> {
       { type: 'warning', confirmButtonText: '确认下线', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   actionLoading.value = 'offline'

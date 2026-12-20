@@ -102,6 +102,7 @@ function loadPersisted(): void {
     const parsed: unknown = JSON.parse(raw)
     if (Array.isArray(parsed)) results.value = parsed as UploadResultItem[]
   } catch {
+    // 本地缓存缺失或损坏时忽略，使用空结果列表
     results.value = []
   }
 }

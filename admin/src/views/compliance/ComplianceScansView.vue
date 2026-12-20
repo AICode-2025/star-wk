@@ -128,6 +128,7 @@ async function openDetail(scanId: number): Promise<void> {
   try {
     detail.value = await getComplianceScan(scanId)
   } catch {
+    // 详情加载失败提示由请求层统一处理，关闭弹窗
     detailVisible.value = false
   } finally {
     detailLoading.value = false
@@ -198,6 +199,7 @@ async function submitRescan(): Promise<void> {
       { confirmButtonText: '确认重扫', cancelButtonText: '取消', type: 'warning' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   rescanSubmitting.value = true

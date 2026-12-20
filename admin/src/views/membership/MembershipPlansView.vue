@@ -337,6 +337,7 @@ async function handleDelete(row: MembershipPlan): Promise<void> {
       { confirmButtonText: '确认删除', cancelButtonText: '取消', type: 'warning' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   try {

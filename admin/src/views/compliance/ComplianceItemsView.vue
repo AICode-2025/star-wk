@@ -118,6 +118,7 @@ async function openScanDetail(scanId: number): Promise<void> {
   try {
     detail.value = await getComplianceScan(scanId)
   } catch {
+    // 详情加载失败提示由请求层统一处理，关闭弹窗
     detailVisible.value = false
   } finally {
     detailLoading.value = false

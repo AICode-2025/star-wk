@@ -120,6 +120,7 @@ async function handleSave(): Promise<void> {
         { type: 'warning', confirmButtonText: '确认清空保存', cancelButtonText: '取消' },
       )
     } catch {
+      // 用户取消确认，直接返回
       return
     }
   } else {
@@ -130,6 +131,7 @@ async function handleSave(): Promise<void> {
         { type: 'warning', confirmButtonText: '确认更新', cancelButtonText: '取消' },
       )
     } catch {
+      // 用户取消确认，直接返回
       return
     }
   }

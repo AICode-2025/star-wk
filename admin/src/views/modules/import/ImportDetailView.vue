@@ -171,6 +171,7 @@ async function handleRetryAll(): Promise<void> {
       },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
 
@@ -205,6 +206,7 @@ async function handleRetryItem(item: ImportItem): Promise<void> {
       },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
 
@@ -238,6 +240,7 @@ async function handleCancel(): Promise<void> {
       },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
 
@@ -414,7 +417,11 @@ onMounted(() => {
           <div v-if="detail.error_summary.length > 0" class="error-summary">
             <h3>失败原因聚合（error_summary）</h3>
             <ul class="error-summary-list">
-              <li v-for="(entry, index) in detail.error_summary" :key="index" class="error-summary-item">
+              <li
+                v-for="entry in detail.error_summary"
+                :key="`${entry.error_code ?? 'unknown'}-${entry.message}`"
+                class="error-summary-item"
+              >
                 <span class="error-code mono">{{ entry.error_code ?? '未知' }}</span>
                 <span class="error-message">{{ entry.message || '未知失败原因' }}</span>
                 <span class="error-count">× {{ entry.count }}</span>

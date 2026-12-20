@@ -65,6 +65,7 @@ async function loadCategories(): Promise<void> {
   try {
     categories.value = await listAllArticleCategories()
   } catch {
+    // 分类加载失败提示由请求层统一处理，清空后按未归类展示
     categories.value = []
   }
 }

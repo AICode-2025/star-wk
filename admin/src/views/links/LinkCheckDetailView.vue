@@ -81,6 +81,7 @@ async function handleRetryAll(): Promise<void> {
       { type: 'warning', confirmButtonText: '确认重试', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   actionLoading.value = 'retry-all'
@@ -104,6 +105,7 @@ async function handleRetryItem(item: LinkCheckItem): Promise<void> {
       { type: 'warning', confirmButtonText: '确认重试', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   retryingItemId.value = item.item_id

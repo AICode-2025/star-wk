@@ -106,6 +106,7 @@ async function handleMpVisibleChange(row: Tag, value: string | number | boolean)
     ElMessage.success(next ? '已设为小程序可见' : '已设为小程序不可见（仅影响小程序）')
     await fetchList()
   } catch {
+    // 更新失败提示由请求层统一处理，重新拉取以还原开关状态
     await fetchList()
   } finally {
     togglingId.value = null
@@ -185,6 +186,7 @@ async function handleDelete(row: Tag): Promise<void> {
       type: 'warning',
     })
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   try {

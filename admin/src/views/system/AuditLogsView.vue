@@ -112,6 +112,7 @@ function prettyJson(value: unknown): string {
   try {
     return JSON.stringify(value, null, 2)
   } catch {
+    // 日志快照含循环引用等不可序列化值时退回字符串展示
     return String(value)
   }
 }

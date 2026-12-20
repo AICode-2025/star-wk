@@ -318,6 +318,7 @@ async function handleChannelRetry(row: PublishTask): Promise<void> {
       },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   retryingTaskId.value = row.task_id

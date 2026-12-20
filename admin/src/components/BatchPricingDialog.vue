@@ -183,6 +183,7 @@ async function handleRetry(): Promise<void> {
       },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   retrying.value = true

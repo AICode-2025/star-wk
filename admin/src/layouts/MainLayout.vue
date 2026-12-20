@@ -56,6 +56,10 @@ const userStore = useUserStore()
 const appStore = useAppStore()
 const tabsStore = useTabsStore()
 
+/** 版本号由 vite.config.ts 注入，界面不硬编码版本字面量 */
+const appVersion = __APP_VERSION__
+const adminContractVersion = __ADMIN_CONTRACT_VERSION__
+
 const currentTitle = computed(() => route.meta.title ?? '')
 const avatarText = computed(() => userStore.displayName.slice(0, 1) || '星')
 const roleText = computed(() => userStore.roleNames.join(' / ') || '管理员')
@@ -604,7 +608,8 @@ async function handleLogout(): Promise<void> {
         <span class="dot-live" />
         <span>阶段 3 · 管理后台</span>
         <span class="spacer" />
-        <span>API 0.6.0-stage3</span>
+        <span>v{{ appVersion }}</span>
+        <span>API {{ adminContractVersion }}</span>
       </footer>
     </div>
 

@@ -46,6 +46,7 @@ const canSubmit = computed(() => {
       const parsed = JSON.parse(batchText.value)
       return Array.isArray(parsed) && parsed.length >= 1 && parsed.length <= 200
     } catch {
+      // JSON 解析失败视为不可提交，由表单校验给出提示
       return false
     }
   }
@@ -61,6 +62,7 @@ function buildPayload(): ImportJobCreateRequest {
     try {
       items = JSON.parse(batchText.value)
     } catch {
+      // 表单校验已拦截非法 JSON，此处兜底为空数组，提交后仍由后端校验
       items = []
     }
     return {
@@ -243,6 +245,7 @@ function resetError(): void {
           :label="field"
           :span="1"
         >
+          <!-- 后端字段错误为字符串数组，无稳定主键且可能重复；错误列表只读展示不重排，保留 index -->
           <div v-for="(msg, i) in messages" :key="i" class="field-error">
             {{ msg }}
           </div>

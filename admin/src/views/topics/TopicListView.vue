@@ -129,6 +129,7 @@ async function handlePublish(row: TopicListItem): Promise<void> {
       { type: 'warning', confirmButtonText: '确认发布', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   actionId.value = row.topic_id
@@ -152,6 +153,7 @@ async function handleOffline(row: TopicListItem): Promise<void> {
       { type: 'warning', confirmButtonText: '确认下线', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   actionId.value = row.topic_id

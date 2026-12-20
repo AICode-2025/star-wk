@@ -271,6 +271,7 @@ async function handleDelete(row: ComplianceRule): Promise<void> {
       { confirmButtonText: '确认停用', cancelButtonText: '取消', type: 'warning' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   try {
@@ -294,6 +295,7 @@ async function openDetail(row: ComplianceRule): Promise<void> {
   try {
     detailRule.value = await getComplianceRule(row.rule_id)
   } catch {
+    // 详情加载失败提示由请求层统一处理，关闭弹窗
     detailVisible.value = false
   } finally {
     detailLoading.value = false

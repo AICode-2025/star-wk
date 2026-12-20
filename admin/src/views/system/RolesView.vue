@@ -91,6 +91,7 @@ async function fetchCategories(): Promise<void> {
   try {
     categories.value = await listAllCategories()
   } catch {
+    // 分类加载失败提示由请求层统一处理，清空后不展示分类范围选项
     categories.value = []
   }
 }

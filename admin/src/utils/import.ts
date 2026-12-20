@@ -73,6 +73,7 @@ export function stringifySnapshot(value: Record<string, unknown> | null | undefi
   try {
     return JSON.stringify(value, null, 2)
   } catch {
+    // 快照含循环引用等不可序列化值时退回字符串展示
     return String(value)
   }
 }
