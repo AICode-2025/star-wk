@@ -414,7 +414,7 @@ paths:
         签发 JWT，有效期 30 天（`JWT_TTL=2592000`）；后续请求头 `Authorization: <token>`（**无 `Bearer ` 前缀**）。
         账号打通口径沿用账号打通规则（unionid 优先、openid 分端）；不做独立注册、不做短信/账号密码登录；`code` 无效/复用返回 `422/40001`（不泄露微信原始错误），微信上游异常返回 `500/50002`。
         该接口是 C 端唯一登录入口；响应返回 `purchase`（iOS 小程序隐藏购买入口判定，见 `PurchaseGuidance`）。
-        可选 `referral_ref`（推广员分享链接 `?ref=` 参数，D-046 1A 修订）：系统不使用邀请码，用户不输入任何码；C 端从启动/分享链接读取 `ref` 后随登录请求体自动携带 `referral_ref`。服务端按不透明 token 解析邀请人并尝试写入一级直推关系 `user_referral`（`user_id` 唯一、绑定后不可改绑）；绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误、不阻断登录，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`；同一邀请人重复绑定幂等）；不新增独立绑定端点。
+        可选 `referral_ref`（推广员分享链接 `?ref=` 参数，D-046 1A 修订）：系统不使用邀请码，用户不输入任何码；C 端从启动/分享链接读取 `ref` 后随登录请求体自动携带 `referral_ref`。服务端按不透明 token 解析邀请人并尝试写入一级直推关系 `user_referral`（`user_id` 唯一、绑定后不可改绑）；绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误、不阻断登录，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`；同一邀请人重复绑定幂等，重复绑定时不重复写 `referral.bind` 审计与绑定记录）；服务端收到任意字符串后自行判格式，不合法按「静默忽略 + `referral.bind_failed`」处理，不返回 4xx/422；不新增独立绑定端点。
       operationId: wechatLogin
       security: []
       x-auth: public
@@ -1061,7 +1061,7 @@ paths:
         - Auth
       summary: H5 微信网页授权回调登录（callback）
       description: H5 微信网页授权回调换取 JWT（新增）：校验一次性 `state`（失效/伪造/跨应用 -> `422/42211`），用 `code` 调用微信 `sns/oauth2/access_token` 与 `sns/userinfo`（code 无效/复用/获取用户信息失败 -> `422/42211`；上游异常 `500/50002`）；按账号打通规则（`unionid` 优先、`openid` 分端）upsert `user_auth(platform=h5, openid=公众号 openid, unionid)`，必要时新建 `user`；签发与小程序共用的 30 天 JWT（响应同 `WechatLoginData`，含 `purchase`）。不返回 openid/unionid/AppSecret；写审计 `auth.h5_oauth`。
-        可选 `referral_ref`（推广员分享链接 `?ref=` 参数，D-046 1A 修订）：系统不使用邀请码，用户不输入任何码；C 端从启动/分享链接读取 `ref` 后随登录请求体自动携带 `referral_ref`。服务端按不透明 token 解析邀请人并尝试写入一级直推关系 `user_referral`；绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误、不阻断登录，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`；同一邀请人重复绑定幂等）；不新增独立绑定端点。
+        可选 `referral_ref`（推广员分享链接 `?ref=` 参数，D-046 1A 修订）：系统不使用邀请码，用户不输入任何码；C 端从启动/分享链接读取 `ref` 后随登录请求体自动携带 `referral_ref`。服务端按不透明 token 解析邀请人并尝试写入一级直推关系 `user_referral`；绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误、不阻断登录，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`；同一邀请人重复绑定幂等，重复绑定时不重复写 `referral.bind` 审计与绑定记录）；服务端收到任意字符串后自行判格式，不合法按「静默忽略 + `referral.bind_failed`」处理，不返回 4xx/422；不新增独立绑定端点。
       operationId: h5OauthCallback
       security: []
       x-auth: public
@@ -3746,8 +3746,8 @@ components:
           description: 微信小程序 `wx.login` 返回的临时登录凭证 `code`（一次性，服务端调用 `jscode2session` 换取 openid/unionid）
         referral_ref:
           type: string
-          pattern: '^[A-Za-z0-9_-]{16,64}$'
-          description: 推广员分享链接中的 `ref` 参数值（可选，D-046 1A 修订；不透明 token，服务端随机生成、非 `user_id`、不可枚举；C 端从启动/分享链接 `?ref=` 读取后随登录请求体自动携带，用户无需输入）。服务端解析失败或绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`；同一邀请人重复绑定幂等；成功记 `referral.bind`；不新增错误码、不阻断登录
+          maxLength: 256
+          description: 推广员分享链接中的 `ref` 参数值（可选，D-046 1A 修订；不透明 token，服务端随机生成、非 `user_id`、不可枚举；C 端从启动/分享链接 `?ref=` 读取后随登录请求体自动携带，用户无需输入）。请求侧不限格式（格式约束只用于响应 `ReferralSummary.referral_ref`），服务端收到任意字符串后自行判格式；不合法或绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`，**不返回 4xx/422**；同一邀请人重复绑定幂等（不重复写 `referral.bind` 审计与绑定记录）；成功记 `referral.bind`；不新增错误码、不阻断登录
     UserProfile:
       type: object
       description: C 端用户公开资料（`user` 表；不返回 openid/unionid/手机号等敏感身份标识）。
@@ -4448,8 +4448,8 @@ components:
           description: "`GET /auth/h5/authorize` 返回的一次性 `state`"
         referral_ref:
           type: string
-          pattern: '^[A-Za-z0-9_-]{16,64}$'
-          description: 推广员分享链接中的 `ref` 参数值（可选，D-046 1A 修订；不透明 token，服务端随机生成、非 `user_id`、不可枚举；C 端从启动/分享链接 `?ref=` 读取后随登录请求体自动携带，用户无需输入）。服务端解析失败或绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`；同一邀请人重复绑定幂等；成功记 `referral.bind`；不新增错误码、不阻断登录
+          maxLength: 256
+          description: 推广员分享链接中的 `ref` 参数值（可选，D-046 1A 修订；不透明 token，服务端随机生成、非 `user_id`、不可枚举；C 端从启动/分享链接 `?ref=` 读取后随登录请求体自动携带，用户无需输入）。请求侧不限格式（格式约束只用于响应 `ReferralSummary.referral_ref`），服务端收到任意字符串后自行判格式；不合法或绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`，**不返回 4xx/422**；同一邀请人重复绑定幂等（不重复写 `referral.bind` 审计与绑定记录）；成功记 `referral.bind`；不新增错误码、不阻断登录
     OrderQueryRequest:
       type: object
       description: 主动查单可选请求体（新增，向后兼容省略）；`provider=wechat`（固定，支付宝用 `/payments/alipay/query`），`scene` 指定微信场景，省略默认 `mp_weixin_jsapi`。
@@ -6204,8 +6204,8 @@ components:
           description: 推广直推佣金比例（万分比，1=0.01%，来自业务参数 `referral_commission_rate_bps`）；未配置为 `null`，前端显示「暂未开放」而不是 0；未配置时不生成推广佣金流水
         referral_ref:
           type: string
-          pattern: '^[A-Za-z0-9_-]{16,64}$'
-          description: 当前推广员的分享 ref 参数（不透明 token，服务端随机生成、非 `user_id`、不可枚举；映射存 `promoter_ref`，首次调用按需生成后幂等返回）；C 端分享链接携带 `?ref=<referral_ref>`，被邀请人登录时自动随 `referral_ref` 上报
+          pattern: '^[A-Za-z0-9_-]{22,64}$'
+          description: 当前推广员的分享 ref 参数（不透明 token，服务端随机生成固定 32 字符 base64url（192 位熵，满足 ≥128 位）、非 `user_id`、不可枚举；格式约束 `^[A-Za-z0-9_-]{22,64}$`（下限 22 字符≈132 位 ≥128 位）仅用于响应侧；映射存 `promoter_ref`，首次调用按需生成后幂等返回）；C 端分享链接携带 `?ref=<referral_ref>`，被邀请人登录时自动随 `referral_ref` 上报
         share_url:
           type: string
           format: uri

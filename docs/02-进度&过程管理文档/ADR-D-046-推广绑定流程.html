@@ -5508,7 +5508,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>GET /api/referral/summary 返回 referral_ref 与 share_url，仅已通过推广员可调用</li>
-          <li>ref 为不透明 token：^[A-Za-z0-9_-]{16,64}$，服务端随机生成、非 user_id、不可枚举</li>
+          <li>ref 为不透明 token：服务端固定生成 32 字符（192 位熵），响应格式 ^[A-Za-z0-9_-]{22,64}$，非 user_id、不可枚举</li>
           <li>映射存 promoter_ref（ref PK、user_id 唯一），首次调用按需生成并幂等返回</li>
           <li>H5 分享链接 https://wk.zwxc.cc/?ref=&lt;referral_ref&gt;；小程序分享路径参数名同为 ref</li>
         </ul>
@@ -5521,7 +5521,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>C 端从启动/分享链接读取 ref，随登录请求体 referral_ref 自动携带（用户不输入任何码）</li>
-          <li>WechatLoginRequest / H5OauthCallbackRequest 可选 referral_ref，不新增 path/op</li>
+          <li>WechatLoginRequest / H5OauthCallbackRequest 可选 referral_ref（请求侧不限格式），不新增 path/op</li>
           <li>首次登录/注册写入；已注册未绑定者首次携带 ref 登录补绑一次</li>
           <li>同一邀请人重复绑定幂等；成功记审计 referral.bind</li>
         </ul>
@@ -5534,7 +5534,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>ref 不存在/非法、自绑、非已通过推广员、邀请人注册时间不早于被邀请人、已绑不同邀请人</li>
-          <li>全部静默忽略、登录照常成功、不返回错误、不阻断登录，记审计 referral.bind_failed</li>
+          <li>全部静默忽略、登录照常成功、不返回 4xx/422、不阻断登录，记审计 referral.bind_failed；同一邀请人重复绑定幂等且不重复审计</li>
           <li>绑定后不可改绑；校验 inviter_user_id != user_id 与邀请人注册时间早于被邀请人（防环）</li>
         </ul>
       </div>

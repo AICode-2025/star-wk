@@ -11645,7 +11645,14 @@ components:
       x-todo: 供应商签名协议、大小/类型限制待 P1A-05/P1A-06/P1A-12；`local` 仅本地开发 mock（P1A-29）；`purpose` 约定取值见字段 description（服务端不校验枚举）。
     UploadSignatureData:
       type: object
-      description: 直传签名响应（COS 返回预签名地址；`local` 返回本地 mock `PUT /uploads/local?storage_key=...` 地址）。
+      description: 直传签名响应（COS 返回预签名地址；`local` 返回本地 mock `PUT /uploads/local?storage_key=...` 地址）；`provider`/`upload_url`/`method`/`headers`/`storage_key`/`expire_at` 在 `cos` 与 `local` 两种 provider 下均必填返回；`form_fields` 仅 COS POST policy 场景返回，可为空/省略，不列入 `required`。
+      required:
+        - provider
+        - upload_url
+        - method
+        - headers
+        - storage_key
+        - expire_at
       properties:
         provider:
           type: string
