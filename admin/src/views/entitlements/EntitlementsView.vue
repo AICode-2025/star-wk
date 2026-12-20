@@ -7,7 +7,9 @@ import {
   listEntitlements,
   revokeEntitlement,
 } from '@/api/entitlements'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   Entitlement,
   EntitlementCreateRequest,
@@ -26,9 +28,7 @@ import { apiErrorText, extractFieldErrors, fieldErrorText, type FieldErrors } fr
 const userStore = useUserStore()
 const canManage = computed(() => userStore.hasPermission('entitlement.manage'))
 
-const loading = ref(false)
-const entitlements = ref<Entitlement[]>([])
-const total = ref(0)
+
 
 const filters = reactive({
   userId: '',
@@ -46,20 +46,19 @@ function parsePositiveId(raw: string): number | null {
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-async function fetchList(): Promise<void> {
-  if (filters.userId.trim() && parsePositiveId(filters.userId) === null) {
-    ElMessage.warning('用户 ID 必须为正整数')
-    return
-  }
-  if (filters.resourceId.trim() && parsePositiveId(filters.resourceId) === null) {
-    ElMessage.warning('资源 ID 必须为正整数')
-    return
-  }
-  loading.value = true
-  try {
+const {
+  loading,
+  error,
+  list: entitlements,
+  total,
+  tableEmptyText,
+  load: loadEntitlements,
+  retry: retryList,
+} = useListState(
+  async () => {
     const userId = filters.userId.trim() ? parsePositiveId(filters.userId) : null
     const resourceId = filters.resourceId.trim() ? parsePositiveId(filters.resourceId) : null
-    const data = await listEntitlements({
+    return listEntitlements({
       page: filters.page,
       page_size: filters.pageSize,
       user_id: userId ?? undefined,
@@ -67,14 +66,20 @@ async function fetchList(): Promise<void> {
       source_type: filters.sourceType || undefined,
       status: filters.status || undefined,
     })
-    entitlements.value = data.list
-    total.value = data.total
-  } catch {
-    entitlements.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
+  },
+  { emptyText: '暂无权益记录', errorFallback: '加载权益列表失败' },
+)
+
+function fetchList(): Promise<void> {
+  if (filters.userId.trim() && parsePositiveId(filters.userId) === null) {
+    ElMessage.warning('用户 ID 必须为正整数')
+    return Promise.resolve()
   }
+  if (filters.resourceId.trim() && parsePositiveId(filters.resourceId) === null) {
+    ElMessage.warning('资源 ID 必须为正整数')
+    return Promise.resolve()
+  }
+  return loadEntitlements()
 }
 
 function applyFilters(): void {
@@ -291,7 +296,9 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="entitlements" row-key="entitlement_id" empty-text="暂无权益记录">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="entitlements" row-key="entitlement_id" :empty-text="tableEmptyText">
         <el-table-column label="权益 ID" width="90">
           <template #default="{ row }">
             <span class="mono">{{ row.entitlement_id }}</span>

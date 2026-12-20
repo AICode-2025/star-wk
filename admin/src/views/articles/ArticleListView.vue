@@ -5,8 +5,10 @@ import { ElMessage } from 'element-plus'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { listArticles } from '@/api/articles'
 import { listAllArticleCategories } from '@/api/articleCategories'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import PublishJobDialog from '@/components/PublishJobDialog.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   ArticleCategory,
   ArticleListItem,
@@ -32,9 +34,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const articles = ref<ArticleListItem[]>([])
-const total = ref(0)
 const categories = ref<ArticleCategory[]>([])
 const tableRef = ref<{ clearSelection: () => void } | null>(null)
 const selectedArticles = ref<ArticleListItem[]>([])
@@ -81,9 +80,16 @@ const sortOptions = [
 const canEdit = computed(() => userStore.hasPermission('article.edit'))
 const canPublish = computed(() => userStore.hasPermission('article.publish'))
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
+const {
+  loading,
+  error,
+  list: articles,
+  total,
+  tableEmptyText,
+  load: loadArticles,
+  retry: retryList,
+} = useListState(
+  async () => {
     const data = await listArticles({
       page: filters.page,
       page_size: filters.pageSize,
@@ -96,16 +102,15 @@ async function fetchList(): Promise<void> {
       category_id: filters.categoryId === '' ? undefined : filters.categoryId,
       mp_visible: mpVisibleFilterToBool(filters.mpVisible),
     })
-    articles.value = data.list
-    total.value = data.total
     tableRef.value?.clearSelection()
     selectedArticles.value = []
-  } catch {
-    articles.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+    return data
+  },
+  { emptyText: '暂无资讯', errorFallback: '加载资讯列表失败' },
+)
+
+function fetchList(): Promise<void> {
+  return loadArticles()
 }
 
 function applyFilters(): void {
@@ -346,12 +351,14 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="articles"
         row-key="article_id"
-        empty-text="暂无资讯"
+        :empty-text="tableEmptyText"
         @selection-change="handleSelectionChange"
       >
         <el-table-column v-if="canPublish" type="selection" width="44" fixed="left" />

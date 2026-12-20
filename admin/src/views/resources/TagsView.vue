@@ -4,7 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { createTag, deleteTag, listAllTags, listTags, updateTag } from '@/api/tags'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type { AccountStatus, Tag, TagCreateRequest, TagUpdateRequest } from '@/types'
 import {
   ACCOUNT_STATUS_OPTIONS,
@@ -17,9 +19,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const tags = ref<Tag[]>([])
-const total = ref(0)
 const query = reactive({
   keyword: '',
   mpVisible: '' as MpVisibleFilter,
@@ -30,33 +29,36 @@ const query = reactive({
 const canEdit = computed(() => userStore.hasPermission('resource.edit'))
 const togglingId = ref<number | null>(null)
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
+const {
+  loading,
+  error,
+  list: tags,
+  total,
+  tableEmptyText,
+  load: loadTags,
+  retry: retryList,
+} = useListState(
+  async () => {
     const keyword = query.keyword.trim() || undefined
     if (query.mpVisible) {
       // 契约 GET /tags 未定义 mp_visible 查询参数：筛选时拉取全部后本地过滤分页
       const all = await listAllTags(keyword)
       const want = query.mpVisible === 'true'
       const filtered = all.filter((item) => (item.mp_visible !== false) === want)
-      total.value = filtered.length
       const start = (query.page - 1) * query.pageSize
-      tags.value = filtered.slice(start, start + query.pageSize)
-    } else {
-      const data = await listTags({
-        page: query.page,
-        page_size: query.pageSize,
-        keyword,
-      })
-      tags.value = data.list
-      total.value = data.total
+      return { list: filtered.slice(start, start + query.pageSize), total: filtered.length }
     }
-  } catch {
-    tags.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+    return listTags({
+      page: query.page,
+      page_size: query.pageSize,
+      keyword,
+    })
+  },
+  { emptyText: '暂无标签', errorFallback: '加载标签列表失败' },
+)
+
+function fetchList(): Promise<void> {
+  return loadTags()
 }
 
 function applySearch(): void {
@@ -250,7 +252,9 @@ onMounted(() => {
         <el-button type="primary" @click="applySearch">查询</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="tags" row-key="tag_id" empty-text="暂无标签">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="tags" row-key="tag_id" :empty-text="tableEmptyText">
         <el-table-column label="ID" width="80">
           <template #default="{ row }">
             <span class="mono">{{ row.tag_id }}</span>

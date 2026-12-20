@@ -4,7 +4,9 @@ import { ElMessage } from 'element-plus'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { createRole, listRoles, updateRole } from '@/api/roles'
 import { listAllCategories } from '@/api/categories'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   AccountStatus,
   Category,
@@ -26,9 +28,6 @@ import { apiErrorText, extractFieldErrors, fieldErrorText, type FieldErrors } fr
 const userStore = useUserStore()
 const canManage = computed(() => userStore.hasPermission('role.manage'))
 
-const loading = ref(false)
-const roles = ref<Role[]>([])
-const total = ref(0)
 const categories = ref<Category[]>([])
 
 const filters = reactive({
@@ -61,23 +60,27 @@ function permissionSummary(row: Role): string {
   return row.permissions.map((code) => permissionLabelMap.get(code) ?? code).join('、')
 }
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
-    const data = await listRoles({
+const {
+  loading,
+  error,
+  list: roles,
+  total,
+  tableEmptyText,
+  load: loadRoles,
+  retry: retryList,
+} = useListState(
+  async () =>
+    listRoles({
       page: filters.page,
       page_size: filters.pageSize,
       sort: filters.sort,
       keyword: filters.keyword.trim() || undefined,
-    })
-    roles.value = data.list
-    total.value = data.total
-  } catch {
-    roles.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+    }),
+  { emptyText: '暂无角色', errorFallback: '加载角色列表失败' },
+)
+
+function fetchList(): Promise<void> {
+  return loadRoles()
 }
 
 async function fetchCategories(): Promise<void> {
@@ -255,7 +258,9 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="roles" row-key="role_id" empty-text="暂无角色">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="roles" row-key="role_id" :empty-text="tableEmptyText">
         <el-table-column label="ID" width="70">
           <template #default="{ row }">
             <span class="mono">{{ row.role_id }}</span>

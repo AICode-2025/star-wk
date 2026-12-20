@@ -10,11 +10,12 @@ import {
   listComplianceScans,
 } from '@/api/compliance'
 import ComplianceHitsTable from '@/components/ComplianceHitsTable.vue'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   ComplianceChannel,
   ComplianceRescanData,
-  ComplianceScan,
   ComplianceScanDetail,
   ComplianceScanResult,
   ComplianceScanTriggerType,
@@ -34,9 +35,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const scans = ref<ComplianceScan[]>([])
-const total = ref(0)
 const filters = reactive({
   targetType: '' as ComplianceTargetType | '',
   targetId: '',
@@ -49,12 +47,19 @@ const filters = reactive({
 
 const canManage = computed(() => userStore.hasPermission('compliance.manage'))
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
+const {
+  loading,
+  error,
+  list: scans,
+  total,
+  tableEmptyText,
+  load: loadScans,
+  retry: retryList,
+} = useListState(
+  async () => {
     const targetIdText = filters.targetId.trim()
     const targetId = /^\d+$/.test(targetIdText) ? Number(targetIdText) : undefined
-    const data = await listComplianceScans({
+    return listComplianceScans({
       page: filters.page,
       page_size: filters.pageSize,
       target_type: filters.targetType || undefined,
@@ -63,14 +68,12 @@ async function fetchList(): Promise<void> {
       trigger_type: filters.triggerType || undefined,
       channel: filters.channel || undefined,
     })
-    scans.value = data.list
-    total.value = data.total
-  } catch {
-    scans.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+  },
+  { emptyText: '暂无扫描记录', errorFallback: '加载合规扫描失败' },
+)
+
+function fetchList(): Promise<void> {
+  return loadScans()
 }
 
 function applyFilters(): void {
@@ -313,7 +316,9 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="scans" row-key="scan_id" empty-text="暂无扫描记录">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="scans" row-key="scan_id" :empty-text="tableEmptyText">
         <el-table-column label="扫描 ID" width="90">
           <template #default="{ row }">
             <span class="mono">{{ row.scan_id }}</span>

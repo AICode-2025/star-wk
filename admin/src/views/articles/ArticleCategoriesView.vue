@@ -9,7 +9,9 @@ import {
   listArticleCategories,
   updateArticleCategory,
 } from '@/api/articleCategories'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   AccountStatus,
   ArticleCategory,
@@ -28,9 +30,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const categories = ref<ArticleCategory[]>([])
-const total = ref(0)
 const query = reactive({
   keyword: '',
   status: '' as AccountStatus | '',
@@ -58,9 +57,16 @@ async function fetchAllMatching(keyword?: string, status?: AccountStatus | ''): 
   return result
 }
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
+const {
+  loading,
+  error,
+  list: categories,
+  total,
+  tableEmptyText,
+  load: loadCategories,
+  retry: retryList,
+} = useListState(
+  async () => {
     const params: ArticleCategoryListQuery = {
       keyword: query.keyword.trim() || undefined,
       status: query.status || undefined,
@@ -70,24 +76,20 @@ async function fetchList(): Promise<void> {
       const all = await fetchAllMatching(params.keyword, params.status)
       const want = query.mpVisible === 'true'
       const filtered = all.filter((item) => (item.mp_visible !== false) === want)
-      total.value = filtered.length
       const start = (query.page - 1) * query.pageSize
-      categories.value = filtered.slice(start, start + query.pageSize)
-    } else {
-      const data = await listArticleCategories({
-        ...params,
-        page: query.page,
-        page_size: query.pageSize,
-      })
-      categories.value = data.list
-      total.value = data.total
+      return { list: filtered.slice(start, start + query.pageSize), total: filtered.length }
     }
-  } catch {
-    categories.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+    return listArticleCategories({
+      ...params,
+      page: query.page,
+      page_size: query.pageSize,
+    })
+  },
+  { emptyText: '暂无资讯分类', errorFallback: '加载资讯分类失败' },
+)
+
+function fetchList(): Promise<void> {
+  return loadCategories()
 }
 
 function applySearch(): void {
@@ -315,7 +317,9 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="categories" row-key="category_id" empty-text="暂无资讯分类">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="categories" row-key="category_id" :empty-text="tableEmptyText">
         <el-table-column label="ID" width="80">
           <template #default="{ row }">
             <span class="mono">{{ row.category_id }}</span>

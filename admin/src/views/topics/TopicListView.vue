@@ -4,7 +4,9 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { listTopics, offlineTopic, publishTopic } from '@/api/topics'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type { TopicKind, TopicListItem, TopicStatus } from '@/types'
 import {
   MP_VISIBLE_FILTER_OPTIONS,
@@ -20,10 +22,7 @@ import { formatDateTime } from '@/utils/format'
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
 const actionId = ref<number | null>(null)
-const topics = ref<TopicListItem[]>([])
-const total = ref(0)
 
 const filters = reactive({
   keyword: '',
@@ -50,9 +49,16 @@ const sortOptions = [
 const canEdit = computed(() => userStore.hasPermission('topic.edit'))
 const canPublish = computed(() => userStore.hasPermission('topic.publish'))
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
+const {
+  loading,
+  error,
+  list: topics,
+  total,
+  tableEmptyText,
+  load: loadTopics,
+  retry: retryList,
+} = useListState(
+  async () => {
     const data = await listTopics({
       page: filters.page,
       page_size: filters.pageSize,
@@ -62,16 +68,15 @@ async function fetchList(): Promise<void> {
       status: filters.status || undefined,
       mp_visible: mpVisibleFilterToBool(filters.mpVisible),
     })
-    topics.value = data.list
-    total.value = data.total
     filters.page = data.page
     filters.pageSize = data.page_size
-  } catch {
-    topics.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+    return data
+  },
+  { emptyText: '暂无专题/合集', errorFallback: '加载专题合集失败' },
+)
+
+function fetchList(): Promise<void> {
+  return loadTopics()
 }
 
 function applyFilters(): void {
@@ -214,7 +219,9 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="topics" row-key="topic_id" empty-text="暂无专题/合集">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="topics" row-key="topic_id" :empty-text="tableEmptyText">
         <el-table-column label="ID" width="76">
           <template #default="{ row }">
             <span class="mono">{{ row.topic_id }}</span>

@@ -8,7 +8,9 @@ import {
   listArticleTags,
   updateArticleTag,
 } from '@/api/articleTags'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   AccountStatus,
   ArticleTag,
@@ -27,9 +29,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const tags = ref<ArticleTag[]>([])
-const total = ref(0)
 const query = reactive({
   keyword: '',
   status: '' as AccountStatus | '',
@@ -57,9 +56,16 @@ async function fetchAllMatching(keyword?: string, status?: AccountStatus | ''): 
   return result
 }
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
+const {
+  loading,
+  error,
+  list: tags,
+  total,
+  tableEmptyText,
+  load: loadTags,
+  retry: retryList,
+} = useListState(
+  async () => {
     const params: ArticleTagListQuery = {
       keyword: query.keyword.trim() || undefined,
       status: query.status || undefined,
@@ -69,24 +75,20 @@ async function fetchList(): Promise<void> {
       const all = await fetchAllMatching(params.keyword, params.status)
       const want = query.mpVisible === 'true'
       const filtered = all.filter((item) => (item.mp_visible !== false) === want)
-      total.value = filtered.length
       const start = (query.page - 1) * query.pageSize
-      tags.value = filtered.slice(start, start + query.pageSize)
-    } else {
-      const data = await listArticleTags({
-        ...params,
-        page: query.page,
-        page_size: query.pageSize,
-      })
-      tags.value = data.list
-      total.value = data.total
+      return { list: filtered.slice(start, start + query.pageSize), total: filtered.length }
     }
-  } catch {
-    tags.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+    return listArticleTags({
+      ...params,
+      page: query.page,
+      page_size: query.pageSize,
+    })
+  },
+  { emptyText: '暂无资讯标签', errorFallback: '加载资讯标签失败' },
+)
+
+function fetchList(): Promise<void> {
+  return loadTags()
 }
 
 function applySearch(): void {
@@ -293,7 +295,9 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="tags" row-key="tag_id" empty-text="暂无资讯标签">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="tags" row-key="tag_id" :empty-text="tableEmptyText">
         <el-table-column label="ID" width="80">
           <template #default="{ row }">
             <span class="mono">{{ row.tag_id }}</span>

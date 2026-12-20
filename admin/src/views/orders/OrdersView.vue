@@ -9,8 +9,10 @@ import {
   getOrderDetail,
   listOrders,
 } from '@/api/orders'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useListState } from '@/composables/useListState'
 import type {
   Order,
   OrderBizType,
@@ -38,9 +40,7 @@ const isMobile = useIsMobile()
 const canManageOrder = computed(() => userStore.hasPermission('order.manage'))
 const canRefund = computed(() => userStore.hasPermission('refund.approve'))
 
-const loading = ref(false)
-const orders = ref<Order[]>([])
-const total = ref(0)
+
 
 const filters = reactive({
   orderNo: '',
@@ -75,17 +75,20 @@ function parsePositiveId(raw: string): number | null {
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-async function fetchList(): Promise<void> {
-  if (filters.userId.trim() && parsePositiveId(filters.userId) === null) {
-    ElMessage.warning('用户 ID 必须为正整数')
-    return
-  }
-  loading.value = true
-  try {
+const {
+  loading,
+  error,
+  list: orders,
+  total,
+  tableEmptyText,
+  load: loadOrders,
+  retry: retryList,
+} = useListState(
+  async () => {
     const userId = filters.userId.trim() ? parsePositiveId(filters.userId) : null
     const createdFrom = filters.dateRange?.[0] || undefined
     const createdTo = filters.dateRange?.[1] || undefined
-    const data = await listOrders({
+    return listOrders({
       page: filters.page,
       page_size: filters.pageSize,
       sort: filters.sort,
@@ -96,14 +99,16 @@ async function fetchList(): Promise<void> {
       created_from: createdFrom,
       created_to: createdTo,
     })
-    orders.value = data.list
-    total.value = data.total
-  } catch {
-    orders.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
+  },
+  { emptyText: '暂无订单', errorFallback: '加载订单列表失败' },
+)
+
+function fetchList(): Promise<void> {
+  if (filters.userId.trim() && parsePositiveId(filters.userId) === null) {
+    ElMessage.warning('用户 ID 必须为正整数')
+    return Promise.resolve()
   }
+  return loadOrders()
 }
 
 function applyFilters(): void {
@@ -397,7 +402,9 @@ onMounted(() => {
         </div>
       </div>
 
-      <el-table v-loading="loading" :data="orders" row-key="order_id" empty-text="暂无订单">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="orders" row-key="order_id" :empty-text="tableEmptyText">
         <el-table-column label="订单号" min-width="190">
           <template #default="{ row }">
             <span class="mono">{{ row.order_no }}</span>

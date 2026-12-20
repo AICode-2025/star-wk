@@ -10,7 +10,9 @@ import {
   listComplianceRules,
   updateComplianceRule,
 } from '@/api/compliance'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   AccountStatus,
   ComplianceAppliesTo,
@@ -39,9 +41,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const rules = ref<ComplianceRule[]>([])
-const total = ref(0)
 const filters = reactive({
   keyword: '',
   ruleType: '' as ComplianceRuleType | '',
@@ -54,10 +53,17 @@ const filters = reactive({
 
 const canManage = computed(() => userStore.hasPermission('compliance.manage'))
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
-    const data = await listComplianceRules({
+const {
+  loading,
+  error,
+  list: rules,
+  total,
+  tableEmptyText,
+  load: loadRules,
+  retry: retryList,
+} = useListState(
+  async () =>
+    listComplianceRules({
       page: filters.page,
       page_size: filters.pageSize,
       keyword: filters.keyword.trim() || undefined,
@@ -65,15 +71,12 @@ async function fetchList(): Promise<void> {
       severity: filters.severity || undefined,
       status: filters.status || undefined,
       channel: filters.channel || undefined,
-    })
-    rules.value = data.list
-    total.value = data.total
-  } catch {
-    rules.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+    }),
+  { emptyText: '暂无合规规则', errorFallback: '加载合规规则失败' },
+)
+
+function fetchList(): Promise<void> {
+  return loadRules()
 }
 
 function applyFilters(): void {
@@ -387,7 +390,9 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="rules" row-key="rule_id" empty-text="暂无合规规则">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="rules" row-key="rule_id" :empty-text="tableEmptyText">
         <el-table-column label="ID" width="70">
           <template #default="{ row }">
             <span class="mono">{{ row.rule_id }}</span>

@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { listWeeklies } from '@/api/articles'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import PublishJobDialog from '@/components/PublishJobDialog.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type { ArticleListItem, ArticleStatus, PublishJobTarget } from '@/types'
 import {
   ARTICLE_SOURCE_TYPE_OPTIONS,
@@ -22,9 +24,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const weeklies = ref<ArticleListItem[]>([])
-const total = ref(0)
 const tableRef = ref<{ clearSelection: () => void } | null>(null)
 const selectedWeeklies = ref<ArticleListItem[]>([])
 
@@ -51,9 +50,16 @@ const sortOptions = [
 const canEdit = computed(() => userStore.hasPermission('article.edit'))
 const canPublish = computed(() => userStore.hasPermission('article.publish'))
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
+const {
+  loading,
+  error,
+  list: weeklies,
+  total,
+  tableEmptyText,
+  load: loadWeeklies,
+  retry: retryList,
+} = useListState(
+  async () => {
     const data = await listWeeklies({
       page: filters.page,
       page_size: filters.pageSize,
@@ -64,16 +70,15 @@ async function fetchList(): Promise<void> {
       period_to: filters.periodTo || undefined,
       mp_visible: mpVisibleFilterToBool(filters.mpVisible),
     })
-    weeklies.value = data.list
-    total.value = data.total
     tableRef.value?.clearSelection()
     selectedWeeklies.value = []
-  } catch {
-    weeklies.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+    return data
+  },
+  { emptyText: '暂无周报', errorFallback: '加载周报列表失败' },
+)
+
+function fetchList(): Promise<void> {
+  return loadWeeklies()
 }
 
 function applyFilters(): void {
@@ -286,12 +291,14 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="weeklies"
         row-key="article_id"
-        empty-text="暂无周报"
+        :empty-text="tableEmptyText"
         @selection-change="handleSelectionChange"
       >
         <el-table-column v-if="canPublish" type="selection" width="44" fixed="left" />
