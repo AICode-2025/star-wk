@@ -2467,6 +2467,7 @@ paths:
       description: |-
         返回启用中的举报类型列表（新增；对应旧 `SucaiReportType/findAll` 语义），按 `sort` 升序、`report_type_id` 升序：
         - 公开只读（`security: []`）；仅返回 `report_type_id`/`name`/`sort`，不返回内部配置；
+        - 非分页例外：全量类型列表不分页，响应仅 `{ list }`（不返回 `total`/`page`/`page_size`）；
         - 主流程：返回 200 与 `ReportTypeListData`；失败路径：无启用类型时返回空 `list`（非 404）；限流 `429/42901`。
       operationId: listReportTypes
       security: []
@@ -3088,6 +3089,12 @@ components:
             $ref: '#/components/schemas/Error'
     Unauthorized:
       description: 未认证/认证失败（HTTP 401 / code 40101）或 token 过期（40102）；客户端清 token 并跳登录
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 无权限访问（HTTP 403 / code 40301；如非推广员调用推广端点、非作者调用作者端点）
       content:
         application/json:
           schema:
@@ -3758,13 +3765,13 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: 当前可用积分（新增可选；与 `GET /score/summary` 的 `user_score` 同源，旧字段 `integral`）
+          description: 当前可用积分（新增可选；与 `GET /score/summary` 的 `user_score` 同源，来自 `user_score_account.balance`，无记录为 0；旧字段 `integral`）
         is_author:
           type: boolean
-          description: 是否为已通过审核的创作者（新增可选；由作者入驻申请状态推导，旧字段 `is_author`）
+          description: 是否为已通过审核的创作者（新增可选；派生口径：存在 `author_application.status=approved`，同一用户至多一条；旧字段 `is_author`）
         is_promoter:
           type: boolean
-          description: 是否为已通过审核的推广员（新增可选；由推广员申请状态推导，旧字段 `is_spread`）
+          description: 是否为已通过审核的推广员（新增可选；派生口径：存在 `promoter_application.status=approved`，同一用户至多一条；旧字段 `is_spread`）
         created_at:
           type: string
           format: date-time
@@ -6190,6 +6197,7 @@ components:
           description: 排序值（升序）
     ReportTypeListData:
       type: object
+      description: 举报类型全量列表（**非分页例外**：类型数量有限、按 `sort` 升序返回全部启用项，不接收 `page`/`page_size`，响应仅 `{ list }`，与分页列表 `{ list, total, page, page_size }` 区分）。
       required:
         - list
       properties:
@@ -6457,7 +6465,9 @@ components:
               $ref: '#/components/schemas/AuthorOverview'
     AuthorResourceStatus:
       type: string
-      description: 作者内容状态：`draft` 草稿、`pending_publish` 待发布审核、`published` 已发布、`rejected` 已驳回、`offline` 已下线。
+      description: |-
+        作者内容状态（**由 `author_submission.status` 与 `resource.status` 派生，不写回 `resource.status`**；`resource.status` 仅取 `draft/published/offline/takedown_pending/takedown/blocked`）：
+        `draft` 草稿（无提交记录或驳回后编辑保存）、`pending_publish` 待发布审核（`author_submission.status=pending`）、`published` 已发布（`author_submission.status=approved` 且 `resource.status=published`）、`rejected` 已驳回（`author_submission.status=rejected` 且未重新编辑）、`offline` 已下线（`author_submission.status=approved` 且 `resource.status=offline`）。
       enum:
         - draft
         - pending_publish
@@ -6466,7 +6476,7 @@ components:
         - offline
     AuthorResource:
       type: object
-      description: 作者内容（仅本人可见；对应 `resource` 主表 + 作者提交记录；金额整数分，媒体地址为本人可见内容地址，公开端按资源详情/外链规则输出）。
+      description: 作者内容（仅本人可见；对应 `resource` 主表 + `author_resource` 归属/发布时间 + `author_submission` 提交记录；`status` 为派生状态，不写回 `resource.status`；金额整数分，媒体地址为本人可见内容地址，公开端按资源详情/外链规则输出）。
       required:
         - resource_id
         - type
@@ -6575,7 +6585,7 @@ components:
         published_at:
           type: [string, 'null']
           format: date-time
-          description: 发布时间（未发布为 `null`）
+          description: 发布时间（未发布为 `null`；来自 `author_resource.published_at`，审核通过并发布时写入）
         created_at:
           type: string
           format: date-time

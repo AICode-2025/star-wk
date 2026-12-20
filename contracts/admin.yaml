@@ -5459,7 +5459,7 @@ paths:
         - Rebate
       summary: 分润明细列表
       description: |-
-        分页查询 `rebate_record`（新增；默认 `rebate_id:desc`）。支持 `order_id`、`order_no`、`beneficiary_user_id`、`beneficiary_type`、`direction`、`status` 筛选；枚举非法 `422/40002`，排序/分页非法 `422/40001`。需 `withdraw.approve`（财务权限，默认仅超管）。
+        分页查询 `rebate_record`（新增；默认 `rebate_id:desc`）。支持 `order_id`、`order_no`、`beneficiary_user_id`、`beneficiary_type`（含 `creator` 创作者分成、`promoter` 推广直推佣金、`platform` 平台）、`direction`、`status` 筛选；枚举非法 `422/40002`，排序/分页非法 `422/40001`。需 `withdraw.approve`（财务权限，默认仅超管；`promotion.manage` 不含本端点）。
         结算/冲正由支付履约与退款/关单事务写入，重复调用幂等（唯一键 `order_id + beneficiary_type + direction`）；金额整数分。
       operationId: rebateList
       security:
@@ -5537,7 +5537,7 @@ paths:
         - Rebate
       summary: 分润汇总（可提现余额口径）
       description: |-
-        分润汇总与可提现余额（新增，HTTP 端点尚未实现；当前可提现余额口径已由 `WithdrawService::availableBalanceCents` 按「有效创作者结算合计 − 处理中/已成功提现金额」实现，供 `POST /api/withdrawals` 校验）。
+        分润汇总与可提现余额（新增，HTTP 端点尚未实现；当前可提现余额口径已由 `WithdrawService::availableBalanceCents` 按「有效分润结算合计（`beneficiary_type in (creator,promoter)`，即创作者分成与推广员直推佣金）− 处理中/已成功提现金额」实现，供 `POST /api/withdrawals` 校验）。
         统计口径（草案默认，待 P3-02 拍板）：按 `beneficiary_user_id`/`beneficiary_type`/`direction`/`status`/日期范围过滤 `rebate_record`；`settle_amount_cents` 为 `direction=settle,status=active` 合计，`reversal_amount_cents` 为 `direction=reversal,status=active` 合计，`net_amount_cents = settle_amount_cents - reversal_amount_cents`；传入 `beneficiary_user_id` 时返回 `reserved_withdraw_amount_cents`（状态为 `pending_review/approved/paying/succeeded` 的提现 `amount` 合计）与 `available_withdraw_cents = max(0, net_amount_cents - reserved_withdraw_amount_cents)`，否则两者为 `null`。需 `withdraw.approve`。
       operationId: rebateSummary
       security:
@@ -7849,12 +7849,14 @@ paths:
           description: 创建时间下限（含，RFC3339，`Asia/Shanghai`）
           schema:
             type: string
+            format: date-time
         - name: created_to
           in: query
           required: false
           description: 创建时间上限（含，RFC3339，`Asia/Shanghai`）
           schema:
             type: string
+            format: date-time
       responses:
         '200':
           description: 举报工单分页列表
@@ -7877,7 +7879,7 @@ paths:
       tags:
         - AbuseReport
       summary: 资源举报工单详情
-      description: 查询单条举报工单（含补充说明、资源快照与处置结果）；不存在返回 `404/40401`；需 `resource.takedown`。
+      description: 查询单条举报工单（含补充说明、资源标题快照与处置结果）；不存在返回 `404/40401`；需 `resource.takedown`。
       operationId: abuseReportDetail
       security:
         - sessionCookie: []
@@ -7907,8 +7909,8 @@ paths:
         - AbuseReport
       summary: 处置资源举报
       description: |-
-        处置举报工单（新增）：要求 `confirm=true`；仅 `pending`/`processing` 可处置（已 `resolved`/`rejected` 再处置返回 `409/40902`）。
-        `action=resolve` 置 `resolved`、`action=reject` 置 `rejected`；`note` 写入 `result_note` 与审计；写审计 `abuse_report.handle`（对象 `abuse_report`）；需 `resource.takedown` 且携带 CSRF 请求头。
+        处置举报工单（新增）：要求 `confirm=true`；仅 `pending`/`processing` 可处置（已 `resolved`/`rejected` 再处置返回 `409/40902`；原子 `status` 条件更新，并发状态已变返回 `409/40902`）。
+        `action=processing` 置 `processing`（`pending → processing`，用于认领/标记处理中）、`action=resolve` 置 `resolved`（`pending/processing → resolved`）、`action=reject` 置 `rejected`（`pending/processing → rejected`）；`note` 写入 `result_note` 与审计（`processing` 可为空、`resolve` 可选、`reject` 必填）；写审计 `abuse_report.handle`（对象 `abuse_report`）；需 `resource.takedown` 且携带 CSRF 请求头。
         处置不自动下架资源：如需下架，另调用既有 `POST /resources/{resource_id}/takedown-pending` 或 `POST /resources/{resource_id}/offline`。
       operationId: abuseReportHandle
       security:
@@ -7987,12 +7989,14 @@ paths:
           description: 创建时间下限（含，RFC3339，`Asia/Shanghai`）
           schema:
             type: string
+            format: date-time
         - name: created_to
           in: query
           required: false
           description: 创建时间上限（含，RFC3339，`Asia/Shanghai`）
           schema:
             type: string
+            format: date-time
       responses:
         '200':
           description: 推广员申请分页列表
@@ -8088,7 +8092,7 @@ paths:
         - Promotion
       summary: 推广员申请驳回
       description: |-
-        驳回推广员申请（新增）：仅 `pending → rejected`；要求 `confirm=true` 与 `reason`（1–255 字）；写审计 `promotion.reject`（对象 `promoter_application`）；需 `promotion.manage` 且携带 CSRF 请求头。
+        驳回推广员申请（新增）：仅 `pending → rejected`（原子 `status` 条件更新，并发状态已变返回 `409/40902`）；要求 `confirm=true` 与 `reason`（1–255 字）；写审计 `promotion.reject`（对象 `promoter_application`）；需 `promotion.manage` 且携带 CSRF 请求头。
       operationId: promoterApplicationReject
       security:
         - sessionCookie: []
@@ -8166,12 +8170,14 @@ paths:
           description: 创建时间下限（含，RFC3339，`Asia/Shanghai`）
           schema:
             type: string
+            format: date-time
         - name: created_to
           in: query
           required: false
           description: 创建时间上限（含，RFC3339，`Asia/Shanghai`）
           schema:
             type: string
+            format: date-time
       responses:
         '200':
           description: 作者入驻申请分页列表
@@ -8267,7 +8273,7 @@ paths:
         - Author
       summary: 作者入驻申请驳回
       description: |-
-        驳回作者入驻申请（新增）：仅 `pending → rejected`；要求 `confirm=true` 与 `reason`（1–255 字）；写审计 `author_application.reject`（对象 `author_application`）；需 `author.manage` 且携带 CSRF 请求头。
+        驳回作者入驻申请（新增）：仅 `pending → rejected`（原子 `status` 条件更新，并发状态已变返回 `409/40902`）；要求 `confirm=true` 与 `reason`（1–255 字）；写审计 `author_application.reject`（对象 `author_application`）；需 `author.manage` 且携带 CSRF 请求头。
       operationId: authorApplicationReject
       security:
         - sessionCookie: []
@@ -8361,19 +8367,21 @@ paths:
           required: false
           description: 资源类型筛选
           schema:
-            type: string
+            $ref: "#/components/schemas/ResourceType"
         - name: created_from
           in: query
           required: false
           description: 创建时间下限（含，RFC3339，`Asia/Shanghai`）
           schema:
             type: string
+            format: date-time
         - name: created_to
           in: query
           required: false
           description: 创建时间上限（含，RFC3339，`Asia/Shanghai`）
           schema:
             type: string
+            format: date-time
       responses:
         '200':
           description: 作者内容发布审核分页列表
@@ -8426,8 +8434,9 @@ paths:
         - Author
       summary: 作者内容发布审核通过并发布
       description: |-
-        审核通过作者内容并发布（新增）：仅 `pending → approved`；要求 `confirm=true` 与 `channels`（至少 1 个，默认仅 H5 可见，小程序需显式勾选 `mp-weixin`；`link_only` 勾选 `mp-weixin` 拒绝 `422/40002`）。
-        同一事务：置提交记录 `approved`、`resource.status=published`、按 `channels` 写 `resource_channel`/`publish_task`（复用发布语义与小程序合规拦截，被拦返回 `422/42213`/`422/42214`）；写审计 `author_submission.approve`（对象 `author_submission`）与 `resource.publish`（对象 `resource`）；需 `author.manage` 且携带 CSRF 请求头。
+        审核通过作者内容并发布（新增）：仅 `pending → approved`（原子 `status` 条件更新，并发状态已变返回 `409/40902`）；要求 `confirm=true` 与 `channels`（至少 1 个，默认仅 H5 可见，小程序需显式勾选 `mp-weixin`；`link_only` 勾选 `mp-weixin` 拒绝 `422/40002`）。
+        同一事务：置提交记录 `author_submission.status=approved`、`resource.status=published`、按实际发布渠道写 `resource_channel`/`publish_task`（复用发布语义与小程序合规拦截）；写审计 `author_submission.approve`（对象 `author_submission`）与 `resource.publish`（对象 `resource`）；需 `author.manage` 且携带 CSRF 请求头。
+        **混合渠道合规拦截（与 `POST /resources/{resource_id}/publish` 对齐）**：当 `channels` 包含 `mp-weixin` 时，在状态校验通过后、写库前同步执行本地合规规则扫描（`channel=mp`，`trigger_type=publish`）。`hard` 命中剔除 `mp-weixin` 且不可放行；`warn` 命中且请求携带有效 `compliance_override.reason` 且操作人具备 `compliance.override`（默认仅超管）时放行并写审计，否则剔除 `mp-weixin`；`h5`/`app`/`web` 渠道不受合规规则影响。混合渠道（如 `channels=[h5, mp-weixin]`）时 H5 照常发布，提交记录置 `approved`、`resource.status=published`，仅对通过渠道写 `resource_channel`/`publish_task`，响应 200 的 `published_channels` 返回实际发布渠道、`blocked_channels[]` 返回被剔除渠道的 `error_code`（`42213`/`42214`）、`scan_id`、`reason`、`hits[]`；若本次请求渠道全部被拦（如仅 `mp-weixin`），返回 `422/42213`（hard）或 `422/42214`（warn 未放行），不改变提交记录与资源状态、不写发布数据。
         下线复用既有 `POST /resources/{resource_id}/offline`（`resource.publish`），不另设端点。
       operationId: authorSubmissionApprove
       security:
@@ -8444,11 +8453,11 @@ paths:
               $ref: "#/components/schemas/AuthorSubmissionApproveRequest"
       responses:
         '200':
-          description: 已通过并发布（返回提交记录）
+          description: 已通过并发布（返回提交记录、实际发布渠道与被合规拦截渠道）
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AuthorSubmissionResponse"
+                $ref: "#/components/schemas/AuthorSubmissionApproveResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -8471,7 +8480,7 @@ paths:
         - Author
       summary: 作者内容发布审核驳回
       description: |-
-        驳回作者内容发布申请（新增）：仅 `pending → rejected`；要求 `confirm=true` 与 `reason`（1–500 字）；置提交记录 `rejected`，内容回到 `rejected` 状态（作者可编辑后重新提交）；写审计 `author_submission.reject`（对象 `author_submission`）；需 `author.manage` 且携带 CSRF 请求头。
+        驳回作者内容发布申请（新增）：仅 `pending → rejected`（原子 `status` 条件更新，并发状态已变返回 `409/40902`）；要求 `confirm=true` 与 `reason`（1–500 字）；置提交记录 `author_submission.status=rejected`（`resource.status` 保持 `draft`，不写回 `rejected`；作者视角状态由提交记录派生为 `rejected`，作者可编辑后重新提交）；写审计 `author_submission.reject`（对象 `author_submission`）；需 `author.manage` 且携带 CSRF 请求头。
       operationId: authorSubmissionReject
       security:
         - sessionCookie: []
@@ -8986,7 +8995,7 @@ components:
       description: |-
         权限码 `perm_code`（格式 `domain.action`，全局唯一，存 `permission.perm_code`）。
         草案默认 18 个：P1A-02 推荐 16 个 + 本草案补充 `resource.view`、`entitlement.manage`（待 P1A-14 拍板）；新增 4 个：`membership_plan.manage`、`order.manage`、`reconcile.manage`、`setting.manage`（共 22 码，草案默认，待评审）；新增 2 个：`link.manage`（外链巡检/白名单/签名跳转）、`report.view`（报表概览/趋势/导出），共 24 码；新增 3 个资讯权限码：`article.view`/`article.edit`/`article.publish`（资讯与周报管理），共 26 码；新增 3 个合规权限码：`compliance.view`（规则/扫描/状态只读）、`compliance.manage`（规则 CRUD、手动扫描、重扫）、`compliance.override`（灰区放行，默认仅超管），共 29 码（与 `PermissionCode.enum` 一致）；新增的 `compliance.view`/`compliance.manage`/`compliance.override` 草案默认仅超管持有（待评审）。
-        超管内置角色默认持有全部权限；运营（**合并原「内容编辑 + 审核员」**）：`resource.view`/`resource.edit`/`resource.import`/`resource.publish`/`channel.visibility`/`audit.view`/`license.manage` 以及新增的 `article.view`/`article.edit`/`article.publish`；**原 `resource.review` / `resource.submit_review` 权限码已取消，角色收敛为两角色**；支付/订单类新增权限码默认仅超管（`order.view` 可供运营只读，最终种子待待决事项确认）；新增 `link.manage`/`report.view` 草案默认仅超管（可由超管按需授予运营，待评审）；新增 3 个专题合集权限码 `topic.view`/`topic.edit`/`topic.publish`（共 32 码；草案默认超管与运营均持有 `topic.*`，与 `article.*` 同受众，待评审）；用户行为只读查询（收藏/浏览历史/下载记录）沿用 `report.view`，不新增权限码；新增 2 个权限码 `promotion.manage`（推广员申请审核与推广返佣查询，共 34 码）、`author.manage`（作者入驻审核与作者发布审核），草案默认仅超管持有（可由超管按需授予运营）；资源举报处理复用 `resource.takedown`，不新增权限码。
+        超管内置角色默认持有全部权限；运营（**合并原「内容编辑 + 审核员」**）：`resource.view`/`resource.edit`/`resource.import`/`resource.publish`/`channel.visibility`/`audit.view`/`license.manage` 以及新增的 `article.view`/`article.edit`/`article.publish`；**原 `resource.review` / `resource.submit_review` 权限码已取消，角色收敛为两角色**；支付/订单类新增权限码默认仅超管（`order.view` 可供运营只读，最终种子待待决事项确认）；新增 `link.manage`/`report.view` 草案默认仅超管（可由超管按需授予运营，待评审）；新增 3 个专题合集权限码 `topic.view`/`topic.edit`/`topic.publish`（共 32 码；草案默认超管与运营均持有 `topic.*`，与 `article.*` 同受众，待评审）；用户行为只读查询（收藏/浏览历史/下载记录）沿用 `report.view`，不新增权限码；新增 2 个权限码 `promotion.manage`（推广员申请审核；返佣查询复用 `/rebates` 与 `/rebates/summary`，权限码 `withdraw.approve`，共 34 码）、`author.manage`（作者入驻审核与作者发布审核），草案默认仅超管持有（可由超管按需授予运营）；资源举报处理复用 `resource.takedown`，不新增权限码。
       enum:
         - resource.view
         - resource.edit
@@ -9879,21 +9888,7 @@ components:
             创建人管理员 ID（`admin_user.admin_id`，来自内部归属表 `resource_owner.created_by`；`0` 或无归属记录时为 `null`）。
             草案新增只读字段，用于 `self` 数据范围展示；`p1a_resource` 当前未返回，待回填（P1A-27）。写入时由服务端取当前登录管理员，不接受客户端指定。
         type:
-          type: string
-          enum:
-            - book
-            - course
-            - video
-            - audio
-            - document
-            - image
-            - software
-            - archive
-            - dataset
-            - template
-            - link
-            - pan
-          description: 资源类型（枚举来自总体架构 §4.2）
+          $ref: "#/components/schemas/ResourceType"
         extra:
           type: object
           additionalProperties: true
@@ -17979,13 +17974,14 @@ components:
         action:
           type: string
           enum:
+            - processing
             - resolve
             - reject
-          description: 处置动作：`resolve` 已处置、`reject` 驳回
+          description: 处置动作：`processing` 标记处理中（`pending → processing`）、`resolve` 已处置（`pending/processing → resolved`）、`reject` 驳回（`pending/processing → rejected`）
         note:
           type: string
           maxLength: 500
-          description: 处置说明（写入 `result_note` 与审计；`reject` 时必填）
+          description: 处置说明（写入 `result_note` 与审计；`reject` 时必填，`processing`/`resolve` 可为空）
     PromotionApplicationStatus:
       type: string
       description: 推广员申请状态：`pending` 待审核、`approved` 已通过、`rejected` 已驳回（与 C 端 `ReferralApplicationStatus` 一致）。
@@ -18210,9 +18206,27 @@ components:
           minLength: 1
           maxLength: 255
           description: 驳回原因（写入 `review_note` 与审计）
+    ResourceType:
+      type: string
+      description: 资源类型（与 `Resource.type` 枚举及 C 端 `ResourceType` 一致）
+      enum:
+        - book
+        - course
+        - video
+        - audio
+        - document
+        - image
+        - software
+        - archive
+        - dataset
+        - template
+        - link
+        - pan
     AuthorSubmissionStatus:
       type: string
-      description: 作者内容发布审核状态：`pending` 待审核、`approved` 已通过（资源已发布）、`rejected` 已驳回。
+      description: |-
+        作者内容发布审核状态（`author_submission.status`）：`pending` 待审核、`approved` 已通过（发布完成；混合渠道部分被合规拦截时按实际发布渠道置 `approved`）、`rejected` 已驳回。
+        与 C 端派生状态映射：`pending` → `pending_publish`、`approved` → `published`（`resource.status=published`）或 `offline`（`resource.status=offline`）、`rejected` → `rejected`。
       enum:
         - pending
         - approved
@@ -18251,8 +18265,7 @@ components:
         author_nickname:
           type: string
         type:
-          type: string
-          description: 资源类型（`resource.type`，枚举同 `Resource.type`）
+          $ref: "#/components/schemas/ResourceType"
         title:
           type: string
         summary:
@@ -18327,7 +18340,7 @@ components:
             - takedown_pending
             - takedown
             - blocked
-          description: 当前资源状态（`resource.status`）
+          description: 当前资源状态（`resource.status` 原始值，不包含 `pending_publish`/`rejected`；作者视角的待审核/已驳回由本记录的 `status` 派生，见 C 端 `AuthorResourceStatus`）
         submitted_at:
           type: string
           format: date-time
@@ -18344,6 +18357,54 @@ components:
           properties:
             data:
               $ref: "#/components/schemas/AuthorSubmission"
+    AuthorSubmissionApproveData:
+      type: object
+      description: 作者内容发布审核通过结果（混合渠道合规拦截语义与 `PublishResult` 对齐）。
+      required:
+        - submission
+        - resource_id
+        - resource_status
+        - published_channels
+        - blocked_channels
+        - tasks
+      properties:
+        submission:
+          $ref: "#/components/schemas/AuthorSubmission"
+        resource_id:
+          type: integer
+          format: int64
+        resource_status:
+          type: string
+          enum:
+            - draft
+            - published
+            - offline
+            - takedown_pending
+            - takedown
+            - blocked
+          description: 发布后的 `resource.status`（至少一个渠道发布成功时为 `published`）
+        published_channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishChannel"
+          description: 本次实际发布成功的渠道（混合渠道被合规拦截时不含被剔除的 `mp-weixin`）
+        blocked_channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComplianceBlockedChannel"
+          description: 本次被合规规则拦截/剔除的渠道（仅 `mp-weixin`；为空时返回空数组）
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishTask"
+          description: 实际发布渠道对应的 `publish_task`（按 `task_id` 升序；重复发布幂等返回既有任务）
+    AuthorSubmissionApproveResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AuthorSubmissionApproveData"
     AuthorSubmissionPage:
       allOf:
         - $ref: "#/components/schemas/Page"
@@ -18386,6 +18447,17 @@ components:
           type: string
           maxLength: 255
           description: 审核备注（写入提交记录与审计）
+        compliance_override:
+          type: object
+          description: 合规灰区放行（仅当 `mp-weixin` 扫描结果 `warn` 且当前操作人具备 `compliance.override` 即默认仅超管时生效；`hard` 不可放行）；放行写审计 `compliance.override`（对象 `content_compliance_state`）与 `content_compliance_state.status=overridden`；与 `POST /resources/{resource_id}/publish` 同口径。
+          required:
+            - reason
+          properties:
+            reason:
+              type: string
+              minLength: 4
+              maxLength: 500
+              description: 放行理由（必填；写审计与状态原因）
     AuthorSubmissionRejectRequest:
       type: object
       required:
