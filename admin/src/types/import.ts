@@ -114,11 +114,10 @@ export interface ImportCancelRequest {
   reason?: string
 }
 
-/** 本地 Mock 上传入口返回值（对应 ready upload_record，仅前端 Mock） */
-export interface MockImportUploadResult {
+/** 导入源文件上传结果（对应 ready upload_record） */
+export interface ImportUploadResult {
   upload_id: number
   filename: string
   format: 'csv' | 'zip'
   size_bytes: number
-  row_count: number
 }

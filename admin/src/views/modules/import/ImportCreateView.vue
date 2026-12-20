@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Document, UploadFilled } from '@element-plus/icons-vue'
 import type { UploadFile, UploadInstance, UploadUserFile } from 'element-plus'
-import { createImportJob, mockUploadImportSource } from '@/api/import'
+import { createImportJob, uploadImportSource } from '@/api/import'
 import { ApiError } from '@/api/http'
 import type { ImportDedupePolicy, ImportFormat, ImportJobCreateRequest } from '@/types/import'
 import { DEDUPE_POLICY_LABEL, formatFileSize } from '@/utils/import'
@@ -110,7 +110,7 @@ async function handleSubmit(): Promise<void> {
   submitting.value = true
   uploadPercent.value = 0
   try {
-    const upload = await mockUploadImportSource(selectedFile.value, format.value, (percent) => {
+    const upload = await uploadImportSource(selectedFile.value, format.value, (percent) => {
       uploadPercent.value = percent
     })
 
@@ -147,7 +147,6 @@ async function handleSubmit(): Promise<void> {
         <h1>新建导入</h1>
         <p class="sub">
           上传 CSV / ZIP 文件创建资源导入任务
-          <span class="mock-badge">本地 Mock 上传</span>
         </p>
       </div>
     </header>
@@ -209,11 +208,11 @@ async function handleSubmit(): Promise<void> {
 
           <div v-if="submitting && uploadPercent > 0 && uploadPercent < 100" class="upload-progress">
             <el-progress :percentage="uploadPercent" :stroke-width="4" :show-text="false" />
-            <span class="progress-text">Mock 上传中 {{ uploadPercent }}%</span>
+            <span class="progress-text">上传中 {{ uploadPercent }}%</span>
           </div>
 
           <p class="field-hint">
-            本地 Mock 仅校验扩展名并生成 ready <span class="mono">upload_id</span>，不发起真实 COS 直传、不读取密钥。
+            依次调用 <span class="mono">/uploads/signature</span>（purpose=resource_import）、直传与 <span class="mono">/uploads/callback</span>，取得 ready <span class="mono">upload_id</span>。
           </p>
         </div>
 
@@ -289,7 +288,7 @@ async function handleSubmit(): Promise<void> {
           <li>
             <span class="info-key">上传</span>
             <span class="info-value">
-              真实链路为 <span class="mono">/uploads/signature</span> → 直传 COS → <span class="mono">/uploads/callback</span> 置 ready；本页为本地 Mock
+              真实链路为 <span class="mono">/uploads/signature</span> → 直传（local/COS） → <span class="mono">/uploads/callback</span> 置 ready
             </span>
           </li>
           <li>
@@ -302,7 +301,7 @@ async function handleSubmit(): Promise<void> {
           </li>
         </ul>
         <p class="contract-note">
-          本页当前为本地演示流程：上传仅校验扩展名并生成临时 upload_id，不发起真实对象存储直传；导入任务创建后进入待处理状态，由后台任务队列消费，失败项最多重试 3 次，业务表头校验细则以后续版本为准。
+          上传经签名、直传与回调校验后写入 ready upload_record 并取得 upload_id；导入任务创建后进入待处理状态，由后台任务队列消费，失败项最多重试 3 次。
         </p>
       </aside>
     </div>

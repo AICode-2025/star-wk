@@ -124,7 +124,6 @@ onMounted(() => {
         <h1>导入</h1>
         <p class="sub">
           资源导入任务：CSV / ZIP 上传、失败重试与取消
-          <span class="mock-badge">阶段 2 最小切片 · 本地 Mock</span>
         </p>
       </div>
       <div class="page-actions">
