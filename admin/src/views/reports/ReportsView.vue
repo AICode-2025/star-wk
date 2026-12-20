@@ -21,7 +21,7 @@ import {
 import { formatDateTime } from '@/utils/format'
 import { apiErrorText } from '@/utils/errors'
 
-const SERIES_COLORS = ['#1a7f62', '#12a06a', '#a97a26', '#9b7b30', '#c34a3c']
+const SERIES_COLORS = ['var(--primary)', 'var(--green)', 'var(--amber)', 'var(--violet)', 'var(--red)']
 const CHART_W = 760
 const CHART_H = 270
 const CHART_PAD = { left: 58, right: 18, top: 18, bottom: 36 }

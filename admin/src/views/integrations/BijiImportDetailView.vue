@@ -17,6 +17,7 @@ import { formatDateTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
+const adminContractVersion = __ADMIN_CONTRACT_VERSION__
 
 const jobId = computed(() => Number(route.params.job_id))
 const loading = ref(false)
@@ -246,7 +247,7 @@ onMounted(() => {
         <div class="title-row">
           <h1>得到大脑导入任务 <span class="mono">#{{ jobId }}</span></h1>
           <ImportStatusTag v-if="detail" :status="detail.job.status" scope="job" />
-          <span class="contract-badge">契约 1.0.0-stage3</span>
+          <span class="contract-badge">契约 {{ adminContractVersion }}</span>
         </div>
         <p class="sub">
           只读导入：不提供写回文章/写笔记入口，也不作为发布通道；成功素材可生成资讯草稿（article，不自动发布）。单批最多返回 200 条子项。

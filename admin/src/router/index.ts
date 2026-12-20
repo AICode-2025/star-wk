@@ -76,12 +76,17 @@ const routes: RouteRecordRaw[] = [
         name: 'import',
         redirect: (to) => ({ path: '/import-convert', query: { ...to.query, source: 'file' } }),
       },
-      {
-        path: 'import/upload',
-        name: 'import-upload',
-        component: () => import('@/views/upload/UploadView.vue'),
-        meta: { title: '上传', permission: 'resource.edit', module: '/resources' },
-      },
+      // Mock 上传页仅开发环境注册，生产构建不暴露该路由（直接访问落入 404）
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: 'import/upload',
+              name: 'import-upload',
+              component: () => import('@/views/upload/UploadView.vue'),
+              meta: { title: '上传', permission: 'resource.edit', module: '/resources' },
+            },
+          ]
+        : []),
       {
         path: 'import/create',
         name: 'import-create',
@@ -335,7 +340,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/modules/CopyrightView.vue'),
         meta: {
           title: '版权',
-          features: ['授权登记', '来源', '到期提醒', '投诉工单', '下架/申诉'],
+          features: ['投诉工单', '下架/申诉'],
           permission: ['resource.takedown', 'license.manage'],
           module: '/copyright',
         },

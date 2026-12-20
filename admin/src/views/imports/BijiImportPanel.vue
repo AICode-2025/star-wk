@@ -15,6 +15,7 @@ import {
 import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
+const adminContractVersion = __ADMIN_CONTRACT_VERSION__
 
 const loading = ref(false)
 const loadingError = ref('')
@@ -117,7 +118,7 @@ onMounted(() => {
     <div class="panel-bar">
       <p class="panel-desc">
         只读导入笔记/知识库素材至 knowledge_item；不向得到大脑写回文章，不作为发布通道
-        <span class="contract-badge">契约 1.0.0-stage3</span>
+        <span class="contract-badge">契约 {{ adminContractVersion }}</span>
       </p>
       <div class="page-actions">
         <el-button :icon="Refresh" :loading="loading" @click="loadJobs">刷新</el-button>

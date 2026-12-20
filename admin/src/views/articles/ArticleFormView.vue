@@ -41,6 +41,7 @@ import { articleComplianceNotice, complianceErrorLabel, extractComplianceBlock }
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const adminContractVersion = __ADMIN_CONTRACT_VERSION__
 
 const articleId = computed<number | null>(() => {
   const raw = route.params.id
@@ -504,7 +505,7 @@ onBeforeUnmount(() => {
         <div class="title-row">
           <h1>{{ pageTitle }}</h1>
           <el-tag :type="statusTagType" size="small" effect="light">{{ statusText }}</el-tag>
-          <span class="contract-badge">契约 1.2.0-stage3</span>
+          <span class="contract-badge">契约 {{ adminContractVersion }}</span>
         </div>
         <p class="sub">
           {{

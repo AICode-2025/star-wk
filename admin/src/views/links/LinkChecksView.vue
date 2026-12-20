@@ -254,7 +254,7 @@ onMounted(() => {
           type="datetime"
           placeholder="创建时间起"
           format="YYYY-MM-DD HH:mm"
-          value-format="YYYY-MM-DDTHH:mm:ss"
+          value-format="YYYY-MM-DDTHH:mm:ssZ"
           clearable
         />
         <span class="date-divider">—</span>
@@ -264,7 +264,7 @@ onMounted(() => {
           type="datetime"
           placeholder="创建时间止"
           format="YYYY-MM-DD HH:mm"
-          value-format="YYYY-MM-DDTHH:mm:ss"
+          value-format="YYYY-MM-DDTHH:mm:ssZ"
           clearable
         />
         <el-select v-model="filters.sort" class="filter-select sort-select" @change="applyFilters">

@@ -40,6 +40,13 @@
   --dot-live: #12a06a;
   --diff-old: #9aa8a0;
 
+  /* ===== 色彩 · 语义补充（页面与图表取色统一来源） ===== */
+  --on-primary: #ffffff;
+  --scrim: #12241c;
+  --green-deep: #0d7a50;
+  --amber-deep: #8a6119;
+  --hero-bg: linear-gradient(120deg, var(--panel) 0%, #eef7f2 62%, #f6efe0 100%);
+
   /* ===== 字体 ===== */
   --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   --mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;

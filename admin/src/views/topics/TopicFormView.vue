@@ -38,6 +38,8 @@ import {
 import { formatDateTime } from '@/utils/format'
 import { apiErrorText, extractFieldErrors, type FieldErrors } from '@/utils/errors'
 
+const adminContractVersion = __ADMIN_CONTRACT_VERSION__
+
 interface TopicItemDraft {
   key: string
   content_type: ContentType
@@ -588,7 +590,7 @@ onBeforeUnmount(() => {
         <div class="title-row">
           <h1>{{ pageTitle }}</h1>
           <el-tag :type="statusTagType" size="small" effect="light">{{ statusText }}</el-tag>
-          <span class="contract-badge">契约 1.10.0-stage3</span>
+          <span class="contract-badge">契约 {{ adminContractVersion }}</span>
         </div>
         <p class="sub">
           专题与合集同表（topic.kind=topic|collection）；基础信息走 PATCH，关联内容走 PUT items 全量替换；发布直接生效不设独立审核（D-022）。

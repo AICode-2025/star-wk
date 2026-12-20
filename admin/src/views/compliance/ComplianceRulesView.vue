@@ -38,6 +38,8 @@ import {
 } from '@/constants/enums'
 import { formatDateTime } from '@/utils/format'
 
+const adminContractVersion = __ADMIN_CONTRACT_VERSION__
+
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
@@ -583,7 +585,7 @@ onMounted(() => {
             <el-select v-model="form.engine" :disabled="editingId !== null">
               <el-option label="local（本地规则库）" value="local" />
             </el-select>
-            <p class="form-hint">1.2.0 仅支持 local，外部引擎适配位预留。</p>
+            <p class="form-hint">{{ adminContractVersion }} 仅支持 local，外部引擎适配位预留。</p>
           </el-form-item>
         </div>
         <el-form-item label="状态">

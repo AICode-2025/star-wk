@@ -32,14 +32,16 @@ interface UploadResultItem {
 }
 
 const STORAGE_KEY = 'xcwk_admin_upload_results'
+const isDev = import.meta.env.DEV
 const router = useRouter()
 const userStore = useUserStore()
+const adminContractVersion = __ADMIN_CONTRACT_VERSION__
 
 const canUpload = computed(() => userStore.hasPermission('resource.edit'))
 
 const selectedFile = ref<File | null>(null)
 const provider = ref<UploadProvider>('local')
-const cosMock = ref(true)
+const cosMock = ref(false)
 const uploading = ref(false)
 const submitError = ref('')
 const fieldErrors = ref<FieldErrors>({})
@@ -49,10 +51,10 @@ const providerHint = computed(() => {
   if (provider.value === 'local') {
     return '本地开发 mock：POST /uploads/signature（provider=local）→ PUT /uploads/local?storage_key=... → POST /uploads/callback；非 local 环境后端会返回 422/40002。'
   }
-  if (cosMock.value) {
+  if (isDev && cosMock.value) {
     return 'COS Mock 开关已开启：不请求真实 COS 密钥，本地模拟签名 → 直传 → 回调流程（结果标记 Mock）。'
   }
-  return 'COS 私有桶签名直传：POST /uploads/signature（provider=cos）→ 预签名 PUT/POST 直传 → POST /uploads/callback；无真实密钥时请开启 Mock 开关。'
+  return 'COS 私有桶签名直传：POST /uploads/signature（provider=cos）→ 预签名 PUT/POST 直传 → POST /uploads/callback。'
 })
 
 function handleFileChange(uploadFile: UploadFile): void {
@@ -142,7 +144,7 @@ async function startUpload(): Promise<void> {
   try {
     item.checksum_sha256 = await computeSha256(file)
 
-    if (item.provider === 'cos' && cosMock.value) {
+    if (item.provider === 'cos' && isDev && cosMock.value) {
       item.mocked = true
       await delay(180)
       item.storage_key = `mock/cos/${Date.now()}-${sanitizeName(file.name)}`
@@ -235,6 +237,10 @@ function associateResource(item: UploadResultItem): void {
     ElMessage.warning('该记录还没有 storage_key')
     return
   }
+  if (item.mocked || item.storage_key.startsWith('mock/')) {
+    ElMessage.warning('Mock 上传结果禁止关联正式资源')
+    return
+  }
   const ext = fileExtension(item.filename)
   void router.push({
     path: '/resources/new',
@@ -288,7 +294,7 @@ onMounted(loadPersisted)
     <div class="card">
       <div class="card-head">
         <h2>发起上传</h2>
-        <span class="hint">契约 0.2.1：POST /uploads/signature → 直传 → POST /uploads/callback（planned）</span>
+        <span class="hint">契约 {{ adminContractVersion }}：POST /uploads/signature → 直传 → POST /uploads/callback（planned）</span>
       </div>
       <div class="card-body upload-body">
         <el-alert v-if="!canUpload" type="warning" show-icon :closable="false" title="当前账号缺少 resource.edit 权限，无法发起上传" />
@@ -320,7 +326,7 @@ onMounted(loadPersisted)
               </el-select>
               <p class="form-hint">{{ providerHint }}</p>
             </el-form-item>
-            <el-form-item v-if="provider === 'cos'" label="COS Mock 开关">
+            <el-form-item v-if="isDev && provider === 'cos'" label="COS Mock 开关">
               <el-switch v-model="cosMock" active-text="无真实密钥时走 Mock" />
               <p class="form-hint">开启后不请求真实 COS 签名，本地模拟完整流程；关闭后走真实 /uploads/signature（provider=cos）。</p>
             </el-form-item>

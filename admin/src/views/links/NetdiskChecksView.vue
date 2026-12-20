@@ -167,11 +167,23 @@ const resultError = ref('')
 const results = ref<NetdiskCheckResult[]>([])
 const resultTotal = ref(0)
 
+// 输入态筛选（绑定表单控件）与已应用筛选分离，避免未提交的非法输入被刷新/翻页带入请求
 const resultFilters = reactive({
   status: '' as NetdiskCheckStatus | '',
   platform: '' as NetdiskCheckPlatform | '',
   handleStatus: '' as NetdiskCheckHandleStatus | '',
   resourceId: '',
+  keyword: '',
+  lastCheckedFrom: '',
+  lastCheckedTo: '',
+  sort: 'last_checked_at:desc',
+})
+
+const appliedResultFilters = reactive({
+  status: '' as NetdiskCheckStatus | '',
+  platform: '' as NetdiskCheckPlatform | '',
+  handleStatus: '' as NetdiskCheckHandleStatus | '',
+  resourceId: undefined as number | undefined,
   keyword: '',
   lastCheckedFrom: '',
   lastCheckedTo: '',
@@ -189,27 +201,30 @@ const resultSortOptions = [
 ]
 
 async function loadResults(): Promise<void> {
+  const resourceId = appliedResultFilters.resourceId
+  if (resourceId !== undefined && (!Number.isInteger(resourceId) || resourceId < 1)) {
+    resultError.value = '资源 ID 须为正整数'
+    return
+  }
   resultLoading.value = true
   resultError.value = ''
-  const resourceIdText = resultFilters.resourceId.trim()
-  const resourceId = resourceIdText ? Number(resourceIdText) : undefined
   try {
     const data = await listNetdiskCheckResults({
-      page: resultFilters.page,
-      page_size: resultFilters.pageSize,
-      sort: resultFilters.sort,
-      status: resultFilters.status || undefined,
-      platform: resultFilters.platform || undefined,
-      handle_status: resultFilters.handleStatus || undefined,
+      page: appliedResultFilters.page,
+      page_size: appliedResultFilters.pageSize,
+      sort: appliedResultFilters.sort,
+      status: appliedResultFilters.status || undefined,
+      platform: appliedResultFilters.platform || undefined,
+      handle_status: appliedResultFilters.handleStatus || undefined,
       resource_id: resourceId,
-      keyword: resultFilters.keyword.trim() || undefined,
-      last_checked_from: resultFilters.lastCheckedFrom || undefined,
-      last_checked_to: resultFilters.lastCheckedTo || undefined,
+      keyword: appliedResultFilters.keyword || undefined,
+      last_checked_from: appliedResultFilters.lastCheckedFrom || undefined,
+      last_checked_to: appliedResultFilters.lastCheckedTo || undefined,
     })
     results.value = data.list
     resultTotal.value = data.total
-    resultFilters.page = data.page
-    resultFilters.pageSize = data.page_size
+    appliedResultFilters.page = data.page
+    appliedResultFilters.pageSize = data.page_size
   } catch (error) {
     results.value = []
     resultTotal.value = 0
@@ -221,11 +236,23 @@ async function loadResults(): Promise<void> {
 
 function applyResultFilters(): void {
   const resourceIdText = resultFilters.resourceId.trim()
-  if (resourceIdText && (!/^\d+$/.test(resourceIdText) || Number(resourceIdText) < 1)) {
-    ElMessage.warning('资源 ID 须为正整数')
-    return
+  let resourceId: number | undefined
+  if (resourceIdText) {
+    if (!/^\d+$/.test(resourceIdText) || Number(resourceIdText) < 1) {
+      ElMessage.warning('资源 ID 须为正整数')
+      return
+    }
+    resourceId = Number(resourceIdText)
   }
-  resultFilters.page = 1
+  appliedResultFilters.status = resultFilters.status
+  appliedResultFilters.platform = resultFilters.platform
+  appliedResultFilters.handleStatus = resultFilters.handleStatus
+  appliedResultFilters.resourceId = resourceId
+  appliedResultFilters.keyword = resultFilters.keyword.trim()
+  appliedResultFilters.lastCheckedFrom = resultFilters.lastCheckedFrom
+  appliedResultFilters.lastCheckedTo = resultFilters.lastCheckedTo
+  appliedResultFilters.sort = resultFilters.sort
+  appliedResultFilters.page = 1
   void loadResults()
 }
 
@@ -238,18 +265,26 @@ function resetResultFilters(): void {
   resultFilters.lastCheckedFrom = ''
   resultFilters.lastCheckedTo = ''
   resultFilters.sort = 'last_checked_at:desc'
-  resultFilters.page = 1
+  appliedResultFilters.status = ''
+  appliedResultFilters.platform = ''
+  appliedResultFilters.handleStatus = ''
+  appliedResultFilters.resourceId = undefined
+  appliedResultFilters.keyword = ''
+  appliedResultFilters.lastCheckedFrom = ''
+  appliedResultFilters.lastCheckedTo = ''
+  appliedResultFilters.sort = 'last_checked_at:desc'
+  appliedResultFilters.page = 1
   void loadResults()
 }
 
 function handleResultPageChange(page: number): void {
-  resultFilters.page = page
+  appliedResultFilters.page = page
   void loadResults()
 }
 
 function handleResultSizeChange(size: number): void {
-  resultFilters.pageSize = size
-  resultFilters.page = 1
+  appliedResultFilters.pageSize = size
+  appliedResultFilters.page = 1
   void loadResults()
 }
 
@@ -493,7 +528,7 @@ onMounted(() => {
           type="datetime"
           placeholder="创建时间起"
           format="YYYY-MM-DD HH:mm"
-          value-format="YYYY-MM-DDTHH:mm:ss"
+          value-format="YYYY-MM-DDTHH:mm:ssZ"
           clearable
         />
         <span class="date-divider">—</span>
@@ -503,7 +538,7 @@ onMounted(() => {
           type="datetime"
           placeholder="创建时间止"
           format="YYYY-MM-DD HH:mm"
-          value-format="YYYY-MM-DDTHH:mm:ss"
+          value-format="YYYY-MM-DDTHH:mm:ssZ"
           clearable
         />
         <el-select v-model="taskFilters.sort" class="filter-select" @change="applyTaskFilters">
@@ -676,7 +711,7 @@ onMounted(() => {
           type="datetime"
           placeholder="检测时间起"
           format="YYYY-MM-DD HH:mm"
-          value-format="YYYY-MM-DDTHH:mm:ss"
+          value-format="YYYY-MM-DDTHH:mm:ssZ"
           clearable
         />
         <span class="date-divider">—</span>
@@ -686,7 +721,7 @@ onMounted(() => {
           type="datetime"
           placeholder="检测时间止"
           format="YYYY-MM-DD HH:mm"
-          value-format="YYYY-MM-DDTHH:mm:ss"
+          value-format="YYYY-MM-DDTHH:mm:ssZ"
           clearable
         />
         <el-select v-model="resultFilters.sort" class="filter-select" @change="applyResultFilters">
@@ -822,8 +857,8 @@ onMounted(() => {
       <div class="pager">
         <span>共 {{ resultTotal }} 条</span>
         <el-pagination
-          :current-page="resultFilters.page"
-          :page-size="resultFilters.pageSize"
+          :current-page="appliedResultFilters.page"
+          :page-size="appliedResultFilters.pageSize"
           :page-sizes="[10, 20, 50, 100]"
           :total="resultTotal"
           layout="sizes, prev, pager, next"

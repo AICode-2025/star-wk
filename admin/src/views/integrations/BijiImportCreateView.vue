@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createBijiImportJob } from '@/api/biji'
@@ -8,6 +8,7 @@ import type { BijiImportJobCreateRequest, BijiImportMode, BijiImportScope } from
 import { BIJI_MODE_OPTIONS, BIJI_SCOPE_OPTIONS } from '@/constants/enums'
 
 const router = useRouter()
+const adminContractVersion = __ADMIN_CONTRACT_VERSION__
 
 const form = reactive({
   scope: 'notes' as BijiImportScope,
@@ -23,6 +24,23 @@ const form = reactive({
 const submitting = ref(false)
 const formError = ref('')
 let idempotencyKey = ''
+
+// 表单关键字段变化后重置幂等键，避免修改参数后复用旧键命中同一任务
+watch(
+  () => [
+    form.scope,
+    form.mode,
+    form.knowledge_base_id,
+    form.directory_id,
+    form.cursor,
+    form.limit,
+    form.dry_run,
+    form.reason,
+  ],
+  () => {
+    idempotencyKey = ''
+  },
+)
 
 function goBack(): void {
   void router.push({ name: 'integrations' })
@@ -67,6 +85,7 @@ async function handleSubmit(): Promise<void> {
   submitting.value = true
   try {
     const detail = await createBijiImportJob(payload, idempotencyKey)
+    idempotencyKey = ''
     ElMessage.success(`得到大脑导入任务 #${detail.job.job_id} 已创建`)
     await router.replace({ name: 'biji-import-detail', params: { job_id: detail.job.job_id } })
   } catch (error) {
@@ -86,7 +105,7 @@ async function handleSubmit(): Promise<void> {
         <h1>新建得到大脑导入</h1>
         <p class="sub">
           只读拉取笔记/知识库并 upsert 到 knowledge_item；不写回得到大脑
-          <span class="contract-badge">契约 1.0.0-stage3</span>
+          <span class="contract-badge">契约 {{ adminContractVersion }}</span>
         </p>
       </div>
     </header>
@@ -214,7 +233,7 @@ async function handleSubmit(): Promise<void> {
           </li>
         </ul>
         <p class="contract-note">
-          字段与枚举对齐 <span class="mono">contracts/admin.yaml 0.4.0-stage2</span>；字段映射、游标沉淀与配额退避策略待 P2-16。
+          字段与枚举对齐 <span class="mono">contracts/admin.yaml {{ adminContractVersion }}</span>；字段映射、游标沉淀与配额退避策略待 P2-16。
         </p>
       </aside>
     </div>

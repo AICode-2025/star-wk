@@ -61,3 +61,21 @@ function switchSource(source: SourceKey): void {
     <BijiImportPanel v-else />
   </section>
 </template>
+
+<style scoped>
+/* 窄屏下页面容器不得被内部宽表撑开，横向滚动只发生在表格容器内 */
+.page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .page-head {
+    align-items: flex-start;
+  }
+
+  .tab-nav {
+    flex-wrap: wrap;
+  }
+}
+</style>

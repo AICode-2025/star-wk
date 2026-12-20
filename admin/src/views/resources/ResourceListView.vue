@@ -942,7 +942,7 @@ watch(isMobile, () => {
   min-width: 17px;
   height: 17px;
   padding: 0 4px;
-  color: #ffffff;
+  color: var(--on-primary);
   font-size: 10px;
   font-style: normal;
   font-weight: 600;
@@ -967,7 +967,7 @@ watch(isMobile, () => {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  box-shadow: 0 1px 2px rgba(18, 36, 28, 0.03);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--scrim) 3%, transparent);
 }
 
 .mcard-top {
@@ -1021,12 +1021,12 @@ watch(isMobile, () => {
 }
 
 .mcard-kv b.ok {
-  color: #0d7a50;
+  color: var(--green-deep);
   font-weight: 600;
 }
 
 .mcard-kv b.warn {
-  color: #8a6119;
+  color: var(--amber-deep);
   font-weight: 600;
 }
 
@@ -1080,7 +1080,7 @@ watch(isMobile, () => {
   position: fixed;
   inset: 0;
   z-index: 44;
-  background: rgba(18, 36, 28, 0.44);
+  background: color-mix(in srgb, var(--scrim) 44%, transparent);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease;
@@ -1106,7 +1106,7 @@ watch(isMobile, () => {
   visibility: hidden;
   background: var(--panel);
   border-radius: 18px 18px 0 0;
-  box-shadow: 0 -24px 60px -30px rgba(18, 36, 28, 0.45);
+  box-shadow: 0 -24px 60px -30px color-mix(in srgb, var(--scrim) 45%, transparent);
   transform: translateY(108%);
   transition: transform 0.26s cubic-bezier(0.22, 0.8, 0.3, 1), visibility 0.26s;
 }

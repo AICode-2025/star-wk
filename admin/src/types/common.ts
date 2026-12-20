@@ -4,7 +4,7 @@ export type AccountStatus = 'active' | 'disabled'
 
 export type DataScope = 'self' | 'category' | 'all'
 
-/** 权限码（PermissionCode）共 32 个（含资讯 3 码、合规 3 码、专题 3 码，与契约 enum 一致） */
+/** 权限码（PermissionCode）共 34 个（含资讯 3 码、合规 3 码、专题 3 码、推广/作者 2 码，与契约 enum 一致） */
 export type PermissionCode =
   | 'resource.view'
   | 'resource.edit'
@@ -38,3 +38,5 @@ export type PermissionCode =
   | 'topic.view'
   | 'topic.edit'
   | 'topic.publish'
+  | 'promotion.manage'
+  | 'author.manage'

@@ -45,6 +45,7 @@ import {
   optionLabel,
   yuanInputToCents,
 } from '@/constants/enums'
+import { formatDateTime } from '@/utils/format'
 import { apiErrorText, extractFieldErrors, type FieldErrors } from '@/utils/errors'
 import { complianceErrorLabel, extractComplianceBlock } from '@/utils/compliance'
 
@@ -557,7 +558,7 @@ function goBack(): void {
         <h2>基本信息</h2>
         <span v-if="!isEdit && form.storage_key" class="hint">已从上传页带入 storage_key</span>
         <span v-if="resource?.version !== undefined" class="hint">版本 v{{ resource.version }}</span>
-        <span v-if="resource?.updated_at" class="hint">最近更新 {{ resource.updated_at }}</span>
+        <span v-if="isEdit && resource" class="hint">最近更新 {{ formatDateTime(resource.updated_at) }}</span>
       </div>
       <div class="card-body">
         <el-alert
