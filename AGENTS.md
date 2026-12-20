@@ -17,7 +17,7 @@
 - **站点与通道**：素材/资源内容走 API 实时下发；CMS 内容走静态化；站点根归 H5（D-012）；新后端不建 PHP 模板前台站。
 - **契约优先**：C 端契约真源为仓库根 `openapi.yaml`，管理端契约真源为 `contracts/admin.yaml`（版本均以文件头 `info.version` 为准）；先改契约并递增版本，再实现后端与前端。
 - **旧工程边界**：`xcwk-server/` 只读；旧 `openapi.yaml`1.1.0（103 条）仅作语义参考基线；新工程代码只进 `server/`、`admin/`、`ZWXC-Star/`（C 端改造）与 `contracts/`。
-- **当前基线**：`main` 以 `git rev-parse origin/main` 为准；契约版本以 `openapi.yaml`、`contracts/admin.yaml` 文件头 `info.version` 为准（均为草案未冻结）；`server/database/migrations/` 为数据库结构唯一真源（表清单以迁移文件为准，另含 `schema_migrations` 系统表），`contracts/db/core-12.sql` 为只读的结构设计说明（不参与建库、不承诺与迁移逐字一致，注释可能与 `server/database/migrations/` 不同步）；阶段 0 技术验收「有条件通过」，阻塞 0 待决已由 D-018 全部决策，遗留待决见 `待决事项.md`。
+- **当前基线**：`main` 的 SHA 一律以 `git fetch` 后实测的 `origin/main` 为准（D-044）；契约版本以 `openapi.yaml`、`contracts/admin.yaml` 文件头 `info.version` 为准（均为草案未冻结）；`server/database/migrations/` 为数据库结构唯一真源（表清单以迁移文件为准，另含 `schema_migrations` 系统表），`contracts/db/core-12.sql` 为只读的结构设计说明（不参与建库、不承诺与迁移逐字一致，注释可能与 `server/database/migrations/` 不同步）；阶段 0 技术验收「有条件通过」，阻塞 0 待决已由 D-018 全部决策，遗留待决见 `待决事项.md`。
 
 | 目录 / 文件 | 职责 | 写入权限 |
 |---|---|---|
@@ -166,11 +166,18 @@
 12. **规则与实现冲突**：以源码/数据库/契约实际状态为准，先报告冲突点与「文件:行号」，按流程申请修订决策台账或规则，不静默沿用旧说法。
 13. **发布与推送边界**：不擅自部署、不推送生产；日常改动可直接提交并推送 `main`（D-040），无需额外开短期分支；禁止 `--force` 与并行集成分支（见第八节）；生产发布必须取得用户明确同意。
 
+### 工程秩序（D-044）
+
+1. **远端核对前置**：任何任务开始前与合并前都必须 `git fetch --prune` 并记录 `origin/main` 实际 SHA；与预期不一致时先查清原因再动，禁止按旧 SHA 派活、切分支或合并。
+2. **报告三段式**：交付与复核回报固定三段——结论（能不能用/能不能合）、证据（命令输出或「文件:行号」，写清谁在什么环境跑的）、未验边界（哪些没跑、为什么）；禁止把「退出码 0」表述成「跑通了」，也不得把未执行的检查写成已验证。
+3. **复核门固化**：流程固定为「开发交付 → 独立复核 diff → 运维合并」；复核结论必须带证据，同一 diff 修改后必须复审，不许跳过；未复核或复核未通过的 diff 不得合并。
+4. **文档与团队知识不写死 SHA 和数字**：不写死 commit SHA 等易变值，`main` 的 SHA 一律以 `git fetch` 后实测的 `origin/main` 为准；引用数字必须带采集时间与环境（日期、机器/端/构建方式等），无实测依据的标注「待实测」或「推测」。
+
 ### 成本约束
 
 1. **一个交付物只开一个任务**：后续修正、补验收、改字段都在原任务里续聊，不重开任务；新建任务要重新 clone、重读规范与契约、重摸环境，成本最高。
 2. **派活写死范围**：派活时必须写死「读什么、改什么、怎么验」——具体文件路径或行号、契约版本、验收命令，并明确禁止全仓扫描和自行探索。
-3. **回执限死格式**：只回结论 + 证据（`文件:行号` 或命令输出摘要）+ 剩余风险，禁止贴全文 diff、完整日志、逐条复述操作。
+3. **回执格式**：按 D-044 第 2 条「报告三段式」执行，不另设口径；禁止贴全文 diff、完整日志、逐条复述操作。
 4. **环境限制前置声明**：沙箱缺 php/composer/mysql/HBuilderX 时，任务里直接写明禁止尝试安装，改走契约与静态检查。
 5. **并行只在无依赖时使用**：并行任务各自独立 clone，成本线性叠加；只在真正无依赖时并行，合并始终串行。
 6. **验收按差异跑**：测试只跑契约变化点加受影响用例，架构师复核只看 diff，不做全量回归和全仓阅读。
@@ -187,7 +194,7 @@
 
 1. **唯一长驻分支**：全仓库只保留 `main` 一条长驻分支，`main` 同时是唯一主干与发布分支。不再保留、也不再新建 `stage2/integration`、`stage3/integration` 或任何 `stageN/integration` 集成分支（2026-12-18 用户拍板，D-029）。
 2. **直接推送 `main`（2026-12-19 用户拍板，D-040）**：日常开发、修复、文档改动直接在 `main` 提交并推送 `origin/main`，不再强制开 `feature/*`、`fix/*`、`docs/*`、`test/*` 短期分支，也不再要求额外推分支等待合并。仍禁止 `--force`/改写已推送历史、禁止把工作分支推成第二条主干；若需要并行隔离可临时开短期分支，合并后及时删除。
-3. **提交前自检**：提交前先 `git fetch origin` 确认与 `origin/main` 同步（远端有新提交时先对齐再推）；复核 `git status`、`git diff --stat` 无越界文件与临时产物，按需验证通过；push 后回报 `main` 新 SHA。
+3. **提交前自检**：提交前按 D-044 第 1 条核对远端（与 `origin/main` 不一致先查清再动，远端有新提交时先对齐再推）；复核 `git status`、`git diff --stat` 无越界文件与临时产物，按需验证通过；合并前必须通过 D-044 第 3 条复核门（开发交付 → 独立复核 diff → 运维合并）；push 后回报 `main` 新 SHA。
 4. **阶段收口冻结**：新阶段开始前先合完所有开放分支并跑完阶段门禁；冻结期内只处理解除门禁阻塞的修复。
 5. **违反即停**：发现并行集成分支、出现越界改动或推送冲突/被拒，立即停止并报告，不得自行 `--force` 或改写历史。
 6. **`handoff/*` 例外**：如使用 `handoff/*` 仅作本地→云端临时交接，不作为合并来源；取件后立即删除远程与本地 `handoff/*` 分支；交接报告与截图不得包含密码、token、证书等敏感信息。
@@ -209,6 +216,7 @@
 - 以「了解项目」为由通读 `xcwk-server/vendor/`、`runtime/`、`wxapp/`、`public/static`（`cms/` 除外）、`public/assets/`、旧 `openapi.yaml` 全文；或整篇加载只读旧文档。
 - 在想法/方案验证阶段替用户做决策，或引入与项目实际不符的内容模型、命名与业务假设。
 - 未经用户同意部署、发布生产；使用 `--force` 改写已推送历史；新建或保留并行集成分支（`stageN/integration`）。
+- 违反 D-044 工程秩序：按旧 SHA 派活或合并；把「退出码 0」当「跑通了」；跳过复核或跳过复审直接合并；在文档/团队知识里写死 SHA，或引用不带采集时间与环境的数字。
 
 ---
 
@@ -219,6 +227,7 @@
 - [ ] 已复述目标 / 边界 / 验收
 - [ ] 已列出影响文件清单、只读区边界与回退点
 - [ ] 已确认本次临时文件路径在 `.tmp/<任务名>/`
+- [ ] 已 `git fetch --prune` 并记录 `origin/main` 实际 SHA，与预期不一致已查清（D-044）
 
 **收尾**
 - [ ] 未修改 `xcwk-server/`、旧库、原型目录与 `.trae/attachments/`
@@ -228,9 +237,10 @@
 - [ ] 契约、迁移/种子、前端/后端改动按需验证并在交付说明写清未跑项
 - [ ] 前端改动已跑三端编译（或说明未跑原因）
 - [ ] 已汇总改动（文件:行号）、验证结果、未完成项与待决事项
+- [ ] 回报符合报告三段式：结论 / 证据（含执行人与环境）/ 未验边界（D-044）
 
 ---
 
 ## 十一、给 AI 的一句话指令（可直接粘贴）
 
-> 在本项目（星辰微库，工作目录即仓库根）开发时：品牌只用「星辰微库」；新后端在 `server/`（PHP 8.2 + ThinkPHP 8.1.x，POC 不通过回退 6.1.x；旧 `xcwk-server/` 只读不改），管理后台在 `admin/`（Vue 3 + Element Plus），C 端 `ZWXC-Star/`（uni-app x 蒸汽模式 + uni-ui-x + TS + Pinia）；契约优先，C 端 `openapi.yaml`、管理端 `contracts/admin.yaml`，统一响应 `{code,message,data,request_id}`、分页 `page/page_size`、接口金额整数分、库表 `decimal(10,2)`；新表不带 `app_id`，单应用单租户，初始核心 12 张表已冻结（`server/database/migrations/` 为结构唯一真源，`core-12.sql` 为只读的结构设计说明），单 `resource`+ 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`，订单显式 `biz_type`，`membership_unlocks_all` 默认关且只影响新授予；支付微信 API v3 + 支付宝分期（1B 小程序微信 JSAPI；阶段 2 H5 微信 + 支付宝 WAP；阶段 3 App 微信 + 支付宝），退款先人工，iOS 小程序隐藏购买入口、Android 首发正常；登录只用微信、不做独立注册；COS 私有桶 + CDN、应用机只存 key、签名 URL 下载；搜索先用 MySQL 全文；信息差不设过期；源码支持压缩包 + 仓库链接；得到大脑只读导入；迁移放 `server/database/migrations/`、种子走 `php think db:seed`，均幂等并登记 `schema_migrations`、新库空库 + 种子、无历史迁移；临时产物一律进 `.tmp/<任务名>/`，不碰只读区；不擅自部署、不推送生产；复杂改动先计划、先列影响面、先验证一个再批量；收尾分列「本次清理」与「本次保留」路径。
+> 在本项目（星辰微库，工作目录即仓库根）开发时：品牌只用「星辰微库」；新后端在 `server/`（PHP 8.2 + ThinkPHP 8.1.x，POC 不通过回退 6.1.x；旧 `xcwk-server/` 只读不改），管理后台在 `admin/`（Vue 3 + Element Plus），C 端 `ZWXC-Star/`（uni-app x 蒸汽模式 + uni-ui-x + TS + Pinia）；契约优先，C 端 `openapi.yaml`、管理端 `contracts/admin.yaml`，统一响应 `{code,message,data,request_id}`、分页 `page/page_size`、接口金额整数分、库表 `decimal(10,2)`；新表不带 `app_id`，单应用单租户，初始核心 12 张表已冻结（`server/database/migrations/` 为结构唯一真源，`core-12.sql` 为只读的结构设计说明），单 `resource`+ 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`，订单显式 `biz_type`，`membership_unlocks_all` 默认关且只影响新授予；支付微信 API v3 + 支付宝分期（1B 小程序微信 JSAPI；阶段 2 H5 微信 + 支付宝 WAP；阶段 3 App 微信 + 支付宝），退款先人工，iOS 小程序隐藏购买入口、Android 首发正常；登录只用微信、不做独立注册；COS 私有桶 + CDN、应用机只存 key、签名 URL 下载；搜索先用 MySQL 全文；信息差不设过期；源码支持压缩包 + 仓库链接；得到大脑只读导入；迁移放 `server/database/migrations/`、种子走 `php think db:seed`，均幂等并登记 `schema_migrations`、新库空库 + 种子、无历史迁移；临时产物一律进 `.tmp/<任务名>/`，不碰只读区；不擅自部署、不推送生产；复杂改动先计划、先列影响面、先验证一个再批量；工程秩序按 D-044（远端核对前置、报告三段式、复核门、不写死 SHA 与数字）；收尾分列「本次清理」与「本次保留」路径。
