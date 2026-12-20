@@ -288,6 +288,20 @@ jobs:
           exit($failed === 0 ? 0 : 1);
           PHP
 
+      - name: Diagnose startup guard env sources
+        working-directory: server
+        continue-on-error: true
+        run: |
+          set +e
+          echo "=== 1) env sources in current CI .env ==="
+          php -r 'foreach(["APP_ENV","WECHAT_MINI_MOCK","PAYMENT_MOCK_ENABLED"] as $k){ var_export([$k, "getenv"=>getenv($k), "_ENV"=>$_ENV[$k]??"UNSET", "_SERVER"=>$_SERVER[$k]??"UNSET"]); echo PHP_EOL; }'
+          echo "=== 2) subprocess overwrite env ==="
+          APP_ENV=production WECHAT_MINI_MOCK=true php think 2>diag.err 1>diag.out; echo "exit=$?"; echo "--- stdout ---"; cat diag.out; echo "--- stderr ---"; cat diag.err
+          echo "=== 3) in-app env()/config() ==="
+          php -r 'try { require __DIR__ . "/vendor/autoload.php"; $app = new think\App(); $app->initialize(); var_export(["env_APP_ENV" => env("APP_ENV"), "env_WECHAT_MINI_MOCK" => env("WECHAT_MINI_MOCK"), "config_app_env" => config("app.app_env")]); echo PHP_EOL; } catch (\Throwable $e) { echo get_class($e) . ": " . $e->getMessage() . PHP_EOL; echo $e->getTraceAsString() . PHP_EOL; }'
+          echo "=== diagnose done ==="
+          exit 0
+
       - name: Run PHP unit tests (listed, skip missing)
         working-directory: server
         run: |
