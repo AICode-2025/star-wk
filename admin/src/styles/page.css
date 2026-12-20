@@ -184,6 +184,38 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/*
+ * 宽表统一策略（1440 视口防裁切）：
+ * 1. 所有后台表格的末列（列表页的“操作”列）固定在右侧，横向滚动时始终可点；
+ * 2. 横向滚动条常显，提示中间列可横向滚动查看；
+ * 3. 展开行不参与末列固定，避免整行被 sticky 覆盖。
+ */
+.el-table .el-table__header th.el-table__cell:last-child,
+.el-table .el-table__body tr:not(.el-table__expanded-row) > td.el-table__cell:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--panel);
+}
+
+.el-table .el-table__header th.el-table__cell:last-child {
+  background: var(--panel-2);
+}
+
+.el-table .el-table__body tr:hover > td.el-table__cell:last-child {
+  background: var(--panel-2);
+}
+
+.el-table .el-scrollbar__bar.is-horizontal {
+  display: block !important;
+  height: 8px;
+  opacity: 1;
+}
+
+.el-table .el-scrollbar__thumb {
+  opacity: 0.45;
+}
+
 .el-form-item__label {
   color: var(--text-2);
   font-size: var(--font-size-xs);
