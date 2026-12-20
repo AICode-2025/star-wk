@@ -91,6 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           cp .env.example .env
+          sed -i 's/^#/;/' .env
           sed -i \
             -e "s|^APP_ENV=.*|APP_ENV=local|" \
             -e "s|^APP_KEY=.*|APP_KEY=ci-only-dummy-app-key|" \
