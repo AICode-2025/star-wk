@@ -15,7 +15,7 @@
 | `openapi.yaml` | C 端接口契约真源（版本以文件头 `info.version` 为准） |
 | `contracts/admin.yaml` | 管理端接口契约真源（版本以文件头 `info.version` 为准） |
 | `contracts/README.md` | 契约目录说明 |
-| `contracts/db/core-12.sql` | 数据库 DDL 汇总真源（文件名沿用；执行以 `server/database/migrations/` 为准） |
+| `contracts/db/core-12.sql` | 只读的结构设计说明（不参与建库、不承诺与迁移逐字一致；以 `server/database/migrations/` 为唯一结构真源，建库请执行迁移；文件名沿用） |
 
 ## 10 类目录说明
 
@@ -52,7 +52,7 @@
 | 文档 | 定位 | 说明 |
 |---|---|---|
 | `总体架构与数据模型.md` | **现行口径**（架构参考） | 总体架构、模块边界与数据模型说明 |
-| `阶段1B数据模型与状态机.md`、`阶段2数据模型与状态机.md` | **现行口径**（设计参考） | 订单/支付/会员/导入等状态机与数据模型；表结构以 `contracts/db/core-12.sql` 与迁移为准 |
+| `阶段1B数据模型与状态机.md`、`阶段2数据模型与状态机.md` | **现行口径**（设计参考） | 订单/支付/会员/导入等状态机与数据模型；表结构以 `server/database/migrations/` 为准（`contracts/db/core-12.sql` 仅结构设计说明） |
 | `ERD-核心12表.md`、`数据字典-核心12表.md` | **现行口径**（参考） | 核心表 ERD 与字段语义；增量表见迁移目录 |
 | `参考源商业版-核心契约.md`、`参考源商业版-数据表结构.md` | 参考来源 | 商业版参考源资料，非本项目契约/DDL |
 | `CODE_WIKI.md` | 历史记录（旧工程） | 仍指向旧 `xcwk-server`，仅只读参考 |
