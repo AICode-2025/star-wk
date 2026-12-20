@@ -121,9 +121,11 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailError = ref('')
 const detail = ref<WithdrawApplyDetail | null>(null)
+const detailWithdrawId = ref<number | null>(null)
 const acting = ref(false)
 
 async function openDetail(withdrawId: number): Promise<void> {
+  detailWithdrawId.value = withdrawId
   detailVisible.value = true
   detailLoading.value = true
   detailError.value = ''
@@ -138,7 +140,7 @@ async function openDetail(withdrawId: number): Promise<void> {
 }
 
 async function refreshCurrent(): Promise<void> {
-  if (detail.value) await openDetail(detail.value.withdraw_id)
+  if (detailWithdrawId.value !== null) await openDetail(detailWithdrawId.value)
   await fetchWithdrawals()
 }
 
@@ -339,7 +341,7 @@ onMounted(() => {
       <div v-if="detailLoading" class="drawer-state">加载中…</div>
       <div v-else-if="detailError" class="drawer-state error-line">
         <span>{{ detailError }}</span>
-        <el-button v-if="detail" size="small" @click="refreshCurrent">重试</el-button>
+        <el-button v-if="detailWithdrawId !== null" size="small" @click="refreshCurrent">重试</el-button>
       </div>
       <div v-else-if="detail" class="detail">
         <div class="detail-head">

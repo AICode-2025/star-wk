@@ -599,6 +599,8 @@ class UploadService
             'Bucket'      => $bucket,
             'Key'         => $storageKey,
             'ContentType' => $contentType,
+            // cos-sdk-v5 的 PutObject 定义中 Body 为必填（仅预签名不发送请求体，传空串占位）
+            'Body'        => '',
         ];
         if ($checksum !== null && $checksum !== '') {
             // SDK v2.6.17 的 getPresignedUrl 仅 3 个参数；Metadata 由 SDK 转成 x-cos-meta-sha256 并纳入签名

@@ -9,10 +9,13 @@ import {
   testPaymentConfig,
   updatePaymentConfig,
 } from '@/api/paymentConfigs'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   PaymentConfig,
   PaymentConfigCreateRequest,
+  PaymentConfigListQuery,
   PaymentConfigTestResult,
   PaymentConfigUpdateRequest,
   PaymentMode,
@@ -34,9 +37,7 @@ const userStore = useUserStore()
 /** 契约：支付配置 x-permission=setting.payment（仅超管） */
 const canManage = computed(() => userStore.hasPermission('setting.payment'))
 
-const loading = ref(false)
-const configs = ref<PaymentConfig[]>([])
-const total = ref(0)
+
 
 const filters = reactive({
   provider: '' as PaymentProvider | '',
@@ -69,28 +70,36 @@ function defaultPlatformsForScene(scene: PaymentScene): PaymentPlatform[] {
   return scene === 'mp_weixin_jsapi' ? ['mp-weixin'] : ['h5']
 }
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
-    const data = await listPaymentConfigs({
-      page: filters.page,
-      page_size: filters.pageSize,
-      provider: filters.provider || undefined,
-      scene: filters.scene || undefined,
-    })
-    configs.value = data.list
-    total.value = data.total
-  } catch {
-    configs.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
+const {
+  loading,
+  error,
+  list: configs,
+  total,
+  tableEmptyText,
+  load: loadConfigs,
+  retry: retryList,
+} = useListState(
+  (query: PaymentConfigListQuery) => listPaymentConfigs(query),
+  { emptyText: '暂无支付配置', errorFallback: '加载支付配置失败' },
+)
+
+function buildQuery(page = filters.page): PaymentConfigListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    provider: filters.provider || undefined,
+    scene: filters.scene || undefined,
   }
 }
 
+function fetchList(): Promise<void> {
+  return loadConfigs(buildQuery())
+}
+
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadConfigs(query)
 }
 
 function resetFilters(): void {
@@ -482,7 +491,9 @@ onMounted(() => {
         <el-button @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="configs" row-key="config_id" empty-text="暂无支付配置">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="configs" row-key="config_id" :empty-text="tableEmptyText">
         <el-table-column label="ID" width="70">
           <template #default="{ row }"><span class="mono">{{ row.config_id }}</span></template>
         </el-table-column>

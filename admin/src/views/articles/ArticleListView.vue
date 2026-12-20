@@ -5,11 +5,14 @@ import { ElMessage } from 'element-plus'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { listArticles } from '@/api/articles'
 import { listAllArticleCategories } from '@/api/articleCategories'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import PublishJobDialog from '@/components/PublishJobDialog.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   ArticleCategory,
   ArticleListItem,
+  ArticleListQuery,
   ArticleSourceType,
   ArticleStatus,
   ArticleType,
@@ -32,9 +35,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const articles = ref<ArticleListItem[]>([])
-const total = ref(0)
 const categories = ref<ArticleCategory[]>([])
 const tableRef = ref<{ clearSelection: () => void } | null>(null)
 const selectedArticles = ref<ArticleListItem[]>([])
@@ -81,36 +81,49 @@ const sortOptions = [
 const canEdit = computed(() => userStore.hasPermission('article.edit'))
 const canPublish = computed(() => userStore.hasPermission('article.publish'))
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
-    const data = await listArticles({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      keyword: filters.keyword.trim() || undefined,
-      type: filters.type || undefined,
-      status: filters.status || undefined,
-      source_type: filters.sourceType || undefined,
-      tag: filters.tag.trim() || undefined,
-      category_id: filters.categoryId === '' ? undefined : filters.categoryId,
-      mp_visible: mpVisibleFilterToBool(filters.mpVisible),
-    })
-    articles.value = data.list
-    total.value = data.total
-    tableRef.value?.clearSelection()
-    selectedArticles.value = []
-  } catch {
-    articles.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
+const {
+  loading,
+  error,
+  list: articles,
+  total,
+  tableEmptyText,
+  load: loadArticles,
+  retry: retryList,
+} = useListState(
+  (query: ArticleListQuery) => listArticles(query),
+  {
+    emptyText: '暂无资讯',
+    errorFallback: '加载资讯列表失败',
+    onSuccess: () => {
+      tableRef.value?.clearSelection()
+      selectedArticles.value = []
+    },
+  },
+)
+
+function buildQuery(page = filters.page): ArticleListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    keyword: filters.keyword.trim() || undefined,
+    type: filters.type || undefined,
+    status: filters.status || undefined,
+    source_type: filters.sourceType || undefined,
+    tag: filters.tag.trim() || undefined,
+    category_id: filters.categoryId === '' ? undefined : filters.categoryId,
+    mp_visible: mpVisibleFilterToBool(filters.mpVisible),
   }
 }
 
+function fetchList(): Promise<void> {
+  return loadArticles(buildQuery())
+}
+
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadArticles(query)
 }
 
 function resetFilters(): void {
@@ -346,12 +359,14 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="articles"
         row-key="article_id"
-        empty-text="暂无资讯"
+        :empty-text="tableEmptyText"
         @selection-change="handleSelectionChange"
       >
         <el-table-column v-if="canPublish" type="selection" width="44" fixed="left" />

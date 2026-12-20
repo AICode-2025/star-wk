@@ -9,11 +9,14 @@ import {
   listComplianceItems,
 } from '@/api/compliance'
 import ComplianceHitsTable from '@/components/ComplianceHitsTable.vue'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   ComplianceChannel,
   ComplianceScanDetail,
   ComplianceScanResult,
+  ComplianceStateListQuery,
   ComplianceStatus,
   ComplianceTargetType,
   ContentComplianceState,
@@ -34,9 +37,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const items = ref<ContentComplianceState[]>([])
-const total = ref(0)
 const filters = reactive({
   targetType: '' as ComplianceTargetType | '',
   status: '' as ComplianceStatus | '',
@@ -48,30 +48,38 @@ const filters = reactive({
 
 const canOverride = computed(() => userStore.hasPermission('compliance.override'))
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
-    const data = await listComplianceItems({
-      page: filters.page,
-      page_size: filters.pageSize,
-      target_type: filters.targetType || undefined,
-      status: filters.status || undefined,
-      channel: filters.channel || undefined,
-      keyword: filters.keyword.trim() || undefined,
-    })
-    items.value = data.list
-    total.value = data.total
-  } catch {
-    items.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
+const {
+  loading,
+  error,
+  list: items,
+  total,
+  tableEmptyText,
+  load: loadItems,
+  retry: retryList,
+} = useListState(
+  (query: ComplianceStateListQuery) => listComplianceItems(query),
+  { emptyText: '暂无合规状态记录', errorFallback: '加载合规状态失败' },
+)
+
+function buildQuery(page = filters.page): ComplianceStateListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    target_type: filters.targetType || undefined,
+    status: filters.status || undefined,
+    channel: filters.channel || undefined,
+    keyword: filters.keyword.trim() || undefined,
   }
 }
 
+function fetchList(): Promise<void> {
+  return loadItems(buildQuery())
+}
+
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadItems(query)
 }
 
 function resetFilters(): void {
@@ -255,7 +263,9 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="items" empty-text="暂无合规状态记录">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="items" :empty-text="tableEmptyText">
         <el-table-column label="目标" min-width="140">
           <template #default="{ row }">
             {{ optionLabel(COMPLIANCE_TARGET_TYPE_OPTIONS, row.target_type) }} #{{ row.target_id }}

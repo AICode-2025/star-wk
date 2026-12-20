@@ -10,12 +10,14 @@ import {
   listComplianceScans,
 } from '@/api/compliance'
 import ComplianceHitsTable from '@/components/ComplianceHitsTable.vue'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   ComplianceChannel,
   ComplianceRescanData,
-  ComplianceScan,
   ComplianceScanDetail,
+  ComplianceScanListQuery,
   ComplianceScanResult,
   ComplianceScanTriggerType,
   ComplianceTargetType,
@@ -34,9 +36,6 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const scans = ref<ComplianceScan[]>([])
-const total = ref(0)
 const filters = reactive({
   targetType: '' as ComplianceTargetType | '',
   targetId: '',
@@ -49,38 +48,47 @@ const filters = reactive({
 
 const canManage = computed(() => userStore.hasPermission('compliance.manage'))
 
-async function fetchList(): Promise<void> {
-  loading.value = true
-  try {
-    const targetIdText = filters.targetId.trim()
-    const targetId = /^\d+$/.test(targetIdText) ? Number(targetIdText) : undefined
-    const data = await listComplianceScans({
-      page: filters.page,
-      page_size: filters.pageSize,
-      target_type: filters.targetType || undefined,
-      target_id: targetId,
-      result: filters.result || undefined,
-      trigger_type: filters.triggerType || undefined,
-      channel: filters.channel || undefined,
-    })
-    scans.value = data.list
-    total.value = data.total
-  } catch {
-    scans.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
-}
+const {
+  loading,
+  error,
+  list: scans,
+  total,
+  tableEmptyText,
+  load: loadScans,
+  retry: retryList,
+} = useListState(
+  (query: ComplianceScanListQuery) => listComplianceScans(query),
+  { emptyText: '暂无扫描记录', errorFallback: '加载合规扫描失败' },
+)
 
-function applyFilters(): void {
+function buildQuery(page = filters.page): ComplianceScanListQuery | null {
   const targetIdText = filters.targetId.trim()
   if (targetIdText && !/^\d+$/.test(targetIdText)) {
     ElMessage.warning('目标 ID 必须为数字')
-    return
+    return null
   }
+  return {
+    page,
+    page_size: filters.pageSize,
+    target_type: filters.targetType || undefined,
+    target_id: targetIdText ? Number(targetIdText) : undefined,
+    result: filters.result || undefined,
+    trigger_type: filters.triggerType || undefined,
+    channel: filters.channel || undefined,
+  }
+}
+
+function fetchList(): Promise<void> {
+  const query = buildQuery()
+  if (!query) return Promise.resolve()
+  return loadScans(query)
+}
+
+function applyFilters(): void {
+  const query = buildQuery(1)
+  if (!query) return
   filters.page = 1
-  void fetchList()
+  void loadScans(query)
 }
 
 function resetFilters(): void {
@@ -313,7 +321,9 @@ onMounted(() => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="scans" row-key="scan_id" empty-text="暂无扫描记录">
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
+      <el-table v-loading="loading" :data="scans" row-key="scan_id" :empty-text="tableEmptyText">
         <el-table-column label="扫描 ID" width="90">
           <template #default="{ row }">
             <span class="mono">{{ row.scan_id }}</span>

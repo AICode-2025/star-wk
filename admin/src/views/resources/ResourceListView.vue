@@ -7,14 +7,17 @@ import { listResources } from '@/api/resources'
 import { listAllCategories } from '@/api/categories'
 import { listAllTags } from '@/api/tags'
 import BatchPricingDialog from '@/components/BatchPricingDialog.vue'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import PublishJobDialog from '@/components/PublishJobDialog.vue'
 import TakedownDialog from '@/components/TakedownDialog.vue'
 import { useUserStore } from '@/stores'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useListState } from '@/composables/useListState'
 import type {
   Category,
   PublishJobTarget,
   Resource,
+  ResourceListQuery,
   ResourceStatus,
   ResourceType,
   Tag,
@@ -38,10 +41,7 @@ import { formatDateTime } from '@/utils/format'
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
 const loadingMore = ref(false)
-const resources = ref<Resource[]>([])
-const total = ref(0)
 const categories = ref<Category[]>([])
 const tags = ref<Tag[]>([])
 
@@ -111,7 +111,7 @@ function channelText(row: Resource): string {
     .join('、')
 }
 
-function buildQuery(page: number) {
+function buildQuery(page: number): ResourceListQuery {
   return {
     page,
     page_size: filters.pageSize,
@@ -127,21 +127,31 @@ function buildQuery(page: number) {
   }
 }
 
-async function fetchList(page = 1): Promise<void> {
-  loading.value = true
-  try {
-    const data = await listResources(buildQuery(page))
-    filters.page = page
-    resources.value = data.list
-    total.value = data.total
-    tableRef.value?.clearSelection()
-    selectedResources.value = []
-  } catch {
-    resources.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+const {
+  loading,
+  error,
+  list: resources,
+  total,
+  isEmpty,
+  tableEmptyText,
+  load: loadResources,
+  retry: retryList,
+} = useListState(
+  (query: ResourceListQuery) => listResources(query),
+  {
+    emptyText: '暂无资源',
+    errorFallback: '加载资源列表失败',
+    onSuccess: (data) => {
+      if (typeof data.page === 'number' && data.page !== filters.page) filters.page = data.page
+      tableRef.value?.clearSelection()
+      selectedResources.value = []
+    },
+  },
+)
+
+function fetchList(page = 1): Promise<void> {
+  filters.page = page
+  return loadResources(buildQuery(page))
 }
 
 /** 刷新当前页（保持桌面分页位置） */
@@ -495,13 +505,15 @@ watch(isMobile, () => {
         <el-button link @click="resetFilters">重置</el-button>
       </div>
 
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
       <el-table
         v-if="!isMobile"
         ref="tableRef"
         v-loading="loading"
         :data="resources"
         row-key="resource_id"
-        empty-text="暂无资源"
+        :empty-text="tableEmptyText"
         @selection-change="handleSelectionChange"
       >
         <el-table-column v-if="canBatchPrice || canPublish" type="selection" width="44" fixed="left" />
@@ -691,7 +703,7 @@ watch(isMobile, () => {
             </el-dropdown>
           </div>
         </article>
-        <div v-if="!loading && !resources.length" class="empty-hint">暂无资源</div>
+        <div v-if="isEmpty" class="empty-hint">暂无资源</div>
       </div>
 
       <!-- 移动端不做分页：滚动到底自动加载，末尾一行进度/到底提示 -->

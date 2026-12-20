@@ -5,9 +5,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { listPublishJobs, getPublishJob } from '@/api/publishJobs'
 import { listPublishTasks, retryPublishTask } from '@/api/publishTasks'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import PublishJobDetailDrawer from '@/components/PublishJobDetailDrawer.vue'
 import RetryPublishJobDialog from '@/components/RetryPublishJobDialog.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type {
   Job,
   JobStatus,
@@ -15,8 +17,10 @@ import type {
   PublishContentType,
   PublishJobAction,
   PublishJobDetail,
+  PublishJobListQuery,
   PublishPlatform,
   PublishTask,
+  PublishTaskListQuery,
   PublishTaskStatus,
 } from '@/types'
 import {
@@ -31,7 +35,6 @@ import {
   optionLabel,
 } from '@/constants/enums'
 import { formatDateTime } from '@/utils/format'
-import { apiErrorText } from '@/utils/errors'
 import {
   resolveJobAction,
   resolveJobChannels,
@@ -58,11 +61,6 @@ const contentTypeOptions = computed(() =>
 )
 
 /* ===== 内容手动发布任务（content_publish） ===== */
-
-const contentLoading = ref(false)
-const contentJobs = ref<Job[]>([])
-const contentTotal = ref(0)
-const contentError = ref('')
 
 const contentFilters = reactive({
   contentType: '' as PublishContentType | '',
@@ -122,32 +120,38 @@ function jobCanRetry(job: Job): boolean {
   return job.failed_count > 0 && canOperateJob(job)
 }
 
-async function fetchContentJobs(): Promise<void> {
-  contentLoading.value = true
-  contentError.value = ''
-  try {
-    const data = await listPublishJobs({
-      page: contentFilters.page,
-      page_size: contentFilters.pageSize,
-      sort: contentFilters.sort,
-      content_type: contentFilters.contentType || undefined,
-      action: contentFilters.action || undefined,
-      status: contentFilters.status || undefined,
-    })
-    contentJobs.value = data.list
-    contentTotal.value = data.total
-  } catch (error) {
-    contentJobs.value = []
-    contentTotal.value = 0
-    contentError.value = apiErrorText(error, '加载内容发布任务失败')
-  } finally {
-    contentLoading.value = false
+const {
+  loading: contentLoading,
+  error: contentError,
+  list: contentJobs,
+  total: contentTotal,
+  tableEmptyText: contentEmptyText,
+  load: loadContentJobs,
+  retry: retryContentJobs,
+} = useListState(
+  (query: PublishJobListQuery) => listPublishJobs(query),
+  { emptyText: '暂无内容发布任务：在资源/资讯/周报列表勾选内容并发布或下线后将在此显示', errorFallback: '加载内容发布任务失败' },
+)
+
+function buildContentQuery(page = contentFilters.page): PublishJobListQuery {
+  return {
+    page,
+    page_size: contentFilters.pageSize,
+    sort: contentFilters.sort,
+    content_type: contentFilters.contentType || undefined,
+    action: contentFilters.action || undefined,
+    status: contentFilters.status || undefined,
   }
 }
 
+function fetchContentJobs(): Promise<void> {
+  return loadContentJobs(buildContentQuery())
+}
+
 function applyContentFilters(): void {
+  const query = buildContentQuery(1)
   contentFilters.page = 1
-  void fetchContentJobs()
+  void loadContentJobs(query)
 }
 
 function resetContentFilters(): void {
@@ -216,10 +220,6 @@ function handleRetryCompleted(detail: PublishJobDetail): void {
 
 /* ===== 分端发布任务（publish_task，既有能力保留） ===== */
 
-const channelLoading = ref(false)
-const channelTasks = ref<PublishTask[]>([])
-const channelTotal = ref(0)
-
 const channelFilters = reactive({
   resourceId: '',
   channel: '' as PublishChannel | '',
@@ -239,42 +239,47 @@ const channelSortOptions = [
   { value: 'task_id:asc', label: '任务 ID 正序' },
 ]
 
-async function fetchChannelTasks(): Promise<void> {
-  channelLoading.value = true
-  try {
-    const resourceIdText = channelFilters.resourceId.trim()
-    const resourceId = /^\d+$/.test(resourceIdText) ? Number(resourceIdText) : undefined
-    if (resourceIdText && resourceId === undefined) {
-      ElMessage.warning('资源 ID 必须为数字')
-      channelLoading.value = false
-      return
-    }
-    const data = await listPublishTasks({
-      page: channelFilters.page,
-      page_size: channelFilters.pageSize,
-      sort: channelFilters.sort,
-      resource_id: resourceId,
-      channel: channelFilters.channel || undefined,
-      platform: channelFilters.platform || undefined,
-      status: channelFilters.status || undefined,
-    })
-    channelTasks.value = data.list
-    channelTotal.value = data.total
-  } catch {
-    channelTasks.value = []
-    channelTotal.value = 0
-  } finally {
-    channelLoading.value = false
+const {
+  loading: channelLoading,
+  error: channelError,
+  list: channelTasks,
+  total: channelTotal,
+  tableEmptyText: channelEmptyText,
+  load: loadChannelTasks,
+  retry: retryChannelTasks,
+} = useListState(
+  (query: PublishTaskListQuery) => listPublishTasks(query),
+  { emptyText: '暂无分端发布任务', errorFallback: '加载分端发布任务失败' },
+)
+
+function buildChannelQuery(page = channelFilters.page): PublishTaskListQuery | null {
+  const resourceIdText = channelFilters.resourceId.trim()
+  if (resourceIdText && !/^\d+$/.test(resourceIdText)) {
+    ElMessage.warning('资源 ID 必须为数字')
+    return null
+  }
+  return {
+    page,
+    page_size: channelFilters.pageSize,
+    sort: channelFilters.sort,
+    resource_id: resourceIdText ? Number(resourceIdText) : undefined,
+    channel: channelFilters.channel || undefined,
+    platform: channelFilters.platform || undefined,
+    status: channelFilters.status || undefined,
   }
 }
 
+function fetchChannelTasks(): Promise<void> {
+  const query = buildChannelQuery()
+  if (!query) return Promise.resolve()
+  return loadChannelTasks(query)
+}
+
 function applyChannelFilters(): void {
-  if (channelFilters.resourceId.trim() && !/^\d+$/.test(channelFilters.resourceId.trim())) {
-    ElMessage.warning('资源 ID 必须为数字')
-    return
-  }
+  const query = buildChannelQuery(1)
+  if (!query) return
   channelFilters.page = 1
-  void fetchChannelTasks()
+  void loadChannelTasks(query)
 }
 
 function resetChannelFilters(): void {
@@ -477,16 +482,13 @@ onMounted(() => {
         <el-button @click="resetContentFilters">重置</el-button>
       </div>
 
-      <div v-if="contentError" class="error-banner">
-        <span>{{ contentError }}</span>
-        <el-button size="small" @click="fetchContentJobs">重试</el-button>
-      </div>
+      <ListErrorBar :message="contentError" :loading="contentLoading" @retry="retryContentJobs" />
 
       <el-table
         v-loading="contentLoading"
         :data="contentJobs"
         row-key="job_id"
-        empty-text="暂无内容发布任务：在资源/资讯/周报列表勾选内容并发布或下线后将在此显示"
+        :empty-text="contentEmptyText"
       >
         <el-table-column label="任务 ID" width="90">
           <template #default="{ row }">
@@ -616,7 +618,9 @@ onMounted(() => {
         <el-button @click="resetChannelFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="channelLoading" :data="channelTasks" row-key="task_id" empty-text="暂无分端发布任务">
+      <ListErrorBar :message="channelError" :loading="channelLoading" @retry="retryChannelTasks" />
+
+      <el-table v-loading="channelLoading" :data="channelTasks" row-key="task_id" :empty-text="channelEmptyText">
         <el-table-column label="任务 ID" width="90">
           <template #default="{ row }">
             <span class="mono">{{ row.task_id }}</span>
@@ -728,17 +732,4 @@ onMounted(() => {
   font-size: var(--font-size-xs);
 }
 
-.error-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin: var(--space-4) var(--space-6) 0;
-  padding: var(--space-3) var(--space-4);
-  color: var(--red);
-  font-size: var(--font-size-xs);
-  background: var(--red-soft);
-  border: 1px solid var(--red);
-  border-radius: var(--radius-sm);
-}
 </style>

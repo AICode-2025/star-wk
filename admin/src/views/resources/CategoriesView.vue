@@ -9,7 +9,9 @@ import {
   listAllCategories,
   updateCategory,
 } from '@/api/categories'
+import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
+import { useListState } from '@/composables/useListState'
 import type { AccountStatus, Category, CategoryCreateRequest, CategoryUpdateRequest } from '@/types'
 import {
   ACCOUNT_STATUS_OPTIONS,
@@ -26,8 +28,20 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const loading = ref(false)
-const categories = ref<Category[]>([])
+const {
+  loading,
+  error,
+  list: categories,
+  loaded,
+  load: loadCategories,
+  retry: retryList,
+} = useListState(
+  async () => {
+    const data = await listAllCategories()
+    return { list: data, total: data.length }
+  },
+  { errorFallback: '加载分类列表失败' },
+)
 const canEdit = computed(() => userStore.hasPermission('resource.edit'))
 const mpVisibleFilter = ref<MpVisibleFilter>('')
 
@@ -73,6 +87,15 @@ const treeData = computed<CategoryNode[]>(() => {
   return filterNodes(sorted)
 })
 
+const tableEmptyText = computed(() => {
+  if (loading.value) return ''
+  if (error.value) return categories.value.length === 0 ? '加载失败，请点击重试' : ''
+  if (!loaded.value) return ''
+  if (categories.value.length === 0) return '暂无分类'
+  if (treeData.value.length === 0) return '暂无匹配分类'
+  return ''
+})
+
 const parentNameMap = computed(() => new Map(categories.value.map((item) => [item.category_id, item.name])))
 
 function parentName(row: Category): string {
@@ -80,15 +103,8 @@ function parentName(row: Category): string {
   return parentNameMap.value.get(row.parent_id) ?? `#${row.parent_id}`
 }
 
-async function fetchAll(): Promise<void> {
-  loading.value = true
-  try {
-    categories.value = await listAllCategories()
-  } catch {
-    categories.value = []
-  } finally {
-    loading.value = false
-  }
+function fetchAll(): Promise<void> {
+  return loadCategories()
 }
 
 function goPath(path: string): void {
@@ -292,13 +308,15 @@ onMounted(() => {
           />
         </el-select>
       </div>
+      <ListErrorBar :message="error" :loading="loading" @retry="retryList" />
+
       <el-table
         v-loading="loading"
         :data="treeData"
         row-key="category_id"
         :tree-props="{ children: 'children' }"
         default-expand-all
-        empty-text="暂无分类"
+        :empty-text="tableEmptyText"
       >
         <el-table-column label="名称" min-width="220">
           <template #default="{ row }">
