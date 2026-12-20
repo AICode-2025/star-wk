@@ -6,4 +6,10 @@ namespace think;
 
 require __DIR__ . '/vendor/autoload.php';
 
-(new App())->console->run();
+try {
+    exit((new App())->console->run());
+} catch (\Throwable $e) {
+    // 启动阶段（含服务 boot 的生产守卫）异常发生在 Console::run() 捕获之前，必须在此兜底为非 0 退出码
+    fwrite(STDERR, $e->getMessage() . PHP_EOL);
+    exit(1);
+}
