@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 星辰微库 C 端 API
-  version: 1.1.0
+  version: 1.2.0
   description: |-
     星辰微库 C 端接口契约，描述 `/api/*` 下资源、搜索、分类/标签、微信登录、会员、订单与支付、外链、提现、版权投诉、资讯/周报、流量来源归因、广告、专题合集、用户行为、积分签到、推广返佣、举报、作者入驻与作者发布等接口。
 
@@ -9,6 +9,7 @@ info:
     - 鉴权：公开只读接口显式 `security: []` 或可选 JWT；登录接口签发 JWT（有效期 30 天），请求头 `Authorization: <token>`（无 `Bearer ` 前缀），过期/无效返回 `401/40101` 或 `401/40102`；微信支付回调与支付宝回调为外部协议，不走 JWT。
     - 响应与错误码：统一响应结构 `{code, message, data, request_id}`，成功 `code=0`，失败使用 HTTP 4xx/5xx 且 `code` 非 0；错误码按模块分段，422 字段级校验详见 `ValidationErrorData`，`message` 不返回堆栈、SQL 或密钥。
     - 分页与金额：分页参数 `page`（从 1 开始）/ `page_size`（默认 20，最大 100），响应 `data.list/total/page/page_size`；接口金额统一使用整数分（`*_cents`），库表使用 `decimal(10,2)`；时间使用 RFC3339（`Asia/Shanghai`）。
+    - 业务数值配置化（D-047）：积分值、佣金比例、分成比例、限额与时限、奖励开关、权限默认归属、展示范围开关等一律由后台配置（`/adminapi/settings/business-params`），默认留空。未配置时对应数值字段返回 `null`（**不得以 0 代替**），前端展示「暂未开放」；未配置时不生成任何积分或资金流水；涉及结算/提现/签到等因缺参数无法进行的路径返回 `422/42218`（业务参数未配置）。比例类为整数万分比（`*_bps`，0–10000，1=0.01%），禁止浮点。
     - 可见性与脱敏：未发布、已下线、当前端不可见或无权限的内容返回 `404/40401`；响应不返回 `storage_key`、`bucket`、`region`、原始 `extra`、签名 URL 或内部合规字段。
     - 开发约定见 `docs/05-开发文档/开发规范与接口约定.md`；管理端契约见 `contracts/admin.yaml`。
   contact:
@@ -413,6 +414,7 @@ paths:
         签发 JWT，有效期 30 天（`JWT_TTL=2592000`）；后续请求头 `Authorization: <token>`（**无 `Bearer ` 前缀**）。
         账号打通口径沿用账号打通规则（unionid 优先、openid 分端）；不做独立注册、不做短信/账号密码登录；`code` 无效/复用返回 `422/40001`（不泄露微信原始错误），微信上游异常返回 `500/50002`。
         该接口是 C 端唯一登录入口；响应返回 `purchase`（iOS 小程序隐藏购买入口判定，见 `PurchaseGuidance`）。
+        可选 `invite_code`（推广员邀请码，D-046 1A）：登录成功后尝试写入一级直推关系 `user_referral`（`user_id` 唯一、绑定后不可改绑）；绑定失败（自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误、不阻断登录，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`）；不新增独立绑定端点。
       operationId: wechatLogin
       security: []
       x-auth: public
@@ -1059,6 +1061,7 @@ paths:
         - Auth
       summary: H5 微信网页授权回调登录（callback）
       description: H5 微信网页授权回调换取 JWT（新增）：校验一次性 `state`（失效/伪造/跨应用 -> `422/42211`），用 `code` 调用微信 `sns/oauth2/access_token` 与 `sns/userinfo`（code 无效/复用/获取用户信息失败 -> `422/42211`；上游异常 `500/50002`）；按账号打通规则（`unionid` 优先、`openid` 分端）upsert `user_auth(platform=h5, openid=公众号 openid, unionid)`，必要时新建 `user`；签发与小程序共用的 30 天 JWT（响应同 `WechatLoginData`，含 `purchase`）。不返回 openid/unionid/AppSecret；写审计 `auth.h5_oauth`。
+        可选 `invite_code`（推广员邀请码，D-046 1A）：登录成功后尝试写入一级直推关系 `user_referral`；绑定失败（自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`）；不新增独立绑定端点。
       operationId: h5OauthCallback
       security: []
       x-auth: public
@@ -1284,14 +1287,14 @@ paths:
         当前登录用户发起提现申请（新增）：
         - 金额 `amount_cents` 为正整数分（1..9999999999）；账户类型 `wechat`/`alipay`/`bank`；`account_no`、`account_name` 必填，响应仅返回掩码，不返回明文；
         - 可提现余额 = 有效分润结算合计（`rebate_record.beneficiary_type in (creator,promoter),direction=settle,status=active`，即创作者分成与推广员直推佣金）− 处理中/已成功提现金额（`pending_review/approved/paying/succeeded`）；不足返回 `422/40001` 字段 `amount_cents`；
-        - 最低提现额与手续费按 `setting`（`withdraw_min_cents` 默认 300 分、`withdraw_fee_bps` 默认 500=5%）计算，`fee_cents=floor(amount_cents*fee_bps/10000)`，`actual_amount_cents=amount_cents-fee_cents`；低于最低额或实际打款 ≤0 返回 `422/40001` 字段 `amount_cents`；
+        - 最低提现额与手续费来自业务参数（管理端 `/settings/business-params` 的 `withdraw_min_cents`、`withdraw_fee_bps`，**不再使用代码内默认值**），`fee_cents=floor(amount_cents*fee_bps/10000)`，`actual_amount_cents=amount_cents-fee_cents`；低于最低额或实际打款 ≤0 返回 `422/40001` 字段 `amount_cents`；业务参数未配置（`null`）返回 `422/42218`（业务参数未配置），不创建提现申请；单日限额 `withdraw_daily_limit_cents` 已配置时超出返回 `422/40001`，未配置（`null`）不启用单日限额；
         - 支持 `Idempotency-Key`（8–64 字符；按 `user_id + key` 持久化，同 key 同请求体返回首次结果，同 key 不同请求体返回 `409/40901`）；
         - 创建后状态 `pending_review` 并写审计 `withdraw.apply`（`actor_id=0`，对象 `withdraw_apply`）；成功返回 HTTP 201。
       operationId: createWithdrawal
       security:
         - bearerAuth: []
       x-auth: bearer
-      x-todo: 分成比例/最低额/手续费/创作者来源口径待 P3-02 拍板（当前实现默认见 `contracts/admin.yaml`）。
+      x-todo: 业务数值（最低额/手续费/单日上限等）由 D-047 `/settings/business-params` 配置、默认留空，未配置返回 `422/42218`；创作者/推广员来源口径见 D-046。
       parameters:
         - $ref: "#/components/parameters/IdempotencyKeyHeader"
       requestBody:
@@ -2188,7 +2191,7 @@ paths:
         当前用户完成每日签到（新增；对应旧 `ScoreRecord/sign` 语义）：
         - 按 `Asia/Shanghai` 自然日一人一日一次；成功写积分流水（`type=sign_in`）并累加用户积分，返回本次获得积分与最新余额；
         - 主流程：当日未签到且（未要求视频或 `is_video_finish=1`）返回 HTTP 201 与 `ScoreSignData`；
-        - 失败路径：今日已签到返回 `409/40902`（状态不允许，不重复加分）；`sign_video_required=true` 且 `is_video_finish!=1` 返回 `422/42217`；`is_video_finish` 非 0/1 返回 `422/40002`；未登录返回 `401/40101`；
+        - 失败路径：今日已签到返回 `409/40902`（状态不允许，不重复加分）；`sign_video_required=true` 且 `is_video_finish!=1` 返回 `422/42217`；`is_video_finish` 非 0/1 返回 `422/40002`；业务参数 `sign_in_score` 或 `sign_video_required` 未配置（`null`）返回 `422/42218`（业务参数未配置，不写签到与积分流水，不得按 0 积分处理）；未登录返回 `401/40101`；
         - 支持 `Idempotency-Key`（8–64 字符，按用户 + 路由保存 24h；同 key 同请求体返回首次结果，同 key 不同请求体返回 `409/40901`）。
       operationId: signIn
       security:
@@ -2343,7 +2346,8 @@ paths:
       summary: 我的推广用户列表（JWT，仅直推）
       description: |-
         分页返回当前推广员直接邀请注册的用户（新增；对应旧 `User/findSpreadUserList` 的直推列表）：
-        - 仅返回一级直推用户，不提供下级/多级分销查询；仅本人数据；直推关系来自 `user_referral`（`inviter_user_id=当前用户`，`user_id` 唯一、绑定后不可改绑；返回项 `created_at` 取 `user_referral.bound_at`）；
+        - 仅返回一级直推用户，不提供下级/多级分销查询；仅本人数据；直推关系来自 `user_referral`（`inviter_user_id=当前用户`，`user_id` 唯一、绑定后不可改绑；返回项 `created_at` 取 `user_referral.bound_at` 绑定时间）；
+        - 绑定时机（D-046 1A）：被邀请人在 `/auth/wechat-login` 或 `/auth/h5/callback` 携带可选 `invite_code` 时尝试绑定（首次登录/注册写入，或首次携带邀请码补绑一次）；绑定失败（自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`，不产生绑定记录；无独立绑定端点；
         - 默认 `created_at:desc`；`sort` 白名单 `created_at:desc`/`created_at:asc`；
         - 主流程：返回 200 与 `ReferralUserPage`；失败路径：未登录 `401/40101`；未通过推广员审核返回 `403/40301`；`sort`/分页非法 `422/40001`。
       operationId: listReferralUsers
@@ -2438,7 +2442,7 @@ paths:
       summary: 我的推广汇总与可提现余额（JWT）
       description: |-
         返回当前推广员的推广与收益汇总（新增；用于推广首页与提现入口展示，提现申请复用既有 `POST /withdrawals`）：
-        - `referral_user_count` 直推用户数（`COUNT(user_referral WHERE inviter_user_id=当前用户)`）；`total_rebate_cents` 累计有效佣金（`beneficiary_type=promoter` 的结算合计 − 冲正合计）；`withdrawable_cents` 可提现余额；`pending_withdraw_cents` 处理中提现金额；`withdrawn_cents` 已成功提现金额；
+        - `referral_user_count` 直推用户数（`COUNT(user_referral WHERE inviter_user_id=当前用户)`；绑定仅由登录携带 `invite_code` 触发，绑定失败静默忽略并记审计，不计数、不影响登录成功）；`total_rebate_cents` 累计有效佣金（`beneficiary_type=promoter` 的结算合计 − 冲正合计）；`withdrawable_cents` 可提现余额；`pending_withdraw_cents` 处理中提现金额；`withdrawn_cents` 已成功提现金额；`commission_rate_bps` 为当前推广直推佣金比例（万分比，来自业务参数 `referral_commission_rate_bps`；未配置为 `null`，前端显示「暂未开放」；未配置时不生成推广佣金流水，账务字段无记录为 `0`）；
         - 主流程：返回 200 与 `ReferralSummary`；失败路径：未登录 `401/40101`；未通过推广员审核 `403/40301`。
       operationId: getReferralSummary
       security:
@@ -2820,8 +2824,8 @@ paths:
       summary: 编辑我的内容（JWT，仅本人草稿/已驳回）
       description: |-
         局部更新当前创作者的内容（新增；对应旧编辑后重新提交的语义）：
-        - 仅 `draft`/`rejected` 状态可编辑；`pending_publish`/`published`/`offline` 返回 `409/40902`；非本人或不存在返回 `404/40401`；
-        - 至少 1 个可更新字段（否则 `422/40001`）；`type`/`storage_kind` 变更后重新执行与创建相同的媒体必填校验；`rejected` 状态编辑保存时服务端写 `author_submission.draft_edited_at=now`（大于 `reviewed_at`），作者视角状态由 `rejected` 派生为 `draft`（需重新提交发布）；
+        - 仅 `draft`/`rejected` 状态可编辑（含 `author_submission.status=approved` 且 `resource.status=draft` 的兜底 `draft`）；`pending_publish`/`published`/`offline` 返回 `409/40902`；非本人或不存在返回 `404/40401`；
+        - 至少 1 个可更新字段（否则 `422/40001`）；`type`/`storage_kind` 变更后重新执行与创建相同的媒体必填校验；`rejected` 状态（或 `approved` 且 `resource.status=draft`）编辑保存时服务端写 `author_submission.draft_edited_at=now`（`DATETIME(3)`；`rejected` 且 `> reviewed_at` 时作者视角状态派生为 `draft`，需重新提交发布）；
         - 主流程：返回 200 与更新后的 `AuthorResource`；失败路径：未登录 `401/40101`、未通过作者入驻审核 `403/40301`、不存在/非本人 `404/40401`、状态不可编辑 `409/40902`、校验失败 `422/40001`。
       operationId: updateAuthorResource
       security:
@@ -2865,11 +2869,11 @@ paths:
       summary: 提交内容发布审核（JWT，仅本人）
       description: |-
         当前创作者提交内容进入平台发布审核（新增；对应旧 `Sucai/publishSucai` 的提交语义）：
-        - 仅 `draft`/`rejected` → `pending_publish`；`pending_publish`/`published`/`offline` 返回 `409/40902`；
-        - 提交时置 `author_submission.status=pending`、`submitted_at=now`（保留既有 `draft_edited_at`/`reviewed_at`，审核时再更新 `reviewed_at`）；
-        - 提交前校验必填项与媒体完整性（同创建校验，不满足 `422/40001`）；写审计 `author_submission.create`（`actor_id=0`，对象 `author_submission`）；
+        - 仅 `draft`/`rejected` → `pending_publish`（含 `author_submission.status=approved` 且 `resource.status=draft` 的兜底情形：重新提交时 `approved → pending`）；`pending_publish`/`published`/`offline` 返回 `409/40902`；
+        - 提交时置 `author_submission.status=pending`、`submitted_at=now`，**清空 `reviewed_at`/`reviewed_by`/`review_note`**（原审核信息写入审计日志，不物理删除审计），保留 `draft_edited_at`（供下次审核对比）；
+        - 提交前校验必填项与媒体完整性（同创建校验，不满足 `422/40001`）；写审计：首次提交写 `author_submission.create`，重新提交（原 `rejected` 或 `approved` 且 `resource.status=draft`）写 `author_submission.resubmit`（before/after 记录被清空的原 `reviewed_at`/`reviewed_by`/`review_note`，`actor_id=0`，对象 `author_submission`）；
         - 主流程：返回 200 与 `AuthorResource`（status=pending_publish）；失败路径：未登录 `401/40101`、未通过作者入驻审核 `403/40301`、不存在/非本人 `404/40401`、状态不允许 `409/40902`、校验失败 `422/40001`；
-        - 后台审核通过后内容才进入 `published`，审核结果见 `GET /author/resources/{resource_id}` 的 `status`/`reject_reason`。
+        - 后台审核通过后内容才进入 `published`，审核结果见 `GET /author/resources/{resource_id}` 的 `status`/`reject_reason`（`reject_reason` 仅 `status=rejected` 时有值，重新提交后清空为 `null`）。
       operationId: submitAuthorResource
       security:
         - bearerAuth: []
@@ -3119,7 +3123,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     UnprocessableEntity:
-      description: 参数/字段校验失败（HTTP 422 / code 40001 或 40002）；data 为字段级错误目标结构或 null
+      description: 参数/字段校验失败（HTTP 422 / code 40001 或 40002）或业务规则/业务参数未配置（42201–42218，其中 42218=业务参数未配置，D-047）；data 为字段级错误目标结构或 null
       content:
         application/json:
           schema:
@@ -3739,6 +3743,10 @@ components:
           minLength: 1
           maxLength: 128
           description: 微信小程序 `wx.login` 返回的临时登录凭证 `code`（一次性，服务端调用 `jscode2session` 换取 openid/unionid）
+        invite_code:
+          type: string
+          maxLength: 64
+          description: 推广员邀请码（可选，D-046 1A）；登录成功后尝试绑定一级直推关系 `user_referral`。绑定失败（自绑、非推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功，并记审计 `referral.bind_failed`；不新增错误码、不阻断登录
     UserProfile:
       type: object
       description: C 端用户公开资料（`user` 表；不返回 openid/unionid/手机号等敏感身份标识）。
@@ -4437,6 +4445,10 @@ components:
           minLength: 1
           maxLength: 128
           description: "`GET /auth/h5/authorize` 返回的一次性 `state`"
+        invite_code:
+          type: string
+          maxLength: 64
+          description: 推广员邀请码（可选，D-046 1A）；登录成功后尝试绑定一级直推关系 `user_referral`。绑定失败（自绑、非推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功，并记审计 `referral.bind_failed`；不新增错误码、不阻断登录
     OrderQueryRequest:
       type: object
       description: 主动查单可选请求体（新增，向后兼容省略）；`provider=wechat`（固定，支付宝用 `/payments/alipay/query`），`scene` 指定微信场景，省略默认 `mp_weixin_jsapi`。
@@ -5756,7 +5768,10 @@ components:
         - topic_unlock
     ScoreSummary:
       type: object
-      description: 积分与签到状态概览（仅本人）；金额为积分整数，不涉及金额分。
+      description: |-
+        积分与签到状态概览（仅本人）；积分为整数，不涉及金额分。
+        业务数值来自后台 `/adminapi/settings/business-params`（D-047）：未配置时对应字段返回 `null`（**不得按 0 处理**），前端显示「暂未开放」；未配置时不生成任何积分流水，`POST /score/sign` 返回 `422/42218`。
+        `user_score`/`today_score`/`sign_days`/`today_unlock_count` 为账务/统计数据，无记录为 `0`（不是业务数值配置）。
       required:
         - user_score
         - today_score
@@ -5766,13 +5781,14 @@ components:
         - sign_video_required
         - today_unlock_count
         - today_unlock_limit
+        - creation_reward_score
         - updated_at
       properties:
         user_score:
           type: integer
           format: int64
           minimum: 0
-          description: 当前可用积分（与 `UserProfile.integral` 同源）
+          description: 当前可用积分（与 `UserProfile.integral` 同源；余额表无记录为 `0`）
         today_score:
           type: integer
           format: int64
@@ -5787,23 +5803,28 @@ components:
           minimum: 0
           description: 累计签到天数（按签到记录去重自然日统计）
         sign_score:
-          type: integer
+          type: [integer, 'null']
           format: int64
           minimum: 0
-          description: 每日签到奖励积分（来自后台配置）
+          description: 每日签到奖励积分（来自业务参数 `sign_in_score`）；未配置为 `null`，前端显示「暂未开放」而不是 0；未配置时 `POST /score/sign` 返回 `422/42218` 且不写积分流水
         sign_video_required:
-          type: boolean
-          description: 签到是否需完成激励视频（旧 `is_sign_video=1`）
+          type: [boolean, 'null']
+          description: 签到是否需完成激励视频（来自业务参数 `sign_video_required`；旧 `is_sign_video=1`）；未配置为 `null`，前端按「暂未开放」处理签到入口，`POST /score/sign` 返回 `422/42218`
         today_unlock_count:
           type: integer
           format: int64
           minimum: 0
-          description: 今日解锁素材奖励已计次数
+          description: 今日解锁素材奖励已计次数（统计值，无记录为 0）
         today_unlock_limit:
-          type: integer
+          type: [integer, 'null']
           format: int64
           minimum: 0
-          description: 每日解锁素材奖励次数上限（来自后台配置）
+          description: 每日解锁素材奖励次数上限（来自业务参数 `unlock_daily_limit`）；未配置为 `null`，前端显示「暂未开放」而不是 0
+        creation_reward_score:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+          description: 创作奖励积分（来自业务参数 `creation_reward_score`；审核通过发布后发放）；未配置为 `null`，前端显示「暂未开放」而不是 0；未配置时不发放创作奖励积分
         updated_at:
           type: string
           format: date-time
@@ -5817,7 +5838,7 @@ components:
               $ref: '#/components/schemas/ScoreSummary'
     ScoreSignRequest:
       type: object
-      description: 每日签到请求；`sign_video_required=true` 时 `is_video_finish` 必须为 1，否则 `422/42217`。
+      description: 每日签到请求；`sign_video_required=true` 时 `is_video_finish` 必须为 1，否则 `422/42217`；业务参数 `sign_in_score`/`sign_video_required` 未配置（`null`）时返回 `422/42218`，不写签到与积分流水。
       properties:
         is_video_finish:
           type: integer
@@ -5828,7 +5849,7 @@ components:
           description: 是否已完成激励视频（0 否 / 1 是）；非 0/1 返回 `422/40002`
     ScoreSignData:
       type: object
-      description: 签到成功结果；`signed_date` 为 `Asia/Shanghai` 自然日。
+      description: 签到成功结果；`signed_date` 为 `Asia/Shanghai` 自然日；`score` 来自业务参数 `sign_in_score`，成功时非 `null`（未配置时端点返回 `422/42218`，不生成流水）。
       required:
         - score
         - user_score
@@ -5837,10 +5858,10 @@ components:
         - created_at
       properties:
         score:
-          type: integer
+          type: [integer, 'null']
           format: int64
           minimum: 0
-          description: 本次签到获得积分
+          description: 本次签到获得积分（来自业务参数 `sign_in_score`；成功时非 `null`，未配置时返回 `422/42218` 不生成流水；前端不得将 `null` 显示为 0）
         user_score:
           type: integer
           format: int64
@@ -6015,7 +6036,7 @@ components:
         created_at:
           type: string
           format: date-time
-          description: 注册/绑定推广关系时间
+          description: 绑定时间（`user_referral.bound_at`）
     ReferralUserPage:
       allOf:
         - $ref: '#/components/schemas/Page'
@@ -6172,6 +6193,11 @@ components:
           format: int64
           minimum: 0
           description: 已成功提现金额
+        commission_rate_bps:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 10000
+          description: 推广直推佣金比例（万分比，1=0.01%，来自业务参数 `referral_commission_rate_bps`）；未配置为 `null`，前端显示「暂未开放」而不是 0；未配置时不生成推广佣金流水
     ReferralSummaryResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -6275,8 +6301,8 @@ components:
         status:
           $ref: '#/components/schemas/ReportStatus'
         result_note:
-          type: string
-          description: 处置结果说明（可空串；不返回内部审核备注与操作人）
+          type: [string, 'null']
+          description: 处置结果说明（不返回内部审核备注与操作人）；展示范围由业务参数 `report_note_visibility` 控制：`reporter`/`all` 且已处置时返回文本，`none` 或未配置（`null`）时返回 `null`（前端不展示或显示「暂未开放」）；未处置为 `null`
         created_at:
           type: string
           format: date-time
@@ -6457,6 +6483,11 @@ components:
           format: int64
           minimum: 0
           description: 已成功提现金额
+        revenue_share_bps:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 10000
+          description: 作者分成比例（万分比，1=0.01%，来自业务参数 `author_revenue_share_bps`）；未配置为 `null`，前端显示「暂未开放」而不是 0；未配置时不生成作者分成流水
     AuthorOverviewResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -6468,14 +6499,15 @@ components:
       type: string
       description: |-
         作者内容状态（**由 `author_submission.status`、`author_submission.draft_edited_at`、`author_submission.reviewed_at` 与 `resource.status` 派生，不写回 `resource.status`**；`resource.status` 仅取 `draft/published/offline/takedown_pending/takedown/blocked`）。
-        派生规则按优先级：
+        派生规则按优先级（`draft_edited_at`/`reviewed_at` 为 `DATETIME(3)`，比较对 `NULL` 有确定结果）：
         1. `resource.status IN (takedown_pending, takedown, blocked)` → `offline`（下架/封禁统一派生为 C 端 `offline`，不可编辑）；
         2. `author_submission.status=approved` 且 `resource.status=offline` → `offline`；
         3. `author_submission.status=approved` 且 `resource.status=published` → `published`；
-        4. `author_submission.status=pending` → `pending_publish`；
-        5. `author_submission.status=rejected` 且（`draft_edited_at IS NULL` 或 `draft_edited_at <= reviewed_at`）→ `rejected`；
-        6. `author_submission.status=rejected` 且 `draft_edited_at > reviewed_at` → `draft`（驳回后已编辑保存、待重新提交）；
-        7. 无 `author_submission` 记录 → `draft`。
+        4. `author_submission.status=approved` 且 `resource.status=draft` → `draft`（兜底：审核通过但资源处于草稿，按草稿处理，可编辑并重新提交，重新提交时 `approved → pending`）；
+        5. `author_submission.status=pending` → `pending_publish`；
+        6. `author_submission.status=rejected` 且（`draft_edited_at IS NULL` 或 `reviewed_at IS NULL` 或 `draft_edited_at <= reviewed_at`）→ `rejected`；
+        7. `author_submission.status=rejected` 且 `draft_edited_at IS NOT NULL` 且 `reviewed_at IS NOT NULL` 且 `draft_edited_at > reviewed_at` → `draft`（驳回后已编辑保存、待重新提交）；
+        8. 无 `author_submission` 记录 → `draft`。
       enum:
         - draft
         - pending_publish
@@ -6531,7 +6563,7 @@ components:
           $ref: '#/components/schemas/AuthorResourceStatus'
         reject_reason:
           type: [string, 'null']
-          description: 驳回原因（仅 `status=rejected` 有值，其余为 `null`）
+          description: 驳回原因（仅 `status=rejected` 有值，其余为 `null`；重新提交时清空审核信息 `reviewed_at`/`reviewed_by`/`review_note`，原值写审计日志，因此 `pending_publish`/`draft`/`published`/`offline` 均为 `null`）
         cover_url:
           type: [string, 'null']
           description: 封面访问地址（首图或预览；无封面为 `null`）
@@ -6589,7 +6621,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: 该内容累计创作分成（整数分；`rebate_record` 过滤 `beneficiary_user_id=作者 AND beneficiary_type=creator AND biz_type='resource' AND biz_id=resource_id`，有效结算 `direction=settle,status=active` − 冲正 `direction=reversal,status=active`）
+          description: 该内容累计创作分成（整数分；`rebate_record` 过滤 `beneficiary_user_id=作者 AND beneficiary_type=creator AND biz_type='resource' AND biz_id=resource_id`，有效结算 `direction=settle,status=active` − 冲正 `direction=reversal,status=active`；列表按当前页 `biz_id IN (...) GROUP BY biz_id` 批量聚合，禁止逐行查询；比例来自业务参数 `author_revenue_share_bps`，未配置时不生成分成流水，无记录为 0）
         published_at:
           type: [string, 'null']
           format: date-time

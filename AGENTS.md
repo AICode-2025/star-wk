@@ -79,6 +79,7 @@
 7. **发布**：后台手动勾选端（默认仅 H5 可见，小程序需显式勾选），写 `resource_channel` 并生成 `publish_task`；幂等键 `(resource_id,channel,platform)`；不做定时自动同步。
 8. **金额**：接口金额用整数分（如 `amount_cents`、`price_cents`），库表用 `decimal(10,2)`；禁止浮点运算。
 9. **业务边界**：搜索先用 MySQL 全文；源码支持压缩包 + 仓库链接（不做 License 识别与安全扫描）；信息差不设过期、无 TTL；得到大脑只读导入笔记作为素材，不向得到大脑写回文章、不作为发布通道；退款先人工。
+10. **业务数值配置化（D-047）**：后台所有业务数值一律走配置项（`setting` 表，管理端 `/settings/business-params`），默认留空、接口先留好，禁止在代码里写死字面量。业务数值包括：积分值、佣金比例、分成比例、各类限额与时限、奖励开关、权限默认归属、展示范围开关。空值语义固定：未配置时相关数值字段返回 `null`（**不得以 0 代替**），不生成任何积分或资金流水；涉及结算、提现、签到等因缺参数无法进行的路径返回 `422/42218`（业务参数未配置），不得返回 500；比例类使用整数万分比（`*_bps`，0–10000，1=0.01%），禁止浮点；C 端字段为 `null` 时前端显示「暂未开放」而不是 0。
 
 ---
 
@@ -208,6 +209,7 @@
 - 修改只读区：`xcwk-server/`、旧库数据、原型 HTML 目录、`.trae/attachments/`。
 - 新表带 `app_id`/`tenant_id`；破坏单资源表模型新增子类型扩展表；绕过 `entitlement` 现算会员权限；把 `membership_unlocks_all` 默认打开或回收已购。
 - 接口金额用浮点；契约未改先写实现；前端猜字段；按 `order_no` 前缀分派业务。
+- 在代码里写死业务数值字面量（积分值、佣金/分成比例、限额、时限、奖励开关、权限默认归属、展示范围开关）；未配置业务数值时用 0 代替 `null` 或返回 500（应返回 `422/42218`）。
 - 使用选项式 API、mixin、`scoped`、关系选择器，或在 `view` 上写文字样式；在 `pages/` 写 `#ifdef`/端判断；页面直接 `uni.request`。
 - 修改 `uni_modules` 官方组件源码；引入第三方 Vue 组件库；把原型 HTML/mock 数据搬进生产代码。
 - 使用星辰微库以外的品牌名；在项目根或源码树留下临时文件、调试脚本、备份文件、预览截图。
@@ -243,4 +245,4 @@
 
 ## 十一、给 AI 的一句话指令（可直接粘贴）
 
-> 在本项目（星辰微库，工作目录即仓库根）开发时：品牌只用「星辰微库」；新后端在 `server/`（PHP 8.2 + ThinkPHP 8.1.x，POC 不通过回退 6.1.x；旧 `xcwk-server/` 只读不改），管理后台在 `admin/`（Vue 3 + Element Plus），C 端 `ZWXC-Star/`（uni-app x 蒸汽模式 + uni-ui-x + TS + Pinia）；契约优先，C 端 `openapi.yaml`、管理端 `contracts/admin.yaml`，统一响应 `{code,message,data,request_id}`、分页 `page/page_size`、接口金额整数分、库表 `decimal(10,2)`；新表不带 `app_id`，单应用单租户，初始核心 12 张表已冻结（`server/database/migrations/` 为结构唯一真源，`core-12.sql` 为只读的结构设计说明），单 `resource`+ 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`，订单显式 `biz_type`，`membership_unlocks_all` 默认关且只影响新授予；支付微信 API v3 + 支付宝分期（1B 小程序微信 JSAPI；阶段 2 H5 微信 + 支付宝 WAP；阶段 3 App 微信 + 支付宝），退款先人工，iOS 小程序隐藏购买入口、Android 首发正常；登录只用微信、不做独立注册；COS 私有桶 + CDN、应用机只存 key、签名 URL 下载；搜索先用 MySQL 全文；信息差不设过期；源码支持压缩包 + 仓库链接；得到大脑只读导入；迁移放 `server/database/migrations/`、种子走 `php think db:seed`，均幂等并登记 `schema_migrations`、新库空库 + 种子、无历史迁移；临时产物一律进 `.tmp/<任务名>/`，不碰只读区；不擅自部署、不推送生产；复杂改动先计划、先列影响面、先验证一个再批量；工程秩序按 D-044（远端核对前置、报告三段式、复核门、不写死 SHA 与数字）；收尾分列「本次清理」与「本次保留」路径。
+> 在本项目（星辰微库，工作目录即仓库根）开发时：品牌只用「星辰微库」；新后端在 `server/`（PHP 8.2 + ThinkPHP 8.1.x，POC 不通过回退 6.1.x；旧 `xcwk-server/` 只读不改），管理后台在 `admin/`（Vue 3 + Element Plus），C 端 `ZWXC-Star/`（uni-app x 蒸汽模式 + uni-ui-x + TS + Pinia）；契约优先，C 端 `openapi.yaml`、管理端 `contracts/admin.yaml`，统一响应 `{code,message,data,request_id}`、分页 `page/page_size`、接口金额整数分、库表 `decimal(10,2)`；新表不带 `app_id`，单应用单租户，初始核心 12 张表已冻结（`server/database/migrations/` 为结构唯一真源，`core-12.sql` 为只读的结构设计说明），单 `resource`+ 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`，订单显式 `biz_type`，`membership_unlocks_all` 默认关且只影响新授予；支付微信 API v3 + 支付宝分期（1B 小程序微信 JSAPI；阶段 2 H5 微信 + 支付宝 WAP；阶段 3 App 微信 + 支付宝），退款先人工，iOS 小程序隐藏购买入口、Android 首发正常；登录只用微信、不做独立注册；COS 私有桶 + CDN、应用机只存 key、签名 URL 下载；搜索先用 MySQL 全文；信息差不设过期；源码支持压缩包 + 仓库链接；得到大脑只读导入；迁移放 `server/database/migrations/`、种子走 `php think db:seed`，均幂等并登记 `schema_migrations`、新库空库 + 种子、无历史迁移；临时产物一律进 `.tmp/<任务名>/`，不碰只读区；不擅自部署、不推送生产；复杂改动先计划、先列影响面、先验证一个再批量；工程秩序按 D-044（远端核对前置、报告三段式、复核门、不写死 SHA 与数字）；业务数值一律配置化、默认留空、未配置返回 `null` 且不生成积分/资金流水、缺参数返回 `422/42218`（D-047）；收尾分列「本次清理」与「本次保留」路径。
