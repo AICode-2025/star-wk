@@ -1,0 +1,357 @@
+name: Verify
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PHP_VERSION: "8.2"
+  # 一次性 CI 服务容器占位配置（非生产凭据；容器仅存在于本次 job）
+  CI_DB_HOST: "127.0.0.1"
+  CI_DB_PORT: "3306"
+  CI_DB_NAME: "bxb_v2_ci"
+  CI_DB_USER: "ci_user"
+  CI_DB_PASS: "ci_user_pass"
+  # 契约/路由对账基线（路由总数 / 匹配 / 契约有路由无 / 路由有契约无 / 控制器方法缺失）
+  CONTRACT_AUDIT_ROUTE_TOTAL: "220"
+  CONTRACT_AUDIT_MATCHED: "215"
+  CONTRACT_AUDIT_CONTRACT_ONLY: "38"
+  CONTRACT_AUDIT_ROUTE_ONLY: "5"
+  CONTRACT_AUDIT_CONTROLLER_MISSING: "0"
+
+jobs:
+  php-mysql-verify:
+    name: PHP 8.2 + MySQL 8 verify
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: bxb_v2_ci
+          MYSQL_USER: ci_user
+          MYSQL_PASSWORD: ci_user_pass
+          MYSQL_ROOT_PASSWORD: ci_root_pass
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_pass --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+          --health-start-period=30s
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, pdo_mysql, curl, openssl, dom, xml, simplexml, fileinfo, ctype, iconv, tokenizer, bcmath
+          tools: composer:v2
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: .composer-cache
+          key: composer-${{ runner.os }}-php-${{ env.PHP_VERSION }}-${{ hashFiles('server/composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-php-${{ env.PHP_VERSION }}-
+
+      - name: Install Composer dependencies
+        working-directory: server
+        env:
+          COMPOSER_CACHE_DIR: ${{ github.workspace }}/.composer-cache
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Lint PHP files under server/app
+        working-directory: server
+        run: |
+          set -euo pipefail
+          mapfile -d '' files < <(find app -type f -name '*.php' -print0)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No PHP files found under server/app" >&2
+            exit 1
+          fi
+          printf 'Linting %d PHP files under server/app\n' "${#files[@]}"
+          printf '%s\0' "${files[@]}" | xargs -0 -n1 -P4 php -l
+
+      - name: Generate server/.env from .env.example
+        working-directory: server
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          sed -i \
+            -e "s|^APP_ENV=.*|APP_ENV=local|" \
+            -e "s|^APP_KEY=.*|APP_KEY=ci-only-dummy-app-key|" \
+            -e "s|^DB_HOST=.*|DB_HOST=${CI_DB_HOST}|" \
+            -e "s|^DB_PORT=.*|DB_PORT=${CI_DB_PORT}|" \
+            -e "s|^DB_NAME=.*|DB_NAME=${CI_DB_NAME}|" \
+            -e "s|^DB_USER=.*|DB_USER=${CI_DB_USER}|" \
+            -e "s|^DB_PASS=.*|DB_PASS=${CI_DB_PASS}|" \
+            -e "s|^DB_PREFIX=.*|DB_PREFIX=|" \
+            -e "s|^JWT_SECRET=.*|JWT_SECRET=ci-only-dummy-jwt-secret-for-ci-32bytes|" \
+            -e "s|^SECRET_STORE_KEY=.*|SECRET_STORE_KEY=ci-only-32-byte-dummy-key-000000|" \
+            -e "s|^SEED_ADMIN_PASSWORD=.*|SEED_ADMIN_PASSWORD=ci-only-dummy-seed-pass|" \
+            .env
+          grep -E '^(APP_ENV|APP_KEY|DB_HOST|DB_PORT|DB_NAME|DB_USER|DB_PREFIX)=' .env
+
+      - name: Run migrations (first pass)
+        working-directory: server
+        run: php think db:migrate
+
+      - name: Run migrations again and verify idempotency
+        working-directory: server
+        run: |
+          set -euo pipefail
+          output="$(php think db:migrate)"
+          printf '%s\n' "$output"
+          if printf '%s\n' "$output" | grep -q '^\[fail\]'; then
+            echo "Second migration run reported failure" >&2
+            exit 1
+          fi
+          if printf '%s\n' "$output" | grep -q '^\[apply\]'; then
+            echo "Second migration run re-applied migrations" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$output" | grep -q 'applied=0'; then
+            echo "Second migration run did not report applied=0" >&2
+            exit 1
+          fi
+          echo "Migration idempotency verified: applied=0 on second run"
+
+      - name: Seed database for unit tests
+        working-directory: server
+        run: php think db:seed
+
+      - name: SQL assertions (tables, collation, generated columns, unique keys, indexes)
+        working-directory: server
+        run: |
+          php <<'PHP'
+          <?php
+          declare(strict_types=1);
+
+          $pdo = new PDO(
+              sprintf(
+                  'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
+                  getenv('CI_DB_HOST') ?: '127.0.0.1',
+                  getenv('CI_DB_PORT') ?: '3306',
+                  getenv('CI_DB_NAME') ?: 'bxb_v2_ci'
+              ),
+              getenv('CI_DB_USER') ?: 'ci_user',
+              getenv('CI_DB_PASS') ?: 'ci_user_pass',
+              [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+          );
+
+          $passed = 0;
+          $failed = 0;
+
+          $check = static function (string $name, bool $ok, $actual = null) use (&$passed, &$failed): void {
+              if ($ok) {
+                  $passed++;
+                  echo "[PASS] {$name}\n";
+                  return;
+              }
+              $failed++;
+              echo "[FAIL] {$name}\n";
+              echo '       actual: ' . json_encode($actual, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+          };
+
+          // 1. 11 张新表存在
+          $expectedTables = [
+              'user_score_account',
+              'score_record',
+              'user_signin',
+              'promoter_application',
+              'promoter_ref',
+              'user_referral',
+              'report_type',
+              'abuse_report',
+              'author_application',
+              'author_resource',
+              'author_submission',
+          ];
+          $placeholders = implode(',', array_fill(0, count($expectedTables), '?'));
+          $stmt = $pdo->prepare(
+              "SELECT TABLE_NAME AS table_name FROM information_schema.TABLES
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ({$placeholders})"
+          );
+          $stmt->execute($expectedTables);
+          $presentTables = array_map(
+              static fn (array $row): string => strtolower((string) $row['table_name']),
+              $stmt->fetchAll(PDO::FETCH_ASSOC)
+          );
+          $missingTables = array_values(array_diff($expectedTables, $presentTables));
+          $check(
+              sprintf('%d tables exist (%s)', count($expectedTables), implode(', ', $expectedTables)),
+              $missingTables === [],
+              ['missing' => $missingTables, 'present' => $presentTables]
+          );
+
+          // 2. promoter_ref.ref 为 ascii_bin，主键在 ref
+          $stmt = $pdo->query(
+              "SELECT CHARACTER_SET_NAME AS character_set_name, COLLATION_NAME AS collation_name, COLUMN_TYPE AS column_type
+               FROM information_schema.COLUMNS
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'promoter_ref' AND COLUMN_NAME = 'ref'"
+          );
+          $refColumn = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+          $check(
+              'promoter_ref.ref collation is ascii_bin',
+              is_array($refColumn) && strtolower((string) ($refColumn['collation_name'] ?? '')) === 'ascii_bin',
+              $refColumn
+          );
+          $stmt = $pdo->query(
+              "SELECT COLUMN_NAME AS column_name
+               FROM information_schema.STATISTICS
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'promoter_ref' AND INDEX_NAME = 'PRIMARY'
+               ORDER BY SEQ_IN_INDEX"
+          );
+          $refPrimaryKey = array_map(
+              static fn (array $row): string => strtolower((string) $row['column_name']),
+              $stmt->fetchAll(PDO::FETCH_ASSOC)
+          );
+          $check('promoter_ref primary key is (ref)', $refPrimaryKey === ['ref'], $refPrimaryKey);
+
+          // 3. 3 个生成列存在
+          $expectedGenerated = [
+              ['promoter_application', 'approved_flag'],
+              ['author_application', 'approved_flag'],
+              ['abuse_report', 'active_flag'],
+          ];
+          foreach ($expectedGenerated as [$table, $column]) {
+              $stmt = $pdo->prepare(
+                  "SELECT COLUMN_NAME AS column_name, COLUMN_TYPE AS column_type, EXTRA AS extra,
+                          GENERATION_EXPRESSION AS generation_expression
+                   FROM information_schema.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?"
+              );
+              $stmt->execute([$table, $column]);
+              $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+              $ok = is_array($row)
+                  && stripos((string) ($row['extra'] ?? ''), 'GENERATED') !== false
+                  && trim((string) ($row['generation_expression'] ?? '')) !== '';
+              $check("generated column {$table}.{$column} exists", $ok, $row);
+          }
+
+          // 4. 3 个唯一键存在
+          $expectedUniqueKeys = [
+              ['promoter_application', 'uk_promoter_application_approved'],
+              ['author_application', 'uk_author_application_approved'],
+              ['abuse_report', 'uk_abuse_report_active'],
+          ];
+          foreach ($expectedUniqueKeys as [$table, $index]) {
+              $stmt = $pdo->prepare(
+                  "SELECT INDEX_NAME AS index_name, NON_UNIQUE AS non_unique,
+                          GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS columns_list
+                   FROM information_schema.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?
+                   GROUP BY INDEX_NAME, NON_UNIQUE"
+              );
+              $stmt->execute([$table, $index]);
+              $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+              $ok = is_array($row) && (int) $row['non_unique'] === 0;
+              $check("unique key {$table}.{$index} exists", $ok, $row);
+          }
+
+          // 5. 4 个索引存在
+          $expectedIndexes = [
+              ['score_record', 'idx_score_record_user_created'],
+              ['user_referral', 'idx_user_referral_inviter_bound'],
+              ['abuse_report', 'idx_abuse_report_status_created'],
+              ['rebate_record', 'idx_rebate_biz'],
+          ];
+          foreach ($expectedIndexes as [$table, $index]) {
+              $stmt = $pdo->prepare(
+                  "SELECT INDEX_NAME AS index_name, NON_UNIQUE AS non_unique,
+                          GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS columns_list
+                   FROM information_schema.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?
+                   GROUP BY INDEX_NAME, NON_UNIQUE"
+              );
+              $stmt->execute([$table, $index]);
+              $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+              $check("index {$table}.{$index} exists", $row !== null, $row);
+          }
+
+          echo "\nSQL assertions: {$passed} passed, {$failed} failed\n";
+          exit($failed === 0 ? 0 : 1);
+          PHP
+
+      # 基线仓库中仅存在 tests/upload/upload_unit.php；
+      # 任务清单中的 tests/auth/wechat_mini_mock_unit.php 与 tests/upload/cos_callback_verify_unit.php 尚未入库。
+      - name: Run upload unit test
+        working-directory: server
+        run: php tests/upload/upload_unit.php
+
+  contract-route-audit:
+    name: Contract / route audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Audit contract and route counts against baseline
+        run: |
+          set -euo pipefail
+          set +e
+          python3 server/tests/contract_route_audit.py --format json > contract-audit.json
+          audit_rc=$?
+          set -e
+          if [ "$audit_rc" -eq 2 ]; then
+            echo "contract_route_audit.py failed with input/parse error (exit 2)" >&2
+            exit 1
+          fi
+          if [ "$audit_rc" -ne 0 ] && [ "$audit_rc" -ne 1 ]; then
+            echo "contract_route_audit.py exited unexpectedly: ${audit_rc}" >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          with open("contract-audit.json", encoding="utf-8") as handle:
+              data = json.load(handle)
+          summary = data["summary"]
+
+          expected = {
+              "route_operations": int(os.environ["CONTRACT_AUDIT_ROUTE_TOTAL"]),
+              "matched": int(os.environ["CONTRACT_AUDIT_MATCHED"]),
+              "contract_only": int(os.environ["CONTRACT_AUDIT_CONTRACT_ONLY"]),
+              "route_only": int(os.environ["CONTRACT_AUDIT_ROUTE_ONLY"]),
+              "controller_missing": int(os.environ["CONTRACT_AUDIT_CONTROLLER_MISSING"]),
+          }
+          actual = {key: int(summary[key]) for key in expected}
+          print("expected:", json.dumps(expected, ensure_ascii=False))
+          print("actual:  ", json.dumps(actual, ensure_ascii=False))
+
+          mismatches = {
+              key: {"expected": expected[key], "actual": actual[key]}
+              for key in expected
+              if actual[key] != expected[key]
+          }
+          if mismatches:
+              print(
+                  "contract/route audit baseline mismatch: "
+                  + json.dumps(mismatches, ensure_ascii=False),
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          print("contract/route audit matches baseline")
+          PY
