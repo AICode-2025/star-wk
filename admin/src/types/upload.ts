@@ -32,6 +32,7 @@ export interface UploadCallbackData {
   size_bytes: number
   checksum_sha256: string
   status: 'uploading' | 'ready' | 'failed'
+  upload_id?: number | null
   dedup_hit?: boolean
   asset_id?: number | null
 }

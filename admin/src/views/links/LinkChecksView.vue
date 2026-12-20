@@ -229,7 +229,6 @@ onMounted(() => {
         <h1>外链巡检</h1>
         <p class="sub">
           巡检任务（job_type=link_check）、失败项重试与外链识别
-          <span class="mock-badge">阶段 2 切片 · 本地 Mock</span>
         </p>
       </div>
       <div class="page-actions">
@@ -386,7 +385,7 @@ onMounted(() => {
             placeholder="如：2301,2302,2303（仅 link_only 外链资源）"
             :disabled="createSubmitting"
           />
-          <span class="form-hint">Mock 可用外链资源 ID：2301、2302、2303、2304、2305；单次检查失败重试 2 次，连续 2 次失败判 invalid。</span>
+          <span class="form-hint">仅接受 link_only 外链资源；单次检查失败重试 2 次，连续 2 次失败判 invalid。</span>
         </div>
         <div class="field">
           <span class="field-label">原因（reason，可选，写入审计）</span>

@@ -178,7 +178,7 @@ async function handleRetryAll(): Promise<void> {
   try {
     const nextDetail = await retryImportFailed(current.job_id, { confirm: true })
     detail.value = nextDetail
-    ElMessage.success('失败子项已重试（本地 Mock 同步完成）')
+    ElMessage.success('失败子项已提交重试')
     await loadItems()
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '重试失败')
@@ -215,7 +215,7 @@ async function handleRetryItem(item: ImportItem): Promise<void> {
       item_ids: [item.item_id],
     })
     detail.value = nextDetail
-    ElMessage.success(`子项 ${item.target_key} 已重试（本地 Mock）`)
+    ElMessage.success(`子项 ${item.target_key} 已提交重试`)
     await loadItems()
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '重试子项失败')

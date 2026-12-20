@@ -169,7 +169,6 @@ onMounted(() => {
         <h1>域名白名单</h1>
         <p class="sub">
           外链域名白名单（setting.key=link_domain_whitelist）；全量替换、乐观锁版本与审计
-          <span class="mock-badge">阶段 2 切片 · 本地 Mock</span>
         </p>
       </div>
       <div class="page-actions">

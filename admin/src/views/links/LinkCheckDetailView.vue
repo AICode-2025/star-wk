@@ -86,7 +86,7 @@ async function handleRetryAll(): Promise<void> {
   actionLoading.value = 'retry-all'
   try {
     detail.value = await retryLinkCheckFailed(current.job_id, { confirm: true })
-    ElMessage.success('巡检失败项已重试（本地 Mock 同步完成）')
+    ElMessage.success('巡检失败项已提交重试')
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '重试失败')
   } finally {
@@ -112,7 +112,7 @@ async function handleRetryItem(item: LinkCheckItem): Promise<void> {
       confirm: true,
       item_ids: [item.item_id],
     })
-    ElMessage.success(`子项 #${item.item_id} 已重试（本地 Mock）`)
+    ElMessage.success(`子项 #${item.item_id} 已提交重试`)
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '重试子项失败')
   } finally {
@@ -157,7 +157,6 @@ onMounted(() => {
         <div class="title-row">
           <h1>外链巡检任务 <span class="mono">#{{ jobId }}</span></h1>
           <ImportStatusTag v-if="detail" :status="detail.job.status" scope="job" />
-          <span class="mock-badge">本地 Mock</span>
         </div>
         <p class="sub">
           结果子项单批上限 500；快照已脱敏，不含真实 URL / 提取码；失败项重试上限 3 次。

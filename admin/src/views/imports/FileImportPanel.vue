@@ -122,7 +122,6 @@ onMounted(() => {
     <div class="panel-bar">
       <p class="panel-desc">
         资源导入任务：CSV / ZIP 上传、失败重试与取消
-        <span class="mock-badge">阶段 2 最小切片 · 本地 Mock</span>
       </p>
       <div class="page-actions">
         <el-button :icon="Refresh" :loading="loading" @click="loadJobs">刷新</el-button>
