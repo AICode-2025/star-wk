@@ -342,6 +342,248 @@ class TopicService
         return $this->formatDetail($after);
     }
 
+    /**
+     * C 端专题合集列表（openapi.yaml，GET /api/topics；仅 published，公开字段）。
+     *
+     * @param array<string, mixed> $filters
+     * @param array<string, mixed> $viewer
+     * @return array<string, mixed>
+     */
+    public function publicList(array $filters, int $page, int $pageSize, array $viewer, ?string $channel = null): array
+    {
+        $channel = ContentVisibilityService::parseChannelQuery($channel);
+        $kind = $this->parseEnumFilter($filters['kind'] ?? null, 'kind', self::KIND_ENUM);
+
+        $query = Db::table('topic')->where('status', 'published');
+        if ($kind !== null) {
+            $query->where('kind', $kind);
+        }
+        if ($channel === 'mp') {
+            $query->where('mp_visible', 1);
+        }
+
+        $total = (int) $query->count();
+        $rows = $query->field(self::LIST_FIELDS)
+            ->order('sort', 'desc')
+            ->order('topic_id', 'desc')
+            ->page($page, $pageSize)
+            ->select()
+            ->toArray();
+
+        $topicIds = array_map(fn (array $row): int => (int) $row['topic_id'], $rows);
+        $counts = $this->visibleItemCounts($topicIds, $viewer, $channel);
+        $list = [];
+        foreach ($rows as $row) {
+            $list[] = $this->formatPublicTopic($row, $counts[(int) $row['topic_id']] ?? 0);
+        }
+
+        return [
+            'list'      => $list,
+            'total'     => $total,
+            'page'      => $page,
+            'page_size' => $pageSize,
+        ];
+    }
+
+    /**
+     * C 端专题合集详情（GET /api/topics/{topic_id}；未发布/下线/mp 不可见/不存在 404/40401）。
+     *
+     * @param array<string, mixed> $viewer
+     * @return array<string, mixed>
+     */
+    public function publicDetail(int $topicId, array $viewer, ?string $channel = null): array
+    {
+        $channel = ContentVisibilityService::parseChannelQuery($channel);
+        $row = $this->findPublicTopicOrFail($topicId, $channel);
+        $counts = $this->visibleItemCounts([$topicId], $viewer, $channel);
+        $item = $this->formatPublicTopic($row, $counts[$topicId] ?? 0);
+        $item['description'] = $this->nullableString($row['description'] ?? null);
+
+        return $item;
+    }
+
+    /**
+     * C 端专题关联内容列表（GET /api/topics/{topic_id}/items；仅返回当前端可见且已发布内容）。
+     *
+     * @param array<string, mixed> $viewer
+     * @return array<string, mixed>
+     */
+    public function publicItems(int $topicId, array $viewer, ?string $channel, int $page, int $pageSize): array
+    {
+        $channel = ContentVisibilityService::parseChannelQuery($channel);
+        $this->findPublicTopicOrFail($topicId, $channel);
+
+        $itemRows = Db::table('topic_item')
+            ->where('topic_id', $topicId)
+            ->order('sort', 'asc')
+            ->order('item_id', 'asc')
+            ->select()
+            ->toArray();
+        $targets = $this->loadVisibleTargets($itemRows, $viewer, $channel);
+
+        $items = [];
+        foreach ($itemRows as $row) {
+            $contentType = (string) $row['content_type'];
+            $contentId = (int) $row['content_id'];
+            if (!$this->isTargetVisible($contentType, $contentId, $targets)) {
+                continue;
+            }
+            $resource = null;
+            $article = null;
+            if ($contentType === 'resource') {
+                $resource = $targets['resources'][$contentId] ?? null;
+            } elseif ($contentType === 'article') {
+                $article = $targets['articles'][$contentId] ?? null;
+            } elseif ($contentType === 'weekly') {
+                $article = $targets['weeklies'][$contentId] ?? null;
+            }
+            $items[] = [
+                'content_type' => $contentType,
+                'content_id'   => $contentId,
+                'sort'         => (int) $row['sort'],
+                'resource'     => $resource,
+                'article'      => $article,
+            ];
+        }
+
+        $total = count($items);
+        $offset = max(0, ($page - 1) * $pageSize);
+
+        return [
+            'list'      => array_values(array_slice($items, $offset, $pageSize)),
+            'total'     => $total,
+            'page'      => $page,
+            'page_size' => $pageSize,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function findPublicTopicOrFail(int $topicId, ?string $channel): array
+    {
+        $query = Db::table('topic')->where('topic_id', $topicId)->where('status', 'published');
+        if ($channel === 'mp') {
+            $query->where('mp_visible', 1);
+        }
+        $row = $query->find();
+        if (!is_array($row)) {
+            throw new BusinessException(404, 40401, '专题不存在');
+        }
+
+        return $row;
+    }
+
+    /**
+     * @param int[] $topicIds
+     * @param array<string, mixed> $viewer
+     * @return array<int, int>
+     */
+    private function visibleItemCounts(array $topicIds, array $viewer, ?string $channel): array
+    {
+        if ($topicIds === []) {
+            return [];
+        }
+        $itemRows = Db::table('topic_item')
+            ->whereIn('topic_id', $topicIds)
+            ->field('topic_id,content_type,content_id')
+            ->select()
+            ->toArray();
+        $targets = $this->loadVisibleTargets($itemRows, $viewer, $channel);
+        $counts = [];
+        foreach ($itemRows as $row) {
+            $topicId = (int) $row['topic_id'];
+            if (!isset($counts[$topicId])) {
+                $counts[$topicId] = 0;
+            }
+            if ($this->isTargetVisible((string) $row['content_type'], (int) $row['content_id'], $targets)) {
+                $counts[$topicId]++;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * 批量加载当前端可见的目标内容摘要（资源 ResourceListItem / 资讯·周报 ArticleListItem）。
+     *
+     * @param array<int, array<string, mixed>> $items
+     * @param array<string, mixed> $viewer
+     * @return array{resources: array<int, array<string, mixed>>, articles: array<int, array<string, mixed>>, weeklies: array<int, array<string, mixed>>}
+     */
+    private function loadVisibleTargets(array $items, array $viewer, ?string $channel): array
+    {
+        $resourceIds = [];
+        $articleIds = [];
+        $weeklyIds = [];
+        foreach ($items as $item) {
+            $type = (string) ($item['content_type'] ?? '');
+            $id = (int) ($item['content_id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            if ($type === 'resource') {
+                $resourceIds[] = $id;
+            } elseif ($type === 'article') {
+                $articleIds[] = $id;
+            } elseif ($type === 'weekly') {
+                $weeklyIds[] = $id;
+            }
+        }
+
+        $viewerWithChannel = $viewer;
+        $viewerWithChannel['query_channel'] = $channel;
+        $resources = $resourceIds !== []
+            ? (new PublicResourceService())->publicItemsByIds($resourceIds, $viewerWithChannel)
+            : [];
+        $articleChannel = ($channel === 'mp' || ($viewer['channel'] ?? '') === 'mp-weixin') ? 'mp' : null;
+        $articles = $articleIds !== []
+            ? (new ArticleService())->publicItemsByIds($articleIds, 'article', $articleChannel)
+            : [];
+        $weeklies = $weeklyIds !== []
+            ? (new ArticleService())->publicItemsByIds($weeklyIds, 'weekly', $articleChannel)
+            : [];
+
+        return [
+            'resources' => $resources,
+            'articles'  => $articles,
+            'weeklies'  => $weeklies,
+        ];
+    }
+
+    /**
+     * @param array{resources: array<int, array<string, mixed>>, articles: array<int, array<string, mixed>>, weeklies: array<int, array<string, mixed>>} $targets
+     */
+    private function isTargetVisible(string $contentType, int $contentId, array $targets): bool
+    {
+        return match ($contentType) {
+            'resource' => isset($targets['resources'][$contentId]),
+            'article'  => isset($targets['articles'][$contentId]),
+            'weekly'   => isset($targets['weeklies'][$contentId]),
+            default    => false,
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function formatPublicTopic(array $row, int $itemCount): array
+    {
+        $coverKey = $this->nullableString($row['cover_key'] ?? null);
+
+        return [
+            'topic_id'     => (int) $row['topic_id'],
+            'kind'         => (string) $row['kind'],
+            'title'        => (string) $row['title'],
+            'subtitle'     => $this->nullableString($row['subtitle'] ?? null),
+            'summary'      => $this->nullableString($row['summary'] ?? null),
+            'cover_url'    => $this->signCoverUrl($coverKey),
+            'item_count'   => $itemCount,
+            'published_at' => $this->nullableTime($row['published_at'] ?? null),
+        ];
+    }
+
     private function findRowOrFail(int $topicId): array
     {
         $row = Db::table('topic')->where('topic_id', $topicId)->find();

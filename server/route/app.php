@@ -24,6 +24,10 @@ Route::get('api/articles', '\app\api\controller\Article@index');
 Route::get('api/articles/<article_id>', '\app\api\controller\Article@show');
 Route::get('api/weeklies', '\app\api\controller\Article@weeklies');
 Route::get('api/weeklies/<article_id>', '\app\api\controller\Article@weeklyShow');
+// C 端专题合集（公开只读，仅 published 且当前端可见）
+Route::get('api/topics', '\app\api\controller\Topic@index');
+Route::get('api/topics/<topic_id>/items', '\app\api\controller\Topic@items');
+Route::get('api/topics/<topic_id>', '\app\api\controller\Topic@show');
 
 // C 端公开接口：微信登录（IP+用户限流 429/42901）、会员计划列表
 Route::post('api/auth/wechat-login', '\app\api\controller\Auth@wechatLogin')
@@ -230,6 +234,11 @@ Route::group('adminapi', function () {
     Route::rule('payment-configs/<config_id>', '\app\admin\controller\PaymentConfig@update', 'PATCH')->pattern(['config_id' => '\d+']);
     Route::post('payment-configs/<config_id>/test', '\app\admin\controller\PaymentConfig@test')->pattern(['config_id' => '\d+']);
 
+    // 日对账任务（reconcile.manage）：列表/详情/手动触发
+    Route::get('reconcile-tasks', '\app\admin\controller\ReconcileTask@index');
+    Route::post('reconcile-tasks', '\app\admin\controller\ReconcileTask@create');
+    Route::get('reconcile-tasks/<task_id>', '\app\admin\controller\ReconcileTask@show')->pattern(['task_id' => '\d+']);
+
     // 每日对账差异（reconcile.manage）
     Route::get('reconcile-diffs', '\app\admin\controller\ReconcileDiff@index');
     Route::get('reconcile-diffs/<diff_id>', '\app\admin\controller\ReconcileDiff@show')->pattern(['diff_id' => '\d+']);
@@ -244,7 +253,8 @@ Route::group('adminapi', function () {
     Route::post('withdrawals/<withdraw_id>/reject', '\app\admin\controller\Withdraw@reject')->pattern(['withdraw_id' => '\d+']);
     Route::post('withdrawals/<withdraw_id>/pay', '\app\admin\controller\Withdraw@pay')->pattern(['withdraw_id' => '\d+']);
 
-    // 分润明细查询（withdraw.approve 财务权限）
+    // 分润明细查询与汇总（withdraw.approve 财务权限）
+    Route::get('rebates/summary', '\app\admin\controller\Rebate@summary');
     Route::get('rebates', '\app\admin\controller\Rebate@index');
     Route::get('rebates/<rebate_id>', '\app\admin\controller\Rebate@show')->pattern(['rebate_id' => '\d+']);
 
@@ -268,6 +278,15 @@ Route::group('adminapi', function () {
     Route::get('reports/attribution/summary', '\app\admin\controller\Attribution@summary');
     Route::get('reports/attribution/sources', '\app\admin\controller\Attribution@sources');
     Route::get('reports/attribution/orders', '\app\admin\controller\Attribution@orders');
+    // 广告事件报表（report.view，只读；导出为 CSV 非 Envelope 例外）
+    Route::get('reports/ads/summary', '\app\admin\controller\Report@adSummary');
+    Route::get('reports/ads/events/export', '\app\admin\controller\Report@adEventExport');
+    Route::get('reports/ads/events', '\app\admin\controller\Report@adEvents');
+
+    // 用户行为只读查询（report.view，脱敏；不提供后台代删）
+    Route::get('favorites', '\app\admin\controller\UserBehavior@favorites');
+    Route::get('view-histories', '\app\admin\controller\UserBehavior@viewHistories');
+    Route::get('download-records', '\app\admin\controller\UserBehavior@downloadRecords');
 
     // 得到大脑只读导入（integration.manage；不提供写回得到大脑端点）
     Route::get('biji/imports', '\app\admin\controller\Biji@index');

@@ -27,6 +27,19 @@ class Rebate extends BaseController
         return ApiResponse::success($data);
     }
 
+    public function summary(Request $request): Response
+    {
+        $filters = [
+            'beneficiary_user_id' => $request->get('beneficiary_user_id', ''),
+            'beneficiary_type'    => $request->get('beneficiary_type', ''),
+            'date_from'           => $request->get('date_from', ''),
+            'date_to'             => $request->get('date_to', ''),
+        ];
+        $data = (new RebateService())->summary($filters);
+
+        return ApiResponse::success($data);
+    }
+
     public function show(Request $request): Response
     {
         $rebateId = $this->intParam($request, 'rebate_id');
