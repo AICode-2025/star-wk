@@ -18,6 +18,7 @@
 	 * 数据来自 miniprogramConfig 的 `mini_intro` 富文本；参考源无该键时页面留白。
 	 */
 	import { ref } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
 	import { useThemeStore } from '../../stores/theme'
 	import { addViewLog } from '../../api/viewLog'

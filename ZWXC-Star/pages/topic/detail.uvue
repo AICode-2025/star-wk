@@ -68,6 +68,7 @@
 	 * 五种列表模板同页共存靠 index_template 切换；内容来自 GET /topics/{topic_id}/items。
 	 */
 	import { ref, computed } from 'vue'
+	import { onLoad, onReachBottom, onPageScroll } from '@dcloudio/uni-app'
 	import { usePc } from '../../common/usePc'
 	import PcShell from '../../components/pc-shell.uvue'
 	import UiIcon from '../../components/ui-icon/ui-icon.uvue'

@@ -41,6 +41,7 @@
 	const { isPc } = usePc()
 
 	import { ref } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
 	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
 	import { findAllReportType } from '../../api/sucaiReportType'
