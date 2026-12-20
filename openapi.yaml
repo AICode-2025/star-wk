@@ -2343,7 +2343,7 @@ paths:
       summary: 我的推广用户列表（JWT，仅直推）
       description: |-
         分页返回当前推广员直接邀请注册的用户（新增；对应旧 `User/findSpreadUserList` 的直推列表）：
-        - 仅返回一级直推用户，不提供下级/多级分销查询；仅本人数据；
+        - 仅返回一级直推用户，不提供下级/多级分销查询；仅本人数据；直推关系来自 `user_referral`（`inviter_user_id=当前用户`，`user_id` 唯一、绑定后不可改绑；返回项 `created_at` 取 `user_referral.bound_at`）；
         - 默认 `created_at:desc`；`sort` 白名单 `created_at:desc`/`created_at:asc`；
         - 主流程：返回 200 与 `ReferralUserPage`；失败路径：未登录 `401/40101`；未通过推广员审核返回 `403/40301`；`sort`/分页非法 `422/40001`。
       operationId: listReferralUsers
@@ -2438,7 +2438,7 @@ paths:
       summary: 我的推广汇总与可提现余额（JWT）
       description: |-
         返回当前推广员的推广与收益汇总（新增；用于推广首页与提现入口展示，提现申请复用既有 `POST /withdrawals`）：
-        - `referral_user_count` 直推用户数；`total_rebate_cents` 累计有效佣金（结算合计 − 冲正合计）；`withdrawable_cents` 可提现余额；`pending_withdraw_cents` 处理中提现金额；`withdrawn_cents` 已成功提现金额；
+        - `referral_user_count` 直推用户数（`COUNT(user_referral WHERE inviter_user_id=当前用户)`）；`total_rebate_cents` 累计有效佣金（`beneficiary_type=promoter` 的结算合计 − 冲正合计）；`withdrawable_cents` 可提现余额；`pending_withdraw_cents` 处理中提现金额；`withdrawn_cents` 已成功提现金额；
         - 主流程：返回 200 与 `ReferralSummary`；失败路径：未登录 `401/40101`；未通过推广员审核 `403/40301`。
       operationId: getReferralSummary
       security:
@@ -2821,7 +2821,7 @@ paths:
       description: |-
         局部更新当前创作者的内容（新增；对应旧编辑后重新提交的语义）：
         - 仅 `draft`/`rejected` 状态可编辑；`pending_publish`/`published`/`offline` 返回 `409/40902`；非本人或不存在返回 `404/40401`；
-        - 至少 1 个可更新字段（否则 `422/40001`）；`type`/`storage_kind` 变更后重新执行与创建相同的媒体必填校验；`rejected` 状态编辑成功后内容状态回到 `draft`（需重新提交发布）；
+        - 至少 1 个可更新字段（否则 `422/40001`）；`type`/`storage_kind` 变更后重新执行与创建相同的媒体必填校验；`rejected` 状态编辑保存时服务端写 `author_submission.draft_edited_at=now`（大于 `reviewed_at`），作者视角状态由 `rejected` 派生为 `draft`（需重新提交发布）；
         - 主流程：返回 200 与更新后的 `AuthorResource`；失败路径：未登录 `401/40101`、未通过作者入驻审核 `403/40301`、不存在/非本人 `404/40401`、状态不可编辑 `409/40902`、校验失败 `422/40001`。
       operationId: updateAuthorResource
       security:
@@ -2866,6 +2866,7 @@ paths:
       description: |-
         当前创作者提交内容进入平台发布审核（新增；对应旧 `Sucai/publishSucai` 的提交语义）：
         - 仅 `draft`/`rejected` → `pending_publish`；`pending_publish`/`published`/`offline` 返回 `409/40902`；
+        - 提交时置 `author_submission.status=pending`、`submitted_at=now`（保留既有 `draft_edited_at`/`reviewed_at`，审核时再更新 `reviewed_at`）；
         - 提交前校验必填项与媒体完整性（同创建校验，不满足 `422/40001`）；写审计 `author_submission.create`（`actor_id=0`，对象 `author_submission`）；
         - 主流程：返回 200 与 `AuthorResource`（status=pending_publish）；失败路径：未登录 `401/40101`、未通过作者入驻审核 `403/40301`、不存在/非本人 `404/40401`、状态不允许 `409/40902`、校验失败 `422/40001`；
         - 后台审核通过后内容才进入 `published`，审核结果见 `GET /author/resources/{resource_id}` 的 `status`/`reject_reason`。
@@ -6466,8 +6467,15 @@ components:
     AuthorResourceStatus:
       type: string
       description: |-
-        作者内容状态（**由 `author_submission.status` 与 `resource.status` 派生，不写回 `resource.status`**；`resource.status` 仅取 `draft/published/offline/takedown_pending/takedown/blocked`）：
-        `draft` 草稿（无提交记录或驳回后编辑保存）、`pending_publish` 待发布审核（`author_submission.status=pending`）、`published` 已发布（`author_submission.status=approved` 且 `resource.status=published`）、`rejected` 已驳回（`author_submission.status=rejected` 且未重新编辑）、`offline` 已下线（`author_submission.status=approved` 且 `resource.status=offline`）。
+        作者内容状态（**由 `author_submission.status`、`author_submission.draft_edited_at`、`author_submission.reviewed_at` 与 `resource.status` 派生，不写回 `resource.status`**；`resource.status` 仅取 `draft/published/offline/takedown_pending/takedown/blocked`）。
+        派生规则按优先级：
+        1. `resource.status IN (takedown_pending, takedown, blocked)` → `offline`（下架/封禁统一派生为 C 端 `offline`，不可编辑）；
+        2. `author_submission.status=approved` 且 `resource.status=offline` → `offline`；
+        3. `author_submission.status=approved` 且 `resource.status=published` → `published`；
+        4. `author_submission.status=pending` → `pending_publish`；
+        5. `author_submission.status=rejected` 且（`draft_edited_at IS NULL` 或 `draft_edited_at <= reviewed_at`）→ `rejected`；
+        6. `author_submission.status=rejected` 且 `draft_edited_at > reviewed_at` → `draft`（驳回后已编辑保存、待重新提交）；
+        7. 无 `author_submission` 记录 → `draft`。
       enum:
         - draft
         - pending_publish
@@ -6581,7 +6589,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: 该内容累计创作分成（整数分；来自 `rebate_record` 有效结算 − 冲正）
+          description: 该内容累计创作分成（整数分；`rebate_record` 过滤 `beneficiary_user_id=作者 AND beneficiary_type=creator AND biz_type='resource' AND biz_id=resource_id`，有效结算 `direction=settle,status=active` − 冲正 `direction=reversal,status=active`）
         published_at:
           type: [string, 'null']
           format: date-time

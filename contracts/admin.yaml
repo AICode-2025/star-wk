@@ -8480,7 +8480,7 @@ paths:
         - Author
       summary: 作者内容发布审核驳回
       description: |-
-        驳回作者内容发布申请（新增）：仅 `pending → rejected`（原子 `status` 条件更新，并发状态已变返回 `409/40902`）；要求 `confirm=true` 与 `reason`（1–500 字）；置提交记录 `author_submission.status=rejected`（`resource.status` 保持 `draft`，不写回 `rejected`；作者视角状态由提交记录派生为 `rejected`，作者可编辑后重新提交）；写审计 `author_submission.reject`（对象 `author_submission`）；需 `author.manage` 且携带 CSRF 请求头。
+        驳回作者内容发布申请（新增）：仅 `pending → rejected`（原子 `status` 条件更新，并发状态已变返回 `409/40902`）；要求 `confirm=true` 与 `reason`（1–500 字）；置提交记录 `author_submission.status=rejected`、`reviewed_at=now`（`resource.status` 保持 `draft`，不写回 `rejected`；`draft_edited_at` 保持 `NULL`/旧值，此时 C 端派生为 `rejected`；作者编辑保存时写 `draft_edited_at=now`（> `reviewed_at`），C 端派生为 `draft`，可重新提交）；写审计 `author_submission.reject`（对象 `author_submission`）；需 `author.manage` 且携带 CSRF 请求头。
       operationId: authorSubmissionReject
       security:
         - sessionCookie: []
@@ -10061,20 +10061,7 @@ components:
         - access_mode
       properties:
         type:
-          type: string
-          enum:
-            - book
-            - course
-            - video
-            - audio
-            - document
-            - image
-            - software
-            - archive
-            - dataset
-            - template
-            - link
-            - pan
+          $ref: "#/components/schemas/ResourceType"
         title:
           type: string
           minLength: 1
@@ -10225,20 +10212,7 @@ components:
         summary:
           type: string
         type:
-          type: string
-          enum:
-            - book
-            - course
-            - video
-            - audio
-            - document
-            - image
-            - software
-            - archive
-            - dataset
-            - template
-            - link
-            - pan
+          $ref: "#/components/schemas/ResourceType"
         format:
           type: string
           maxLength: 32
@@ -18208,7 +18182,7 @@ components:
           description: 驳回原因（写入 `review_note` 与审计）
     ResourceType:
       type: string
-      description: 资源类型（与 `Resource.type` 枚举及 C 端 `ResourceType` 一致）
+      description: 资源类型（枚举来自总体架构 §4.2，与 C 端 `ResourceType` 一致）
       enum:
         - book
         - course
@@ -18226,7 +18200,7 @@ components:
       type: string
       description: |-
         作者内容发布审核状态（`author_submission.status`）：`pending` 待审核、`approved` 已通过（发布完成；混合渠道部分被合规拦截时按实际发布渠道置 `approved`）、`rejected` 已驳回。
-        与 C 端派生状态映射：`pending` → `pending_publish`、`approved` → `published`（`resource.status=published`）或 `offline`（`resource.status=offline`）、`rejected` → `rejected`。
+        与 C 端派生状态映射（优先级）：`resource.status IN (takedown_pending, takedown, blocked)` → `offline`（下架/封禁优先，无论提交状态）；`pending` → `pending_publish`；`approved` → `published`（`resource.status=published`）或 `offline`（`resource.status=offline`）；`rejected` → `rejected`（`draft_edited_at IS NULL` 或 `<= reviewed_at`）或 `draft`（`draft_edited_at > reviewed_at`，驳回后已编辑保存）。
       enum:
         - pending
         - approved
@@ -18331,6 +18305,11 @@ components:
           format: date-time
           nullable: true
           description: 审核时间（未审核为 `null`）
+        draft_edited_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 驳回后作者最近一次编辑保存时间（服务端写入，未编辑为 `null`）；用于区分 C 端 `rejected` 与 `draft`：为 `null` 或 `<= reviewed_at` 派生 `rejected`，`> reviewed_at` 派生 `draft`
         resource_status:
           type: string
           enum:
