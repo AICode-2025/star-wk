@@ -21,10 +21,10 @@ env:
   CI_DB_NAME: "bxb_v2_ci"
   CI_DB_USER: "ci_user"
   CI_DB_PASS: "ci_user_pass"
-  # 契约/路由对账基线（路由总数 / 匹配 / 契约有路由无 / 路由有契约无 / 控制器方法缺失）
-  CONTRACT_AUDIT_ROUTE_TOTAL: "220"
-  CONTRACT_AUDIT_MATCHED: "215"
-  CONTRACT_AUDIT_CONTRACT_ONLY: "38"
+  # 契约/路由对账改为不变量断言：controller_missing == 0、route_only == 5、
+  # contract_only <= 35、matched >= 218。
+  # 不再固定 route_operations / matched / contract_only 的精确基线：路由总数会随五域实现变化，
+  # 精确值会变成每次都要手改的噪音。
   CONTRACT_AUDIT_ROUTE_ONLY: "5"
   CONTRACT_AUDIT_CONTROLLER_MISSING: "0"
 
@@ -295,7 +295,7 @@ jobs:
           failed=0
           ran=""
           skipped=""
-          for t in tests/upload/upload_unit.php tests/auth/wechat_mini_mock_unit.php tests/upload/cos_callback_verify_unit.php; do
+          for t in tests/upload/upload_unit.php tests/auth/wechat_mini_mock_unit.php tests/upload/cos_callback_verify_unit.php tests/score/score_unit.php tests/startup/startup_guard_cli_unit.php; do
             if [ -f "$t" ]; then
               echo "=== RUN $t ==="
               if ! php "$t"; then failed=1; fi
@@ -345,29 +345,45 @@ jobs:
               data = json.load(handle)
           summary = data["summary"]
 
+          route_only_expected = int(os.environ["CONTRACT_AUDIT_ROUTE_ONLY"])
+          controller_missing_expected = int(os.environ["CONTRACT_AUDIT_CONTROLLER_MISSING"])
           expected = {
-              "route_operations": int(os.environ["CONTRACT_AUDIT_ROUTE_TOTAL"]),
-              "matched": int(os.environ["CONTRACT_AUDIT_MATCHED"]),
-              "contract_only": int(os.environ["CONTRACT_AUDIT_CONTRACT_ONLY"]),
-              "route_only": int(os.environ["CONTRACT_AUDIT_ROUTE_ONLY"]),
-              "controller_missing": int(os.environ["CONTRACT_AUDIT_CONTROLLER_MISSING"]),
+              "controller_missing": f"== {controller_missing_expected}",
+              "route_only": f"== {route_only_expected}",
+              "contract_only": "<= 35",
+              "matched": ">= 218",
           }
-          actual = {key: int(summary[key]) for key in expected}
+          actual = {
+              "controller_missing": int(summary["controller_missing"]),
+              "route_only": int(summary["route_only"]),
+              "contract_only": int(summary["contract_only"]),
+              "matched": int(summary["matched"]),
+          }
           print("expected:", json.dumps(expected, ensure_ascii=False))
           print("actual:  ", json.dumps(actual, ensure_ascii=False))
 
+          checks = {
+              "controller_missing": actual["controller_missing"] == controller_missing_expected,
+              "route_only": actual["route_only"] == route_only_expected,
+              "contract_only": actual["contract_only"] <= 35,
+              "matched": actual["matched"] >= 218,
+          }
           mismatches = {
               key: {"expected": expected[key], "actual": actual[key]}
-              for key in expected
-              if actual[key] != expected[key]
+              for key, ok in checks.items()
+              if not ok
           }
+          for key, ok in checks.items():
+              print(
+                  f"invariant {key} {expected[key]}: {'PASS' if ok else 'FAIL'} (actual={actual[key]})"
+              )
           if mismatches:
               print(
-                  "contract/route audit baseline mismatch: "
+                  "contract/route audit invariant mismatch: "
                   + json.dumps(mismatches, ensure_ascii=False),
                   file=sys.stderr,
               )
               sys.exit(1)
 
-          print("contract/route audit matches baseline")
+          print("contract/route audit invariants passed")
           PY
