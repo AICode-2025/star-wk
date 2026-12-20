@@ -269,8 +269,18 @@ export function get<T>(path: string, params?: Record<string, QueryValue>, option
 	})
 }
 
-/** POST 请求：解包统一响应，支持自定义头（Idempotency-Key）与 201 */
-export function postApi<T>(path: string, options: ApiPostOptions = {}): Promise<T> {
+export interface ApiDeleteOptions {
+	headers?: Record<string, string>
+	toastError?: boolean
+	skipAuthRedirect?: boolean
+}
+
+interface SendApiOptions extends ApiDeleteOptions {
+	body?: Record<string, unknown>
+	anonymous?: boolean
+}
+
+function sendApi<T>(method: 'POST' | 'DELETE', path: string, options: SendApiOptions = {}): Promise<T> {
 	const {
 		body = {},
 		headers = {},
@@ -285,7 +295,7 @@ export function postApi<T>(path: string, options: ApiPostOptions = {}): Promise<
 	return new Promise<T>((resolve, reject) => {
 		uni.request({
 			url,
-			method: 'POST',
+			method,
 			header,
 			data: body,
 			timeout: env.timeout,
@@ -303,6 +313,16 @@ export function postApi<T>(path: string, options: ApiPostOptions = {}): Promise<
 			}
 		})
 	})
+}
+
+/** POST 请求：解包统一响应，支持自定义头（Idempotency-Key）与 201 */
+export function postApi<T>(path: string, options: ApiPostOptions = {}): Promise<T> {
+	return sendApi<T>('POST', path, options)
+}
+
+/** DELETE 请求：解包统一响应（收藏 / 浏览历史 / 下载记录的删除与清空） */
+export function deleteApi<T>(path: string, options: ApiDeleteOptions = {}): Promise<T> {
+	return sendApi<T>('DELETE', path, options)
 }
 
 /** 上传单独通道（multipart）：带 X-App-Code 与 token，不带 tenant_id */

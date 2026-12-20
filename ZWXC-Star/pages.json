@@ -122,7 +122,27 @@
 					"path": "fav",
 					"style": {
 						"navigationBarTitleText": "收藏",
-						"enablePullDownRefresh": false
+						"enablePullDownRefresh": true
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "history",
+					"style": {
+						"navigationBarTitleText": "浏览历史",
+						"enablePullDownRefresh": true
+						// #ifdef H5
+						, "navigationStyle": "custom"
+						// #endif
+					}
+				},
+				{
+					"path": "download-records",
+					"style": {
+						"navigationBarTitleText": "下载记录",
+						"enablePullDownRefresh": true
 						// #ifdef H5
 						, "navigationStyle": "custom"
 						// #endif

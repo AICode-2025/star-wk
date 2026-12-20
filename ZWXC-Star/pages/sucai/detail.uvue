@@ -53,6 +53,21 @@
 					<text v-if="storageKindText !== ''" class="v2-doc-sub-sep">/</text>
 					<text v-if="storageKindText !== ''" class="v2-doc-sub-txt">{{ storageKindText }}</text>
 				</view>
+				<view class="v2-fav-row">
+					<view
+						class="v2-fav-btn"
+						:class="isFavorited ? 'v2-fav-btn--on' : ''"
+						hover-class="v2-fav-btn--press"
+						@click="onToggleFavorite"
+					>
+						<ui-icon
+							:name="isFavorited ? 'heart-fill' : 'heart'"
+							:size="14"
+							:customClass="isFavorited ? 'v2-fav-icon v2-fav-icon--on' : 'v2-fav-icon'"
+						/>
+						<text class="v2-fav-txt" :class="isFavorited ? 'v2-fav-txt--on' : ''">{{ favoriteText }}</text>
+					</view>
+				</view>
 			</view>
 
 			<view v-if="summaryText !== ''" class="v2-summary-box">
@@ -195,6 +210,8 @@
 	import UiSkeleton from '../../components/ui-skeleton/ui-skeleton.uvue'
 	import UiError from '../../components/ui-error/ui-error.uvue'
 	import { getResource, getResourceDownloadUrl } from '../../api/resource'
+	import { addFavorite, removeFavorite } from '../../api/favorites'
+	import { recordViewHistory } from '../../api/viewHistories'
 	import { ApiError } from '../../common/request'
 	import { apiErrorMessage, isAuthError } from '../../common/errorMap'
 	import { purchaseOrder } from '../../common/orderFlow'
@@ -247,7 +264,11 @@
 	const downloadErrorText = ref<string>('')
 	const buying = ref<boolean>(false)
 	const buyErrorText = ref<string>('')
+	const isFavorited = ref<boolean>(false)
+	const favoriteId = ref<number>(0)
+	const favoriteBusy = ref<boolean>(false)
 	let firstShow = true
+	let viewReported = false
 
 	const resourceIdText = computed<string>(() => (resourceId.value > 0 ? String(resourceId.value) : '—'))
 	const titleText = computed<string>(() => (item.value ? item.value.title : ''))
@@ -354,6 +375,10 @@
 		if (it.storage_kind !== 'hosted') return false
 		if (!hasEntitlement.value) return false
 		return !downloadBlocked.value
+	})
+	const favoriteText = computed<string>(() => {
+		if (favoriteBusy.value) return '处理中…'
+		return isFavorited.value ? '已收藏' : '收藏'
 	})
 	const accessCardTitle = computed<string>(() => {
 		const it = item.value
@@ -471,6 +496,14 @@
 		getResource(resourceId.value, { toastError: false })
 			.then((res) => {
 				item.value = res
+				if (res.is_favorited !== undefined) isFavorited.value = res.is_favorited === true
+				if (!viewReported && userStore.isLogin && resourceId.value > 0) {
+					viewReported = true
+					recordViewHistory(
+						{ content_type: 'resource', content_id: resourceId.value },
+						{ toastError: false, skipAuthRedirect: true }
+					).catch(() => {})
+				}
 				loading.value = false
 			})
 			.catch((err: unknown) => {
@@ -594,6 +627,42 @@
 			return
 		}
 		uni.navigateTo({ url: '/pages/vip/index' })
+	}
+
+	/** 收藏/取消收藏：POST /favorites 幂等，created=false（已收藏）按成功处理不报错 */
+	function onToggleFavorite(): void {
+		if (favoriteBusy.value) return
+		if (!isLogin.value) {
+			goLogin()
+			return
+		}
+		const id = resourceId.value
+		if (id <= 0) return
+		favoriteBusy.value = true
+		const finish = (): void => { favoriteBusy.value = false }
+		if (isFavorited.value && favoriteId.value > 0) {
+			removeFavorite(favoriteId.value, { toastError: false })
+				.then(() => {
+					isFavorited.value = false
+					favoriteId.value = 0
+					uni.showToast({ title: '已取消收藏', icon: 'none' })
+				})
+				.catch((err: unknown) => {
+					if (!isAuthError(err)) uni.showToast({ title: apiErrorMessage(err, '取消收藏失败'), icon: 'none' })
+				})
+				.finally(finish)
+			return
+		}
+		addFavorite({ content_type: 'resource', content_id: id }, { toastError: false })
+			.then((res) => {
+				favoriteId.value = Number(res.favorite.favorite_id || 0)
+				isFavorited.value = true
+				uni.showToast({ title: '已收藏', icon: 'none' })
+			})
+			.catch((err: unknown) => {
+				if (!isAuthError(err)) uni.showToast({ title: apiErrorMessage(err, '收藏失败'), icon: 'none' })
+			})
+			.finally(finish)
 	}
 
 	function goBack(): void {
@@ -1052,6 +1121,44 @@
 	}
 	.v2-detail-bottom-holder {
 		height: 40px;
+	}
+	.v2-fav-row {
+		flex-direction: row;
+		align-items: center;
+		margin-top: var(--v2-space-5);
+	}
+	.v2-fav-btn {
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		height: 34px;
+		padding: 0 var(--v2-space-6);
+		border-width: 1px;
+		border-style: solid;
+		border-color: var(--v2-line);
+		border-radius: var(--v2-radius-pill);
+		background-color: var(--v2-panel);
+	}
+	.v2-fav-btn--press {
+		background-color: var(--v2-hover);
+	}
+	.v2-fav-btn--on {
+		border-color: var(--v2-accent);
+		background-color: var(--v2-accent-soft);
+	}
+	.v2-fav-icon {
+		color: var(--v2-ink-2);
+	}
+	.v2-fav-icon--on {
+		color: var(--v2-accent);
+	}
+	.v2-fav-txt {
+		margin-left: var(--v2-space-3);
+		font-size: var(--v2-font-xs);
+		color: var(--v2-ink-2);
+	}
+	.v2-fav-txt--on {
+		color: var(--v2-accent-ink);
 	}
 	.v2-unlock-actions {
 		width: 100%;

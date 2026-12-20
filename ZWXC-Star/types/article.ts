@@ -20,6 +20,8 @@ export type WeeklySort =
 
 export interface ArticleListItem {
 	article_id: number
+	content_type?: 'article' | 'weekly'
+	slug?: string | null
 	type: ArticleType
 	/** 周报期号（type=weekly，如 2026-W51；type=article 为 null） */
 	issue_no?: string | null
@@ -35,6 +37,8 @@ export interface ArticleListItem {
 export interface ArticleDetail extends ArticleListItem {
 	/** 服务端由 Markdown 渲染的 HTML 正文 */
 	content_html: string | null
+	/** 当前登录用户是否已收藏该资讯/周报（可选 JWT 时返回） */
+	is_favorited?: boolean
 }
 
 export interface ArticlePage {
