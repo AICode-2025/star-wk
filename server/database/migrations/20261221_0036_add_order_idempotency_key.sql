@@ -14,7 +14,7 @@ SET @has_order_idem_key_col := (
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'order' AND COLUMN_NAME = 'idempotency_key'
 );
 SET @ddl := IF(@has_order_idem_key_col = 0,
-  'ALTER TABLE `order` ADD COLUMN `idempotency_key` VARCHAR(64) NULL DEFAULT NULL COMMENT ''下单幂等键（Idempotency-Key 原文，8-64）'' AFTER `status`',
+  'ALTER TABLE `order` ADD COLUMN `idempotency_key` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL DEFAULT NULL COMMENT ''下单幂等键（Idempotency-Key 原文，8-64，区分大小写）'' AFTER `status`',
   'DO 0');
 PREPARE stmt FROM @ddl;
 EXECUTE stmt;

@@ -127,6 +127,19 @@ try {
         (int) Db::table('order')->where('user_id', $userId)->count() === 1,
         '哈希冲突不产生重复订单'
     );
+
+    // K-05：idempotency_key 为 ascii_bin，大小写不同视为不同 key，不命中既有订单回读
+    $upperKey = strtoupper($idemKey);
+    $upperResult = $service->create($userId, $payload, 'h5', 'other', $upperKey);
+    oiAssert(
+        (int) $upperResult['order_id'] !== $orderId,
+        '不同大小写 key 视为不同请求并新建订单',
+        "lower_order_id={$orderId}, upper_order_id={$upperResult['order_id']}"
+    );
+    oiAssert(
+        (int) Db::table('order')->where('user_id', $userId)->count() === 2,
+        '大小写不同 key 各自落库（2 条订单）'
+    );
 } catch (Throwable $e) {
     $failed++;
     echo '[FAIL] 测试异常: ' . get_class($e) . ': ' . $e->getMessage() . PHP_EOL;
