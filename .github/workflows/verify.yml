@@ -387,3 +387,23 @@ jobs:
 
           print("contract/route audit invariants passed")
           PY
+
+  admin-build:
+    name: Admin build (Vue 3 + Vite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - name: Install dependencies
+        working-directory: admin
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        working-directory: admin
+        run: npm run type-check
+      - name: Build
+        working-directory: admin
+        run: npm run build
