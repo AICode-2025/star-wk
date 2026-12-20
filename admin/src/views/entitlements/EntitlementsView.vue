@@ -13,6 +13,7 @@ import { useListState } from '@/composables/useListState'
 import type {
   Entitlement,
   EntitlementCreateRequest,
+  EntitlementListQuery,
   EntitlementSourceType,
   EntitlementStatus,
 } from '@/types'
@@ -55,36 +56,44 @@ const {
   load: loadEntitlements,
   retry: retryList,
 } = useListState(
-  async () => {
-    const userId = filters.userId.trim() ? parsePositiveId(filters.userId) : null
-    const resourceId = filters.resourceId.trim() ? parsePositiveId(filters.resourceId) : null
-    return listEntitlements({
-      page: filters.page,
-      page_size: filters.pageSize,
-      user_id: userId ?? undefined,
-      resource_id: resourceId ?? undefined,
-      source_type: filters.sourceType || undefined,
-      status: filters.status || undefined,
-    })
-  },
+  (query: EntitlementListQuery) => listEntitlements(query),
   { emptyText: '暂无权益记录', errorFallback: '加载权益列表失败' },
 )
 
-function fetchList(): Promise<void> {
-  if (filters.userId.trim() && parsePositiveId(filters.userId) === null) {
+function buildQuery(page = filters.page): EntitlementListQuery | null {
+  const rawUserId = filters.userId.trim()
+  const userId = rawUserId ? parsePositiveId(rawUserId) : null
+  if (rawUserId && userId === null) {
     ElMessage.warning('用户 ID 必须为正整数')
-    return Promise.resolve()
+    return null
   }
-  if (filters.resourceId.trim() && parsePositiveId(filters.resourceId) === null) {
+  const rawResourceId = filters.resourceId.trim()
+  const resourceId = rawResourceId ? parsePositiveId(rawResourceId) : null
+  if (rawResourceId && resourceId === null) {
     ElMessage.warning('资源 ID 必须为正整数')
-    return Promise.resolve()
+    return null
   }
-  return loadEntitlements()
+  return {
+    page,
+    page_size: filters.pageSize,
+    user_id: userId ?? undefined,
+    resource_id: resourceId ?? undefined,
+    source_type: filters.sourceType || undefined,
+    status: filters.status || undefined,
+  }
+}
+
+function fetchList(): Promise<void> {
+  const query = buildQuery()
+  if (!query) return Promise.resolve()
+  return loadEntitlements(query)
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
+  if (!query) return
   filters.page = 1
-  void fetchList()
+  void loadEntitlements(query)
 }
 
 function resetFilters(): void {

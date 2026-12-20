@@ -10,6 +10,7 @@ import { useListState } from '@/composables/useListState'
 import type {
   AccountStatus,
   AdminCreateRequest,
+  AdminListQuery,
   AdminUpdateRequest,
   AdminUser,
   Role,
@@ -60,19 +61,22 @@ const {
   load: loadAdmins,
   retry: retryList,
 } = useListState(
-  async () =>
-    listAdmins({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      keyword: filters.keyword.trim() || undefined,
-      status: filters.status || undefined,
-    }),
+  (query: AdminListQuery) => listAdmins(query),
   { emptyText: '暂无管理员', errorFallback: '加载管理员列表失败' },
 )
 
+function buildQuery(page = filters.page): AdminListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    keyword: filters.keyword.trim() || undefined,
+    status: filters.status || undefined,
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadAdmins()
+  return loadAdmins(buildQuery())
 }
 
 async function fetchRoles(): Promise<void> {
@@ -86,8 +90,9 @@ async function fetchRoles(): Promise<void> {
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadAdmins(query)
 }
 
 function resetFilters(): void {

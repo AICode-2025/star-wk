@@ -38,6 +38,14 @@ const query = reactive({
   pageSize: 20,
 })
 
+interface ArticleCategoryQuery {
+  keyword?: string
+  status?: AccountStatus | ''
+  mpVisible: MpVisibleFilter
+  page: number
+  pageSize: number
+}
+
 const canEdit = computed(() => userStore.hasPermission('article.edit'))
 const togglingId = ref<number | null>(null)
 
@@ -66,35 +74,46 @@ const {
   load: loadCategories,
   retry: retryList,
 } = useListState(
-  async () => {
+  async (args: ArticleCategoryQuery) => {
     const params: ArticleCategoryListQuery = {
-      keyword: query.keyword.trim() || undefined,
-      status: query.status || undefined,
+      keyword: args.keyword,
+      status: args.status,
     }
-    if (query.mpVisible) {
+    if (args.mpVisible) {
       // 契约 GET /article-categories 未定义 mp_visible 查询参数：筛选时拉取全部后本地过滤分页
       const all = await fetchAllMatching(params.keyword, params.status)
-      const want = query.mpVisible === 'true'
+      const want = args.mpVisible === 'true'
       const filtered = all.filter((item) => (item.mp_visible !== false) === want)
-      const start = (query.page - 1) * query.pageSize
-      return { list: filtered.slice(start, start + query.pageSize), total: filtered.length }
+      const start = (args.page - 1) * args.pageSize
+      return { list: filtered.slice(start, start + args.pageSize), total: filtered.length }
     }
     return listArticleCategories({
       ...params,
-      page: query.page,
-      page_size: query.pageSize,
+      page: args.page,
+      page_size: args.pageSize,
     })
   },
   { emptyText: '暂无资讯分类', errorFallback: '加载资讯分类失败' },
 )
 
+function buildQuery(page = query.page): ArticleCategoryQuery {
+  return {
+    keyword: query.keyword.trim() || undefined,
+    status: query.status || undefined,
+    mpVisible: query.mpVisible,
+    page,
+    pageSize: query.pageSize,
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadCategories()
+  return loadCategories(buildQuery())
 }
 
 function applySearch(): void {
+  const args = buildQuery(1)
   query.page = 1
-  void fetchList()
+  void loadCategories(args)
 }
 
 function resetFilters(): void {

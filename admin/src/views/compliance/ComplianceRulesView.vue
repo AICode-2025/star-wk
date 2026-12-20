@@ -21,6 +21,7 @@ import type {
   ComplianceMatchField,
   ComplianceRule,
   ComplianceRuleCreateRequest,
+  ComplianceRuleListQuery,
   ComplianceRuleType,
   ComplianceRuleUpdateRequest,
   ComplianceSeverity,
@@ -62,26 +63,30 @@ const {
   load: loadRules,
   retry: retryList,
 } = useListState(
-  async () =>
-    listComplianceRules({
-      page: filters.page,
-      page_size: filters.pageSize,
-      keyword: filters.keyword.trim() || undefined,
-      rule_type: filters.ruleType || undefined,
-      severity: filters.severity || undefined,
-      status: filters.status || undefined,
-      channel: filters.channel || undefined,
-    }),
+  (query: ComplianceRuleListQuery) => listComplianceRules(query),
   { emptyText: '暂无合规规则', errorFallback: '加载合规规则失败' },
 )
 
+function buildQuery(page = filters.page): ComplianceRuleListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    keyword: filters.keyword.trim() || undefined,
+    rule_type: filters.ruleType || undefined,
+    severity: filters.severity || undefined,
+    status: filters.status || undefined,
+    channel: filters.channel || undefined,
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadRules()
+  return loadRules(buildQuery())
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadRules(query)
 }
 
 function resetFilters(): void {

@@ -17,6 +17,7 @@ import type {
   Order,
   OrderBizType,
   OrderDetail,
+  OrderListQuery,
   OrderStatus,
   RefundRecord,
 } from '@/types'
@@ -84,40 +85,41 @@ const {
   load: loadOrders,
   retry: retryList,
 } = useListState(
-  async () => {
-    const userId = filters.userId.trim() ? parsePositiveId(filters.userId) : null
-    const createdFrom = filters.dateRange?.[0] || undefined
-    const createdTo = filters.dateRange?.[1] || undefined
-    return listOrders({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      order_no: filters.orderNo.trim() || undefined,
-      user_id: userId ?? undefined,
-      biz_type: filters.bizType || undefined,
-      status: filters.status || undefined,
-      created_from: createdFrom,
-      created_to: createdTo,
-    })
-  },
+  (query: OrderListQuery) => listOrders(query),
   { emptyText: '暂无订单', errorFallback: '加载订单列表失败' },
 )
 
-function fetchList(): Promise<void> {
-  if (filters.userId.trim() && parsePositiveId(filters.userId) === null) {
+function buildQuery(page = filters.page): OrderListQuery | null {
+  const rawUserId = filters.userId.trim()
+  const userId = rawUserId ? parsePositiveId(rawUserId) : null
+  if (rawUserId && userId === null) {
     ElMessage.warning('用户 ID 必须为正整数')
-    return Promise.resolve()
+    return null
   }
-  return loadOrders()
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    order_no: filters.orderNo.trim() || undefined,
+    user_id: userId ?? undefined,
+    biz_type: filters.bizType || undefined,
+    status: filters.status || undefined,
+    created_from: filters.dateRange?.[0] || undefined,
+    created_to: filters.dateRange?.[1] || undefined,
+  }
+}
+
+function fetchList(): Promise<void> {
+  const query = buildQuery()
+  if (!query) return Promise.resolve()
+  return loadOrders(query)
 }
 
 function applyFilters(): void {
-  if (filters.userId.trim() && parsePositiveId(filters.userId) === null) {
-    ElMessage.warning('用户 ID 必须为正整数')
-    return
-  }
+  const query = buildQuery(1)
+  if (!query) return
   filters.page = 1
-  void fetchList()
+  void loadOrders(query)
 }
 
 function resetFilters(): void {

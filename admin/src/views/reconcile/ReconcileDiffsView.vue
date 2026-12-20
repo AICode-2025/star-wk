@@ -13,6 +13,7 @@ import { useListState } from '@/composables/useListState'
 import type {
   PaymentProvider,
   ReconcileDiff,
+  ReconcileDiffListQuery,
   ReconcileDiffStatus,
   ReconcileDiffType,
 } from '@/types'
@@ -71,27 +72,31 @@ const {
   load: loadDiffs,
   retry: retryList,
 } = useListState(
-  async () =>
-    listReconcileDiffs({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      provider: filters.provider || undefined,
-      biz_date: filters.bizDate || undefined,
-      diff_type: filters.diffType || undefined,
-      status: filters.status || undefined,
-      order_no: filters.orderNo.trim() || undefined,
-    }),
+  (query: ReconcileDiffListQuery) => listReconcileDiffs(query),
   { emptyText: '暂无对账差异', errorFallback: '加载对账差异失败' },
 )
 
+function buildQuery(page = filters.page): ReconcileDiffListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    provider: filters.provider || undefined,
+    biz_date: filters.bizDate || undefined,
+    diff_type: filters.diffType || undefined,
+    status: filters.status || undefined,
+    order_no: filters.orderNo.trim() || undefined,
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadDiffs()
+  return loadDiffs(buildQuery())
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadDiffs(query)
 }
 
 function resetFilters(): void {

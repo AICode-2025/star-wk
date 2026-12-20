@@ -15,6 +15,7 @@ import { useListState } from '@/composables/useListState'
 import type {
   PaymentConfig,
   PaymentConfigCreateRequest,
+  PaymentConfigListQuery,
   PaymentConfigTestResult,
   PaymentConfigUpdateRequest,
   PaymentMode,
@@ -78,23 +79,27 @@ const {
   load: loadConfigs,
   retry: retryList,
 } = useListState(
-  async () =>
-    listPaymentConfigs({
-      page: filters.page,
-      page_size: filters.pageSize,
-      provider: filters.provider || undefined,
-      scene: filters.scene || undefined,
-    }),
+  (query: PaymentConfigListQuery) => listPaymentConfigs(query),
   { emptyText: '暂无支付配置', errorFallback: '加载支付配置失败' },
 )
 
+function buildQuery(page = filters.page): PaymentConfigListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    provider: filters.provider || undefined,
+    scene: filters.scene || undefined,
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadConfigs()
+  return loadConfigs(buildQuery())
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadConfigs(query)
 }
 
 function resetFilters(): void {

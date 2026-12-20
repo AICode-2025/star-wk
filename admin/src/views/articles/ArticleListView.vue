@@ -12,6 +12,7 @@ import { useListState } from '@/composables/useListState'
 import type {
   ArticleCategory,
   ArticleListItem,
+  ArticleListQuery,
   ArticleSourceType,
   ArticleStatus,
   ArticleType,
@@ -89,33 +90,40 @@ const {
   load: loadArticles,
   retry: retryList,
 } = useListState(
-  async () => {
-    const data = await listArticles({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      keyword: filters.keyword.trim() || undefined,
-      type: filters.type || undefined,
-      status: filters.status || undefined,
-      source_type: filters.sourceType || undefined,
-      tag: filters.tag.trim() || undefined,
-      category_id: filters.categoryId === '' ? undefined : filters.categoryId,
-      mp_visible: mpVisibleFilterToBool(filters.mpVisible),
-    })
-    tableRef.value?.clearSelection()
-    selectedArticles.value = []
-    return data
+  (query: ArticleListQuery) => listArticles(query),
+  {
+    emptyText: '暂无资讯',
+    errorFallback: '加载资讯列表失败',
+    onSuccess: () => {
+      tableRef.value?.clearSelection()
+      selectedArticles.value = []
+    },
   },
-  { emptyText: '暂无资讯', errorFallback: '加载资讯列表失败' },
 )
 
+function buildQuery(page = filters.page): ArticleListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    keyword: filters.keyword.trim() || undefined,
+    type: filters.type || undefined,
+    status: filters.status || undefined,
+    source_type: filters.sourceType || undefined,
+    tag: filters.tag.trim() || undefined,
+    category_id: filters.categoryId === '' ? undefined : filters.categoryId,
+    mp_visible: mpVisibleFilterToBool(filters.mpVisible),
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadArticles()
+  return loadArticles(buildQuery())
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadArticles(query)
 }
 
 function resetFilters(): void {

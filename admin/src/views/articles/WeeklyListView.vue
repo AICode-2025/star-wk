@@ -8,7 +8,7 @@ import ListErrorBar from '@/components/ListErrorBar.vue'
 import PublishJobDialog from '@/components/PublishJobDialog.vue'
 import { useUserStore } from '@/stores'
 import { useListState } from '@/composables/useListState'
-import type { ArticleListItem, ArticleStatus, PublishJobTarget } from '@/types'
+import type { ArticleListItem, ArticleStatus, PublishJobTarget, WeeklyListQuery } from '@/types'
 import {
   ARTICLE_SOURCE_TYPE_OPTIONS,
   ARTICLE_STATUS_OPTIONS,
@@ -59,35 +59,45 @@ const {
   load: loadWeeklies,
   retry: retryList,
 } = useListState(
-  async () => {
-    const data = await listWeeklies({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      keyword: filters.keyword.trim() || undefined,
-      status: filters.status || undefined,
-      period_from: filters.periodFrom || undefined,
-      period_to: filters.periodTo || undefined,
-      mp_visible: mpVisibleFilterToBool(filters.mpVisible),
-    })
-    tableRef.value?.clearSelection()
-    selectedWeeklies.value = []
-    return data
+  (query: WeeklyListQuery) => listWeeklies(query),
+  {
+    emptyText: '暂无周报',
+    errorFallback: '加载周报列表失败',
+    onSuccess: () => {
+      tableRef.value?.clearSelection()
+      selectedWeeklies.value = []
+    },
   },
-  { emptyText: '暂无周报', errorFallback: '加载周报列表失败' },
 )
 
+function buildQuery(page = filters.page): WeeklyListQuery | null {
+  if (filters.periodFrom && filters.periodTo && filters.periodFrom > filters.periodTo) {
+    ElMessage.warning('周期起始日期不能晚于结束日期')
+    return null
+  }
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    keyword: filters.keyword.trim() || undefined,
+    status: filters.status || undefined,
+    period_from: filters.periodFrom || undefined,
+    period_to: filters.periodTo || undefined,
+    mp_visible: mpVisibleFilterToBool(filters.mpVisible),
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadWeeklies()
+  const query = buildQuery()
+  if (!query) return Promise.resolve()
+  return loadWeeklies(query)
 }
 
 function applyFilters(): void {
-  if (filters.periodFrom && filters.periodTo && filters.periodFrom > filters.periodTo) {
-    ElMessage.warning('周期起始日期不能晚于结束日期')
-    return
-  }
+  const query = buildQuery(1)
+  if (!query) return
   filters.page = 1
-  void fetchList()
+  void loadWeeklies(query)
 }
 
 function resetFilters(): void {

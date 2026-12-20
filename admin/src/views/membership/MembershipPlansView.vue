@@ -14,6 +14,7 @@ import { useListState } from '@/composables/useListState'
 import type {
   MembershipPlan,
   MembershipPlanCreateRequest,
+  MembershipPlanListQuery,
   MembershipPlanUpdateRequest,
   VipDurationUnit,
 } from '@/types'
@@ -91,25 +92,29 @@ const {
   load: loadPlans,
   retry: retryList,
 } = useListState(
-  async () =>
-    listMembershipPlans({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      keyword: filters.keyword.trim() || undefined,
-      is_on_sale:
-        filters.isOnSale === '' ? undefined : filters.isOnSale === 'true',
-    }),
+  (query: MembershipPlanListQuery) => listMembershipPlans(query),
   { emptyText: '暂无 VIP 套餐', errorFallback: '加载 VIP 套餐失败' },
 )
 
+function buildQuery(page = filters.page): MembershipPlanListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    keyword: filters.keyword.trim() || undefined,
+    is_on_sale:
+      filters.isOnSale === '' ? undefined : filters.isOnSale === 'true',
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadPlans()
+  return loadPlans(buildQuery())
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadPlans(query)
 }
 
 function resetFilters(): void {

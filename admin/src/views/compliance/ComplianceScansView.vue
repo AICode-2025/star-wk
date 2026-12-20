@@ -17,6 +17,7 @@ import type {
   ComplianceChannel,
   ComplianceRescanData,
   ComplianceScanDetail,
+  ComplianceScanListQuery,
   ComplianceScanResult,
   ComplianceScanTriggerType,
   ComplianceTargetType,
@@ -56,34 +57,38 @@ const {
   load: loadScans,
   retry: retryList,
 } = useListState(
-  async () => {
-    const targetIdText = filters.targetId.trim()
-    const targetId = /^\d+$/.test(targetIdText) ? Number(targetIdText) : undefined
-    return listComplianceScans({
-      page: filters.page,
-      page_size: filters.pageSize,
-      target_type: filters.targetType || undefined,
-      target_id: targetId,
-      result: filters.result || undefined,
-      trigger_type: filters.triggerType || undefined,
-      channel: filters.channel || undefined,
-    })
-  },
+  (query: ComplianceScanListQuery) => listComplianceScans(query),
   { emptyText: '暂无扫描记录', errorFallback: '加载合规扫描失败' },
 )
 
-function fetchList(): Promise<void> {
-  return loadScans()
-}
-
-function applyFilters(): void {
+function buildQuery(page = filters.page): ComplianceScanListQuery | null {
   const targetIdText = filters.targetId.trim()
   if (targetIdText && !/^\d+$/.test(targetIdText)) {
     ElMessage.warning('目标 ID 必须为数字')
-    return
+    return null
   }
+  return {
+    page,
+    page_size: filters.pageSize,
+    target_type: filters.targetType || undefined,
+    target_id: targetIdText ? Number(targetIdText) : undefined,
+    result: filters.result || undefined,
+    trigger_type: filters.triggerType || undefined,
+    channel: filters.channel || undefined,
+  }
+}
+
+function fetchList(): Promise<void> {
+  const query = buildQuery()
+  if (!query) return Promise.resolve()
+  return loadScans(query)
+}
+
+function applyFilters(): void {
+  const query = buildQuery(1)
+  if (!query) return
   filters.page = 1
-  void fetchList()
+  void loadScans(query)
 }
 
 function resetFilters(): void {

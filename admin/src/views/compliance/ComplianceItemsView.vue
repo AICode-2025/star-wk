@@ -16,6 +16,7 @@ import type {
   ComplianceChannel,
   ComplianceScanDetail,
   ComplianceScanResult,
+  ComplianceStateListQuery,
   ComplianceStatus,
   ComplianceTargetType,
   ContentComplianceState,
@@ -56,25 +57,29 @@ const {
   load: loadItems,
   retry: retryList,
 } = useListState(
-  async () =>
-    listComplianceItems({
-      page: filters.page,
-      page_size: filters.pageSize,
-      target_type: filters.targetType || undefined,
-      status: filters.status || undefined,
-      channel: filters.channel || undefined,
-      keyword: filters.keyword.trim() || undefined,
-    }),
+  (query: ComplianceStateListQuery) => listComplianceItems(query),
   { emptyText: '暂无合规状态记录', errorFallback: '加载合规状态失败' },
 )
 
+function buildQuery(page = filters.page): ComplianceStateListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    target_type: filters.targetType || undefined,
+    status: filters.status || undefined,
+    channel: filters.channel || undefined,
+    keyword: filters.keyword.trim() || undefined,
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadItems()
+  return loadItems(buildQuery())
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadItems(query)
 }
 
 function resetFilters(): void {

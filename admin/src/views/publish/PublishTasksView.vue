@@ -17,8 +17,10 @@ import type {
   PublishContentType,
   PublishJobAction,
   PublishJobDetail,
+  PublishJobListQuery,
   PublishPlatform,
   PublishTask,
+  PublishTaskListQuery,
   PublishTaskStatus,
 } from '@/types'
 import {
@@ -127,25 +129,29 @@ const {
   load: loadContentJobs,
   retry: retryContentJobs,
 } = useListState(
-  async () =>
-    listPublishJobs({
-      page: contentFilters.page,
-      page_size: contentFilters.pageSize,
-      sort: contentFilters.sort,
-      content_type: contentFilters.contentType || undefined,
-      action: contentFilters.action || undefined,
-      status: contentFilters.status || undefined,
-    }),
+  (query: PublishJobListQuery) => listPublishJobs(query),
   { emptyText: '暂无内容发布任务：在资源/资讯/周报列表勾选内容并发布或下线后将在此显示', errorFallback: '加载内容发布任务失败' },
 )
 
+function buildContentQuery(page = contentFilters.page): PublishJobListQuery {
+  return {
+    page,
+    page_size: contentFilters.pageSize,
+    sort: contentFilters.sort,
+    content_type: contentFilters.contentType || undefined,
+    action: contentFilters.action || undefined,
+    status: contentFilters.status || undefined,
+  }
+}
+
 function fetchContentJobs(): Promise<void> {
-  return loadContentJobs()
+  return loadContentJobs(buildContentQuery())
 }
 
 function applyContentFilters(): void {
+  const query = buildContentQuery(1)
   contentFilters.page = 1
-  void fetchContentJobs()
+  void loadContentJobs(query)
 }
 
 function resetContentFilters(): void {
@@ -242,38 +248,38 @@ const {
   load: loadChannelTasks,
   retry: retryChannelTasks,
 } = useListState(
-  async () => {
-    const resourceIdText = channelFilters.resourceId.trim()
-    const resourceId = /^\d+$/.test(resourceIdText) ? Number(resourceIdText) : undefined
-    return listPublishTasks({
-      page: channelFilters.page,
-      page_size: channelFilters.pageSize,
-      sort: channelFilters.sort,
-      resource_id: resourceId,
-      channel: channelFilters.channel || undefined,
-      platform: channelFilters.platform || undefined,
-      status: channelFilters.status || undefined,
-    })
-  },
+  (query: PublishTaskListQuery) => listPublishTasks(query),
   { emptyText: '暂无分端发布任务', errorFallback: '加载分端发布任务失败' },
 )
 
-function fetchChannelTasks(): Promise<void> {
+function buildChannelQuery(page = channelFilters.page): PublishTaskListQuery | null {
   const resourceIdText = channelFilters.resourceId.trim()
   if (resourceIdText && !/^\d+$/.test(resourceIdText)) {
     ElMessage.warning('资源 ID 必须为数字')
-    return Promise.resolve()
+    return null
   }
-  return loadChannelTasks()
+  return {
+    page,
+    page_size: channelFilters.pageSize,
+    sort: channelFilters.sort,
+    resource_id: resourceIdText ? Number(resourceIdText) : undefined,
+    channel: channelFilters.channel || undefined,
+    platform: channelFilters.platform || undefined,
+    status: channelFilters.status || undefined,
+  }
+}
+
+function fetchChannelTasks(): Promise<void> {
+  const query = buildChannelQuery()
+  if (!query) return Promise.resolve()
+  return loadChannelTasks(query)
 }
 
 function applyChannelFilters(): void {
-  if (channelFilters.resourceId.trim() && !/^\d+$/.test(channelFilters.resourceId.trim())) {
-    ElMessage.warning('资源 ID 必须为数字')
-    return
-  }
+  const query = buildChannelQuery(1)
+  if (!query) return
   channelFilters.page = 1
-  void fetchChannelTasks()
+  void loadChannelTasks(query)
 }
 
 function resetChannelFilters(): void {

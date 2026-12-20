@@ -17,6 +17,7 @@ import type {
   Category,
   PublishJobTarget,
   Resource,
+  ResourceListQuery,
   ResourceStatus,
   ResourceType,
   Tag,
@@ -110,7 +111,7 @@ function channelText(row: Resource): string {
     .join('、')
 }
 
-function buildQuery(page: number) {
+function buildQuery(page: number): ResourceListQuery {
   return {
     page,
     page_size: filters.pageSize,
@@ -136,18 +137,20 @@ const {
   load: loadResources,
   retry: retryList,
 } = useListState(
-  async (page: number) => {
-    filters.page = page
-    const data = await listResources(buildQuery(page))
-    tableRef.value?.clearSelection()
-    selectedResources.value = []
-    return data
+  (query: ResourceListQuery) => listResources(query),
+  {
+    emptyText: '暂无资源',
+    errorFallback: '加载资源列表失败',
+    onSuccess: (_data, [query]) => {
+      if (typeof query.page === 'number') filters.page = query.page
+      tableRef.value?.clearSelection()
+      selectedResources.value = []
+    },
   },
-  { emptyText: '暂无资源', errorFallback: '加载资源列表失败' },
 )
 
 function fetchList(page = 1): Promise<void> {
-  return loadResources(page)
+  return loadResources(buildQuery(page))
 }
 
 /** 刷新当前页（保持桌面分页位置） */

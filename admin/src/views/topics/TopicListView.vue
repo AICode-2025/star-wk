@@ -7,7 +7,7 @@ import { listTopics, offlineTopic, publishTopic } from '@/api/topics'
 import ListErrorBar from '@/components/ListErrorBar.vue'
 import { useUserStore } from '@/stores'
 import { useListState } from '@/composables/useListState'
-import type { TopicKind, TopicListItem, TopicStatus } from '@/types'
+import type { TopicKind, TopicListItem, TopicListQuery, TopicStatus } from '@/types'
 import {
   MP_VISIBLE_FILTER_OPTIONS,
   TOPIC_KIND_OPTIONS,
@@ -58,30 +58,37 @@ const {
   load: loadTopics,
   retry: retryList,
 } = useListState(
-  async () => {
-    const data = await listTopics({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      keyword: filters.keyword.trim() || undefined,
-      kind: filters.kind || undefined,
-      status: filters.status || undefined,
-      mp_visible: mpVisibleFilterToBool(filters.mpVisible),
-    })
-    filters.page = data.page
-    filters.pageSize = data.page_size
-    return data
+  (query: TopicListQuery) => listTopics(query),
+  {
+    emptyText: '暂无专题/合集',
+    errorFallback: '加载专题合集失败',
+    onSuccess: (data) => {
+      if (typeof data.page === 'number') filters.page = data.page
+      if (typeof data.page_size === 'number') filters.pageSize = data.page_size
+    },
   },
-  { emptyText: '暂无专题/合集', errorFallback: '加载专题合集失败' },
 )
 
+function buildQuery(page = filters.page): TopicListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    keyword: filters.keyword.trim() || undefined,
+    kind: filters.kind || undefined,
+    status: filters.status || undefined,
+    mp_visible: mpVisibleFilterToBool(filters.mpVisible),
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadTopics()
+  return loadTopics(buildQuery())
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadTopics(query)
 }
 
 function resetFilters(): void {

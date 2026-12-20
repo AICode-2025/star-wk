@@ -4,13 +4,17 @@ import { apiErrorText } from '@/utils/errors'
 export interface ListResponse<T> {
   list: T[]
   total: number
+  page?: number
+  page_size?: number
 }
 
-export interface UseListStateOptions {
+export interface UseListStateOptions<T, A extends unknown[] = []> {
   /** 请求成功且结果为空时显示的空态文案 */
   emptyText?: string
   /** 请求失败时的兜底错误文案 */
   errorFallback?: string
+  /** 仅最新请求成功时执行：用于分页回写、清空勾选等副作用 */
+  onSuccess?: (data: ListResponse<T>, args: A) => void
 }
 
 /**
@@ -21,7 +25,7 @@ export interface UseListStateOptions {
  */
 export function useListState<T, A extends unknown[] = []>(
   fetcher: (...args: A) => Promise<ListResponse<T>>,
-  options: UseListStateOptions = {},
+  options: UseListStateOptions<T, A> = {},
 ) {
   const loading = ref(false)
   const error = ref('')
@@ -42,6 +46,7 @@ export function useListState<T, A extends unknown[] = []>(
       total.value = data.total
       loaded.value = true
       error.value = ''
+      options.onSuccess?.(data, args)
     } catch (err) {
       if (seq !== requestSeq) return
       error.value = apiErrorText(err, options.errorFallback ?? '列表加载失败')

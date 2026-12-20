@@ -26,6 +26,13 @@ const query = reactive({
   pageSize: 20,
 })
 
+interface TagQuery {
+  keyword?: string
+  mpVisible: MpVisibleFilter
+  page: number
+  pageSize: number
+}
+
 const canEdit = computed(() => userStore.hasPermission('resource.edit'))
 const togglingId = ref<number | null>(null)
 
@@ -38,32 +45,41 @@ const {
   load: loadTags,
   retry: retryList,
 } = useListState(
-  async () => {
-    const keyword = query.keyword.trim() || undefined
-    if (query.mpVisible) {
+  async (args: TagQuery) => {
+    if (args.mpVisible) {
       // 契约 GET /tags 未定义 mp_visible 查询参数：筛选时拉取全部后本地过滤分页
-      const all = await listAllTags(keyword)
-      const want = query.mpVisible === 'true'
+      const all = await listAllTags(args.keyword)
+      const want = args.mpVisible === 'true'
       const filtered = all.filter((item) => (item.mp_visible !== false) === want)
-      const start = (query.page - 1) * query.pageSize
-      return { list: filtered.slice(start, start + query.pageSize), total: filtered.length }
+      const start = (args.page - 1) * args.pageSize
+      return { list: filtered.slice(start, start + args.pageSize), total: filtered.length }
     }
     return listTags({
-      page: query.page,
-      page_size: query.pageSize,
-      keyword,
+      page: args.page,
+      page_size: args.pageSize,
+      keyword: args.keyword,
     })
   },
   { emptyText: '暂无标签', errorFallback: '加载标签列表失败' },
 )
 
+function buildQuery(page = query.page): TagQuery {
+  return {
+    keyword: query.keyword.trim() || undefined,
+    mpVisible: query.mpVisible,
+    page,
+    pageSize: query.pageSize,
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadTags()
+  return loadTags(buildQuery())
 }
 
 function applySearch(): void {
+  const args = buildQuery(1)
   query.page = 1
-  void fetchList()
+  void loadTags(args)
 }
 
 function handlePageChange(page: number): void {

@@ -14,6 +14,7 @@ import type {
   PermissionCode,
   Role,
   RoleCreateRequest,
+  RoleListQuery,
   RoleUpdateRequest,
 } from '@/types'
 import {
@@ -69,18 +70,21 @@ const {
   load: loadRoles,
   retry: retryList,
 } = useListState(
-  async () =>
-    listRoles({
-      page: filters.page,
-      page_size: filters.pageSize,
-      sort: filters.sort,
-      keyword: filters.keyword.trim() || undefined,
-    }),
+  (query: RoleListQuery) => listRoles(query),
   { emptyText: '暂无角色', errorFallback: '加载角色列表失败' },
 )
 
+function buildQuery(page = filters.page): RoleListQuery {
+  return {
+    page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+    keyword: filters.keyword.trim() || undefined,
+  }
+}
+
 function fetchList(): Promise<void> {
-  return loadRoles()
+  return loadRoles(buildQuery())
 }
 
 async function fetchCategories(): Promise<void> {
@@ -92,8 +96,9 @@ async function fetchCategories(): Promise<void> {
 }
 
 function applyFilters(): void {
+  const query = buildQuery(1)
   filters.page = 1
-  void fetchList()
+  void loadRoles(query)
 }
 
 function resetFilters(): void {

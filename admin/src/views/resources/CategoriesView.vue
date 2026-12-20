@@ -32,7 +32,7 @@ const {
   loading,
   error,
   list: categories,
-  tableEmptyText,
+  loaded,
   load: loadCategories,
   retry: retryList,
 } = useListState(
@@ -40,7 +40,7 @@ const {
     const data = await listAllCategories()
     return { list: data, total: data.length }
   },
-  { emptyText: '暂无分类', errorFallback: '加载分类列表失败' },
+  { errorFallback: '加载分类列表失败' },
 )
 const canEdit = computed(() => userStore.hasPermission('resource.edit'))
 const mpVisibleFilter = ref<MpVisibleFilter>('')
@@ -85,6 +85,15 @@ const treeData = computed<CategoryNode[]>(() => {
     return result
   }
   return filterNodes(sorted)
+})
+
+const tableEmptyText = computed(() => {
+  if (loading.value) return ''
+  if (error.value) return categories.value.length === 0 ? '加载失败，请点击重试' : ''
+  if (!loaded.value) return ''
+  if (categories.value.length === 0) return '暂无分类'
+  if (treeData.value.length === 0) return '暂无匹配分类'
+  return ''
 })
 
 const parentNameMap = computed(() => new Map(categories.value.map((item) => [item.category_id, item.name])))
