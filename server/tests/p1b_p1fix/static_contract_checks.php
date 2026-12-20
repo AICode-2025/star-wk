@@ -168,9 +168,11 @@ p1fAssert(
     && !str_contains($paySvc, 'isForeignKeyError')
     && p1fHasAll($paySvc, [
         'VipPlanDuration',
-        "->whereIn('access_mode', ['membership', 'both'])",
+        'INSERT IGNORE INTO `entitlement`',
+        "SELECT ?, `resource_id`, 'membership'",
+        "`status` = 'published' AND `access_mode` IN ('membership', 'both')",
     ]),
-    'MEMBER-03/P0-10：会员履约仅发会员专区逐资源权益并按新周期模型计算'
+    'MEMBER-03/P0-10：会员履约单条 INSERT IGNORE SELECT 仅发会员专区权益并按新周期模型计算'
 );
 
 echo PHP_EOL . "p1b_p1fix 静态契约核对: {$passed} passed, {$failed} failed" . PHP_EOL;

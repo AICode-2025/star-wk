@@ -12,6 +12,8 @@ return [
             'password'         => env('DB_PASS', ''),
             'hostport'         => env('DB_PORT', '3306'),
             'charset'          => 'utf8mb4',
+            // 连接时区与 app.php default_timezone 对齐，避免 NOW()/CURRENT_TIMESTAMP 与 PHP date() 差 8 小时
+            'timezone'         => '+08:00',
             'prefix'           => env('DB_PREFIX', ''),
             'deploy'           => 0,
             'rw_separate'      => false,

@@ -411,10 +411,11 @@ grant_block = pay_svc[pay_svc.find("private function grantEntitlements"):pay_svc
 check(
     has_all(grant_block, [
         "VipPlanDuration",
-        "->whereIn('access_mode', ['membership', 'both'])",
-        "insertEntitlement($userId, (int) $resourceId, 'membership', $orderId, $paidAt, $expireAt)",
+        "INSERT IGNORE INTO `entitlement`",
+        "SELECT ?, `resource_id`, 'membership'",
+        "`status` = 'published' AND `access_mode` IN ('membership', 'both')",
     ]) and "getMembershipUnlocksAll" not in grant_block,
-    "会员履约仅发 membership/both 会员专区逐资源权益，周期按 P0-10 计算，不按 unlocks_all 放宽",
+    "会员履约单条 INSERT IGNORE SELECT 仅发 membership/both 会员专区权益，周期按 P0-10 计算，不按 unlocks_all 放宽",
 )
 
 print(f"\np1b_p1fix 静态核对: {PASSED} passed, {FAILED} failed, {len(KNOWN_GAPS)} known-gaps")
