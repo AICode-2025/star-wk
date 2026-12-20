@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 星辰微库 C 端 API
-  version: 1.0.1
+  version: 1.1.0
   description: |-
-    星辰微库 C 端接口契约，描述 `/api/*` 下资源、搜索、分类/标签、微信登录、会员、订单与支付、外链、提现、版权投诉、资讯/周报、流量来源归因、广告、专题合集与用户行为等接口。
+    星辰微库 C 端接口契约，描述 `/api/*` 下资源、搜索、分类/标签、微信登录、会员、订单与支付、外链、提现、版权投诉、资讯/周报、流量来源归因、广告、专题合集、用户行为、积分签到、推广返佣、举报、作者入驻与作者发布等接口。
 
     ## 约定
     - 鉴权：公开只读接口显式 `security: []` 或可选 JWT；登录接口签发 JWT（有效期 30 天），请求头 `Authorization: <token>`（无 `Bearer ` 前缀），过期/无效返回 `401/40101` 或 `401/40102`；微信支付回调与支付宝回调为外部协议，不走 JWT。
@@ -60,6 +60,16 @@ tags:
     description: C 端浏览历史（JWT，仅本人；重复浏览刷新时间并累计次数；默认保留 90 天）
   - name: DownloadRecord
     description: C 端下载与外链跳转记录（JWT，仅本人；由下载/外链签发自动写入，仅登录用户记录）
+  - name: Score
+    description: 积分签到（JWT，仅本人；签到状态、每日签到、积分明细；积分流水 `type` 见 `ScoreRecordType`）
+  - name: Referral
+    description: 推广返佣（JWT，仅本人；推广员申请、直推用户、返佣记录与可提现汇总；不做多级分销）
+  - name: Report
+    description: 资源举报（举报类型公开只读；提交举报与我的举报记录需 JWT）
+  - name: Author
+    description: 作者入驻（JWT，仅本人；入驻申请、审核结果与创作者中心概览）
+  - name: AuthorContent
+    description: 作者发布（JWT，仅本人且需已通过作者入驻；创作草稿、编辑、提交发布、我的内容与内容订单）
 security: []
 paths:
   /resources:
@@ -1273,7 +1283,7 @@ paths:
       description: |-
         当前登录用户发起提现申请（新增）：
         - 金额 `amount_cents` 为正整数分（1..9999999999）；账户类型 `wechat`/`alipay`/`bank`；`account_no`、`account_name` 必填，响应仅返回掩码，不返回明文；
-        - 可提现余额 = 有效创作者分润结算合计（`rebate_record.beneficiary_type=creator,direction=settle,status=active`）− 处理中/已成功提现金额（`pending_review/approved/paying/succeeded`）；不足返回 `422/40001` 字段 `amount_cents`；
+        - 可提现余额 = 有效分润结算合计（`rebate_record.beneficiary_type in (creator,promoter),direction=settle,status=active`，即创作者分成与推广员直推佣金）− 处理中/已成功提现金额（`pending_review/approved/paying/succeeded`）；不足返回 `422/40001` 字段 `amount_cents`；
         - 最低提现额与手续费按 `setting`（`withdraw_min_cents` 默认 300 分、`withdraw_fee_bps` 默认 500=5%）计算，`fee_cents=floor(amount_cents*fee_bps/10000)`，`actual_amount_cents=amount_cents-fee_cents`；低于最低额或实际打款 ≤0 返回 `422/40001` 字段 `amount_cents`；
         - 支持 `Idempotency-Key`（8–64 字符；按 `user_id + key` 持久化，同 key 同请求体返回首次结果，同 key 不同请求体返回 `409/40901`）；
         - 创建后状态 `pending_review` 并写审计 `withdraw.apply`（`actor_id=0`，对象 `withdraw_apply`）；成功返回 HTTP 201。
@@ -2141,6 +2151,795 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
+  /score/summary:
+    get:
+      tags:
+        - Score
+      summary: 积分与签到状态概览（JWT）
+      description: |-
+        返回当前登录用户积分概览与今日签到状态（新增；对应旧 `ScoreRecord/getTodayScore` 语义）：
+        - `user_score` 当前可用积分（与 `UserProfile.integral` 同源）；`today_score` 今日累计获取；`today_signed` 今日是否已签到（以 `Asia/Shanghai` 自然日为准）；
+        - `sign_days` 累计签到天数（按签到记录统计）；`sign_score` 每日签到奖励积分；`sign_video_required` 签到是否需完成激励视频；`today_unlock_count`/`today_unlock_limit` 今日解锁素材奖励次数与每日上限（来自后台配置）；
+        - 主流程：返回 200 与 `ScoreSummary`；失败路径：未登录或 token 无效返回 `401/40101`，token 过期返回 `401/40102`。
+        仅本人数据；不返回他人积分与内部配置键。
+      operationId: getScoreSummary
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      responses:
+        '200':
+          description: 积分与签到状态概览
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /score/sign:
+    post:
+      tags:
+        - Score
+      summary: 每日签到（JWT）
+      description: |-
+        当前用户完成每日签到（新增；对应旧 `ScoreRecord/sign` 语义）：
+        - 按 `Asia/Shanghai` 自然日一人一日一次；成功写积分流水（`type=sign_in`）并累加用户积分，返回本次获得积分与最新余额；
+        - 主流程：当日未签到且（未要求视频或 `is_video_finish=1`）返回 HTTP 201 与 `ScoreSignData`；
+        - 失败路径：今日已签到返回 `409/40902`（状态不允许，不重复加分）；`sign_video_required=true` 且 `is_video_finish!=1` 返回 `422/42217`；`is_video_finish` 非 0/1 返回 `422/40002`；未登录返回 `401/40101`；
+        - 支持 `Idempotency-Key`（8–64 字符，按用户 + 路由保存 24h；同 key 同请求体返回首次结果，同 key 不同请求体返回 `409/40901`）。
+      operationId: signIn
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoreSignRequest'
+      responses:
+        '201':
+          description: 签到成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreSignResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /score/records:
+    get:
+      tags:
+        - Score
+      summary: 积分明细列表（JWT，仅本人）
+      description: |-
+        分页返回当前用户积分流水（新增；对应旧 `ScoreRecord/findList` 语义），默认 `created_at:desc`：
+        - 支持 `type` 筛选（`ScoreRecordType`，非法枚举 `422/40002`）；`sort` 白名单 `created_at:desc`/`created_at:asc`，非法 `422/40001`；
+        - `score` 为变动值：正数增加、负数扣减；`remark` 为变动说明；
+        - 主流程：返回 200 与分页结构 `list/total/page/page_size`；失败路径：未登录 `401/40101`、`type` 非法 `422/40002`、`page`/`page_size` 越界 `422/40001`。
+      operationId: listScoreRecords
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: type
+          in: query
+          required: false
+          description: 积分流水类型筛选；非法枚举返回 `422/40002`。
+          schema:
+            $ref: '#/components/schemas/ScoreRecordType'
+        - name: sort
+          in: query
+          required: false
+          description: 排序（白名单 `created_at:desc`/`created_at:asc`；默认 `created_at:desc`）；非法返回 `422/40001`。
+          schema:
+            type: string
+            enum:
+              - created_at:desc
+              - created_at:asc
+            default: created_at:desc
+      responses:
+        '200':
+          description: 积分流水分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreRecordPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /referral/application:
+    get:
+      tags:
+        - Referral
+      summary: 我的推广员申请与审核结果（JWT）
+      description: |-
+        返回当前用户的推广员申请及审核结果（新增；对应旧 `SpreadApply/findByUserId` 语义）：
+        - 未申请时 `data` 为 `null`；已申请返回最新一条申请（`status=pending|approved|rejected`、`review_note`、`submitted_at`、`reviewed_at`）；
+        - `is_promoter=true` 表示已通过审核具备推广资格；`can_resubmit=true` 表示未申请或已驳回可重新提交；
+        - 主流程：返回 200；失败路径：未登录 `401/40101`。
+      operationId: getReferralApplication
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      responses:
+        '200':
+          description: 我的推广员申请（未申请时 data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferralApplicationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+        - Referral
+      summary: 提交推广员申请（JWT）
+      description: |-
+        当前用户提交推广员申请（新增；对应旧 `SpreadApply/apply` 语义）：
+        - 必填 `realname`（1–64 字）、`mobilephone`（11 位手机号）、`wechat`（1–64 字）；字段缺失/格式错误返回 `422/40001`；
+        - 主流程：无申请或上次申请为 `rejected` 时创建 `pending` 申请并返回 HTTP 201 与 `ReferralApplication`；
+        - 失败路径：存在 `pending` 或 `approved` 申请返回 `409/40902`（状态不允许，不重复创建）；未登录 `401/40101`；支持 `Idempotency-Key`（24h，同 key 不同请求体 `409/40901`）。
+      operationId: submitReferralApplication
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferralApplicationRequest'
+      responses:
+        '201':
+          description: 申请已提交（status=pending）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferralApplicationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /referral/users:
+    get:
+      tags:
+        - Referral
+      summary: 我的推广用户列表（JWT，仅直推）
+      description: |-
+        分页返回当前推广员直接邀请注册的用户（新增；对应旧 `User/findSpreadUserList` 的直推列表）：
+        - 仅返回一级直推用户，不提供下级/多级分销查询；仅本人数据；
+        - 默认 `created_at:desc`；`sort` 白名单 `created_at:desc`/`created_at:asc`；
+        - 主流程：返回 200 与 `ReferralUserPage`；失败路径：未登录 `401/40101`；未通过推广员审核返回 `403/40301`；`sort`/分页非法 `422/40001`。
+      operationId: listReferralUsers
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: sort
+          in: query
+          required: false
+          description: 排序（白名单 `created_at:desc`/`created_at:asc`；默认 `created_at:desc`）；非法返回 `422/40001`。
+          schema:
+            type: string
+            enum:
+              - created_at:desc
+              - created_at:asc
+            default: created_at:desc
+      responses:
+        '200':
+          description: 直推用户分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferralUserPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /referral/rebates:
+    get:
+      tags:
+        - Referral
+      summary: 我的推广返佣记录（JWT，仅直推）
+      description: |-
+        分页返回当前推广员的直推佣金记录（新增；对应旧 `RebateRecord/findRebateRecordList` 的推广佣金口径）：
+        - 数据来源 `rebate_record`（`beneficiary_type=promoter`、`beneficiary_user_id=当前用户`、`direction=settle`；冲正记录 `status=reversed` 保留展示）；金额整数分 `amount_cents`；
+        - 默认 `created_at:desc`；`sort` 白名单 `created_at:desc`/`created_at:asc`；`status` 可选筛选 `active|reversed`（非法 `422/40002`）；
+        - 响应 `summary` 同时给出累计佣金、可提现余额、处理中提现与已提现金额（可提现余额口径与 `POST /withdrawals` 一致：有效结算合计 − 处理中/已成功提现）；
+        - 主流程：返回 200 与 `ReferralRebatePage`；失败路径：未登录 `401/40101`；未通过推广员审核 `403/40301`；`status` 非法 `422/40002`；分页/排序非法 `422/40001`。
+      operationId: listReferralRebates
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: status
+          in: query
+          required: false
+          description: 返佣记录状态筛选；非法枚举返回 `422/40002`。
+          schema:
+            $ref: '#/components/schemas/ReferralRebateStatus'
+        - name: sort
+          in: query
+          required: false
+          description: 排序（白名单 `created_at:desc`/`created_at:asc`；默认 `created_at:desc`）；非法返回 `422/40001`。
+          schema:
+            type: string
+            enum:
+              - created_at:desc
+              - created_at:asc
+            default: created_at:desc
+      responses:
+        '200':
+          description: 推广返佣分页列表与汇总
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferralRebatePageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /referral/summary:
+    get:
+      tags:
+        - Referral
+      summary: 我的推广汇总与可提现余额（JWT）
+      description: |-
+        返回当前推广员的推广与收益汇总（新增；用于推广首页与提现入口展示，提现申请复用既有 `POST /withdrawals`）：
+        - `referral_user_count` 直推用户数；`total_rebate_cents` 累计有效佣金（结算合计 − 冲正合计）；`withdrawable_cents` 可提现余额；`pending_withdraw_cents` 处理中提现金额；`withdrawn_cents` 已成功提现金额；
+        - 主流程：返回 200 与 `ReferralSummary`；失败路径：未登录 `401/40101`；未通过推广员审核 `403/40301`。
+      operationId: getReferralSummary
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      responses:
+        '200':
+          description: 推广汇总与可提现余额
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferralSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /report-types:
+    get:
+      tags:
+        - Report
+      summary: 举报类型列表（公开）
+      description: |-
+        返回启用中的举报类型列表（新增；对应旧 `SucaiReportType/findAll` 语义），按 `sort` 升序、`report_type_id` 升序：
+        - 公开只读（`security: []`）；仅返回 `report_type_id`/`name`/`sort`，不返回内部配置；
+        - 主流程：返回 200 与 `ReportTypeListData`；失败路径：无启用类型时返回空 `list`（非 404）；限流 `429/42901`。
+      operationId: listReportTypes
+      security: []
+      x-auth: public
+      responses:
+        '200':
+          description: 举报类型列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTypeListResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /abuse-reports:
+    post:
+      tags:
+        - Report
+      summary: 提交资源举报（JWT）
+      description: |-
+        当前用户举报一个资源（新增；对应旧 `SucaiReport/add` 语义）：
+        - 必填 `resource_id`、`report_type_id`，`reason` 选填（≤200 字）；资源须存在且当前端可见（否则 `404/40401`）；`report_type_id` 不存在/停用返回 `422/40002`；
+        - 同一用户对同一资源同一类型存在 `pending`/`processing` 举报时返回 `409/40901`（重复提交）；写入后状态 `pending`，写审计 `abuse_report.create`（`actor_id=0`，对象 `abuse_report`）；
+        - 主流程：返回 HTTP 201 与 `Report`；失败路径：未登录 `401/40101`、资源不可见 `404/40401`、重复举报 `409/40901`、字段校验失败 `422/40001`、限流 `429/42901`。
+      operationId: createAbuseReport
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportCreateRequest'
+      responses:
+        '201':
+          description: 举报已提交（status=pending）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+        - Report
+      summary: 我的举报记录（JWT）
+      description: |-
+        分页返回当前用户提交的举报记录（新增），默认 `created_at:desc`；仅本人数据：
+        - 支持 `status` 筛选（`ReportStatus`，非法 `422/40002`）；`sort` 白名单 `created_at:desc`/`created_at:asc`，非法 `422/40001`；
+        - 主流程：返回 200 与 `ReportPage`；失败路径：未登录 `401/40101`、`status` 非法 `422/40002`、分页/排序非法 `422/40001`。
+      operationId: listMyReports
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: status
+          in: query
+          required: false
+          description: 举报状态筛选；非法枚举返回 `422/40002`。
+          schema:
+            $ref: '#/components/schemas/ReportStatus'
+        - name: sort
+          in: query
+          required: false
+          description: 排序（白名单 `created_at:desc`/`created_at:asc`；默认 `created_at:desc`）；非法返回 `422/40001`。
+          schema:
+            type: string
+            enum:
+              - created_at:desc
+              - created_at:asc
+            default: created_at:desc
+      responses:
+        '200':
+          description: 我的举报记录分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /author/application:
+    get:
+      tags:
+        - Author
+      summary: 我的作者入驻申请与审核结果（JWT）
+      description: |-
+        返回当前用户的作者入驻申请及审核结果（新增；对应旧 `AuthorApply/findByUserId` 语义）：
+        - 未申请时 `data` 为 `null`；已申请返回最新一条申请（`status=pending|approved|rejected`、`review_note`、`submitted_at`、`reviewed_at`）；
+        - `is_author=true` 表示已通过审核具备创作者资格；`can_resubmit=true` 表示未申请或已驳回可重新提交；
+        - 主流程：返回 200；失败路径：未登录 `401/40101`。
+      operationId: getAuthorApplication
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      responses:
+        '200':
+          description: 我的作者入驻申请（未申请时 data 为 null）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorApplicationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /author/applications:
+    post:
+      tags:
+        - Author
+      summary: 提交作者入驻申请（JWT）
+      description: |-
+        当前用户提交作者入驻申请（新增；对应旧 `AuthorApply/apply` 语义）：
+        - 必填 `realname`（1–64 字）、`mobilephone`（11 位手机号）、`wechat`（1–64 字）；字段缺失/格式错误返回 `422/40001`；
+        - 主流程：无申请或上次申请为 `rejected` 时创建 `pending` 申请并返回 HTTP 201 与 `AuthorApplication`；
+        - 失败路径：存在 `pending` 或 `approved` 申请返回 `409/40902`（状态不允许，不重复创建）；未登录 `401/40101`；支持 `Idempotency-Key`（24h，同 key 不同请求体 `409/40901`）。
+      operationId: submitAuthorApplication
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorApplicationRequest'
+      responses:
+        '201':
+          description: 申请已提交（status=pending）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorApplicationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /author/overview:
+    get:
+      tags:
+        - Author
+      summary: 创作者中心概览（JWT）
+      description: |-
+        返回当前用户创作者中心概览（新增；对应旧 `author/center` 的数据看板）：
+        - `is_author=false` 时其余统计字段均为 0；`content_count` 我的内容总数，`published_count`/`pending_count`/`rejected_count`/`draft_count` 按 `AuthorResourceStatus` 统计；
+        - `order_count` 内容成交订单数；`income_total_cents` 累计创作收入（`rebate_record.beneficiary_type=creator` 有效结算 − 冲正）；`withdrawable_cents`/`pending_withdraw_cents`/`withdrawn_cents` 口径同 `GET /referral/summary`；
+        - 主流程：返回 200 与 `AuthorOverview`；失败路径：未登录 `401/40101`。
+      operationId: getAuthorOverview
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      responses:
+        '200':
+          description: 创作者中心概览
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorOverviewResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /author/resources:
+    get:
+      tags:
+        - AuthorContent
+      summary: 我的内容列表（JWT，仅本人）
+      description: |-
+        分页返回当前创作者发布的内容（新增；对应旧 `Sucai/getAuthorSucaiList` 语义），默认 `created_at:desc`：
+        - 仅本人内容；支持 `status`（`AuthorResourceStatus`）、`type`（`ResourceType`）、`category_id`、`keyword`（标题/摘要模糊）筛选；枚举非法 `422/40002`；
+        - `sort` 白名单 `created_at:desc`/`created_at:asc`/`updated_at:desc`/`updated_at:asc`，非法 `422/40001`；
+        - 主流程：返回 200 与 `AuthorResourcePage`；失败路径：未登录 `401/40101`；未通过作者入驻审核 `403/40301`；筛选枚举非法 `422/40002`。
+      operationId: listAuthorResources
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: status
+          in: query
+          required: false
+          description: 内容状态筛选；非法枚举返回 `422/40002`。
+          schema:
+            $ref: '#/components/schemas/AuthorResourceStatus'
+        - name: type
+          in: query
+          required: false
+          description: 资源类型筛选；非法枚举返回 `422/40002`。
+          schema:
+            $ref: '#/components/schemas/ResourceType'
+        - name: category_id
+          in: query
+          required: false
+          description: 分类 ID 筛选（精确匹配）
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: keyword
+          in: query
+          required: false
+          description: 标题/摘要关键词（1–50 字，超长 `422/40001`）
+          schema:
+            type: string
+            maxLength: 50
+        - name: sort
+          in: query
+          required: false
+          description: 排序（白名单 `created_at:desc`/`created_at:asc`/`updated_at:desc`/`updated_at:asc`；默认 `created_at:desc`）；非法返回 `422/40001`。
+          schema:
+            type: string
+            enum:
+              - created_at:desc
+              - created_at:asc
+              - updated_at:desc
+              - updated_at:asc
+            default: created_at:desc
+      responses:
+        '200':
+          description: 我的内容分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorResourcePageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+        - AuthorContent
+      summary: 创作内容草稿（JWT）
+      description: |-
+        当前创作者创建内容草稿（新增；对应旧 `Sucai/publishSucai` 的创作语义，但新流程先落草稿再提交发布）：
+        - 必填 `type`、`title`、`summary`、`category_id`、`price_cents`、`storage_kind`、`agreement_accepted=true`；`price_cents` 为整数分（0 表示免费，服务端据此推导 `is_paid` 与 `access_mode`：0 → `free`，>0 → `single_purchase`）；
+        - 类型映射：`pan` 强制 `storage_kind=link_only` 且须提供 `pan_url`；其余类型使用 `hosted` 并至少提供一项媒体地址（`images`/`video_url`/`audio_url`/`doc_url`）；不满足返回 `422/40001`；
+        - 主流程：创建 `resource`（归属当前创作者）并置内容状态 `draft`，返回 HTTP 201 与 `AuthorResource`；
+        - 失败路径：未登录 `401/40101`；未通过作者入驻审核 `403/40301`；字段校验失败 `422/40001`；枚举非法 `422/40002`；支持 `Idempotency-Key`（24h，同 key 不同请求体 `409/40901`）。
+      operationId: createAuthorResource
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorResourceRequest'
+      responses:
+        '201':
+          description: 内容草稿已创建（status=draft）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorResourceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /author/resources/{resource_id}:
+    get:
+      tags:
+        - AuthorContent
+      summary: 我的内容详情（JWT，仅本人）
+      description: |-
+        返回当前创作者的一条内容详情（用于编辑回填）；仅本人内容，非本人或不存在返回 `404/40401`（不泄露他人内容存在性）。
+        主流程：返回 200 与 `AuthorResource`；失败路径：未登录 `401/40101`；未通过作者入驻审核 `403/40301`；不存在/非本人 `404/40401`。
+      operationId: getAuthorResource
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: 我的内容详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorResourceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags:
+        - AuthorContent
+      summary: 编辑我的内容（JWT，仅本人草稿/已驳回）
+      description: |-
+        局部更新当前创作者的内容（新增；对应旧编辑后重新提交的语义）：
+        - 仅 `draft`/`rejected` 状态可编辑；`pending_publish`/`published`/`offline` 返回 `409/40902`；非本人或不存在返回 `404/40401`；
+        - 至少 1 个可更新字段（否则 `422/40001`）；`type`/`storage_kind` 变更后重新执行与创建相同的媒体必填校验；`rejected` 状态编辑成功后内容状态回到 `draft`（需重新提交发布）；
+        - 主流程：返回 200 与更新后的 `AuthorResource`；失败路径：未登录 `401/40101`、未通过作者入驻审核 `403/40301`、不存在/非本人 `404/40401`、状态不可编辑 `409/40902`、校验失败 `422/40001`。
+      operationId: updateAuthorResource
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorResourceUpdateRequest'
+      responses:
+        '200':
+          description: 内容已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorResourceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /author/resources/{resource_id}/submit:
+    post:
+      tags:
+        - AuthorContent
+      summary: 提交内容发布审核（JWT，仅本人）
+      description: |-
+        当前创作者提交内容进入平台发布审核（新增；对应旧 `Sucai/publishSucai` 的提交语义）：
+        - 仅 `draft`/`rejected` → `pending_publish`；`pending_publish`/`published`/`offline` 返回 `409/40902`；
+        - 提交前校验必填项与媒体完整性（同创建校验，不满足 `422/40001`）；写审计 `author_submission.create`（`actor_id=0`，对象 `author_submission`）；
+        - 主流程：返回 200 与 `AuthorResource`（status=pending_publish）；失败路径：未登录 `401/40101`、未通过作者入驻审核 `403/40301`、不存在/非本人 `404/40401`、状态不允许 `409/40902`、校验失败 `422/40001`；
+        - 后台审核通过后内容才进入 `published`，审核结果见 `GET /author/resources/{resource_id}` 的 `status`/`reject_reason`。
+      operationId: submitAuthorResource
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: 已提交发布审核（status=pending_publish）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorResourceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /author/orders:
+    get:
+      tags:
+        - AuthorContent
+      summary: 我的内容订单（JWT，仅本人）
+      description: |-
+        分页返回当前创作者内容产生的成交订单与分成（新增；对应旧 `author/order` 与 `SucaiOrder/getAuthorOrderCount` 语义）：
+        - 仅本人内容订单，默认 `created_at:desc`；`sort` 白名单 `created_at:desc`/`created_at:asc`，非法 `422/40001`；
+        - 每单返回订单金额 `amount_cents` 与创作者分成 `rebate_amount_cents`（整数分），订单状态 `order_status` 复用 `OrderStatus`；买家仅返回昵称/头像，不返回 `user_id` 与联系方式；
+        - 响应 `summary` 返回订单数、订单金额合计与分成合计；
+        - 主流程：返回 200 与 `AuthorOrderPage`；失败路径：未登录 `401/40101`；未通过作者入驻审核 `403/40301`；分页/排序非法 `422/40001`。
+      operationId: listAuthorOrders
+      security:
+        - bearerAuth: []
+      x-auth: jwt
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: sort
+          in: query
+          required: false
+          description: 排序（白名单 `created_at:desc`/`created_at:asc`；默认 `created_at:desc`）；非法返回 `422/40001`。
+          schema:
+            type: string
+            enum:
+              - created_at:desc
+              - created_at:asc
+            default: created_at:desc
+      responses:
+        '200':
+          description: 内容订单分页列表与汇总
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorOrderPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
 components:
   securitySchemes:
@@ -2955,6 +3754,17 @@ components:
             - active
             - disabled
           description: 用户状态（库表 TINYINT 1/0 映射为 active/disabled）
+        integral:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 当前可用积分（新增可选；与 `GET /score/summary` 的 `user_score` 同源，旧字段 `integral`）
+        is_author:
+          type: boolean
+          description: 是否为已通过审核的创作者（新增可选；由作者入驻申请状态推导，旧字段 `is_author`）
+        is_promoter:
+          type: boolean
+          description: 是否为已通过审核的推广员（新增可选；由推广员申请状态推导，旧字段 `is_spread`）
         created_at:
           type: string
           format: date-time
@@ -4924,3 +5734,1120 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/DeleteRecordData'
+    ScoreRecordType:
+      type: string
+      description: 积分流水类型：`sign_in` 每日签到、`resource_purchase` 支付购买资源、`referral` 推荐/邀请奖励、`membership_open` 开通会员、`resource_unlock` 积分解锁资源、`membership_upgrade` 积分升级会员、`author_publish` 创作者发布奖励、`topic_unlock` 积分解锁专题（对齐旧 `score_record.type` 1–8）。
+      enum:
+        - sign_in
+        - resource_purchase
+        - referral
+        - membership_open
+        - resource_unlock
+        - membership_upgrade
+        - author_publish
+        - topic_unlock
+    ScoreSummary:
+      type: object
+      description: 积分与签到状态概览（仅本人）；金额为积分整数，不涉及金额分。
+      required:
+        - user_score
+        - today_score
+        - today_signed
+        - sign_days
+        - sign_score
+        - sign_video_required
+        - today_unlock_count
+        - today_unlock_limit
+        - updated_at
+      properties:
+        user_score:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 当前可用积分（与 `UserProfile.integral` 同源）
+        today_score:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 今日累计获取积分（`Asia/Shanghai` 自然日）
+        today_signed:
+          type: boolean
+          description: 今日是否已签到
+        sign_days:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 累计签到天数（按签到记录去重自然日统计）
+        sign_score:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 每日签到奖励积分（来自后台配置）
+        sign_video_required:
+          type: boolean
+          description: 签到是否需完成激励视频（旧 `is_sign_video=1`）
+        today_unlock_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 今日解锁素材奖励已计次数
+        today_unlock_limit:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 每日解锁素材奖励次数上限（来自后台配置）
+        updated_at:
+          type: string
+          format: date-time
+          description: 概览生成时间（RFC3339，`Asia/Shanghai`）
+    ScoreSummaryResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ScoreSummary'
+    ScoreSignRequest:
+      type: object
+      description: 每日签到请求；`sign_video_required=true` 时 `is_video_finish` 必须为 1，否则 `422/42217`。
+      properties:
+        is_video_finish:
+          type: integer
+          enum:
+            - 0
+            - 1
+          default: 0
+          description: 是否已完成激励视频（0 否 / 1 是）；非 0/1 返回 `422/40002`
+    ScoreSignData:
+      type: object
+      description: 签到成功结果；`signed_date` 为 `Asia/Shanghai` 自然日。
+      required:
+        - score
+        - user_score
+        - today_score
+        - signed_date
+        - created_at
+      properties:
+        score:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 本次签到获得积分
+        user_score:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 签到后可用积分
+        today_score:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 签到后今日累计获取积分
+        signed_date:
+          type: string
+          format: date
+          description: 签到自然日（`YYYY-MM-DD`，`Asia/Shanghai`）
+        created_at:
+          type: string
+          format: date-time
+          description: 签到记录创建时间（RFC3339）
+    ScoreSignResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ScoreSignData'
+    ScoreRecord:
+      type: object
+      description: 积分流水（仅本人）；`score` 为变动值，正数增加、负数扣减。
+      required:
+        - score_record_id
+        - type
+        - score
+        - remark
+        - created_at
+      properties:
+        score_record_id:
+          type: integer
+          format: int64
+        type:
+          $ref: '#/components/schemas/ScoreRecordType'
+        score:
+          type: integer
+          format: int64
+          description: 积分变动值（正数增加、负数扣减）
+        remark:
+          type: string
+          description: 变动说明（可空串；不返回内部订单/用户敏感信息）
+        resource_id:
+          type: [integer, 'null']
+          format: int64
+          description: 关联资源 ID（资源购买/解锁/发布奖励时有值，其余为 `null`）
+        order_no:
+          type: [string, 'null']
+          description: 关联订单号（仅展示，不解析前缀；无关联为 `null`）
+        created_at:
+          type: string
+          format: date-time
+    ScoreRecordPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/ScoreRecord'
+    ScoreRecordPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ScoreRecordPage'
+    ReferralApplicationStatus:
+      type: string
+      description: 推广员申请状态：`pending` 待审核、`approved` 已通过、`rejected` 已驳回（对齐旧 `spread_apply.status` 0/1/2）。
+      enum:
+        - pending
+        - approved
+        - rejected
+    ReferralApplication:
+      type: object
+      description: 推广员申请记录（仅本人；不返回审核人内部信息）。
+      required:
+        - application_id
+        - status
+        - realname
+        - mobilephone
+        - wechat
+        - review_note
+        - submitted_at
+        - is_promoter
+        - can_resubmit
+      properties:
+        application_id:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/ReferralApplicationStatus'
+        realname:
+          type: string
+          description: 真实姓名
+        mobilephone:
+          type: string
+          description: 手机号
+        wechat:
+          type: string
+          description: 微信号
+        review_note:
+          type: string
+          description: 审核备注/驳回原因（可空串）
+        submitted_at:
+          type: string
+          format: date-time
+        reviewed_at:
+          type: [string, 'null']
+          format: date-time
+          description: 审核时间（待审核为 `null`）
+        is_promoter:
+          type: boolean
+          description: 当前是否已具备推广资格（`status=approved`）
+        can_resubmit:
+          type: boolean
+          description: 是否可重新提交申请（未申请或 `status=rejected`）
+    ReferralApplicationRequest:
+      type: object
+      required:
+        - realname
+        - mobilephone
+        - wechat
+      properties:
+        realname:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 真实姓名
+        mobilephone:
+          type: string
+          pattern: '^1[3-9][0-9]{9}$'
+          description: 11 位手机号
+        wechat:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 微信号
+    ReferralApplicationResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              oneOf:
+                - $ref: '#/components/schemas/ReferralApplication'
+                - type: 'null'
+    ReferralUser:
+      type: object
+      description: 直推用户（仅一级，仅本人数据；不返回手机号/openid/unionid）。
+      required:
+        - user_id
+        - nickname
+        - avatar
+        - created_at
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        nickname:
+          type: string
+        avatar:
+          type: string
+          description: 公开头像地址（可空串）
+        created_at:
+          type: string
+          format: date-time
+          description: 注册/绑定推广关系时间
+    ReferralUserPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/ReferralUser'
+    ReferralUserPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ReferralUserPage'
+    ReferralRebateStatus:
+      type: string
+      description: 推广返佣记录状态（`rebate_record.status`）：`active` 有效、`reversed` 已冲正（退款/关单冲正，保留记录）。
+      enum:
+        - active
+        - reversed
+    ReferralRebate:
+      type: object
+      description: 推广直推佣金记录（`rebate_record`，`beneficiary_type=promoter`）；金额整数分。
+      required:
+        - rebate_id
+        - type
+        - amount_cents
+        - status
+        - item_title
+        - order_no
+        - buyer
+        - created_at
+      properties:
+        rebate_id:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum:
+            - direct
+          description: 返佣类型：仅 `direct` 直推佣金（不做多级分销）
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 佣金金额（整数分）
+        status:
+          $ref: '#/components/schemas/ReferralRebateStatus'
+        item_title:
+          type: string
+          description: 成交内容标题（对应旧 `rebate_item`）
+        order_no:
+          type: string
+          description: 关联订单号（仅展示，不解析前缀）
+        resource_id:
+          type: [integer, 'null']
+          format: int64
+          description: 关联资源 ID（会员等非资源订单为 `null`）
+        buyer:
+          type: object
+          description: 成交用户公开摘要（仅昵称/头像，不返回 user_id 与联系方式）
+          required:
+            - nickname
+            - avatar
+          properties:
+            nickname:
+              type: string
+            avatar:
+              type: string
+        created_at:
+          type: string
+          format: date-time
+    ReferralRebateSummary:
+      type: object
+      description: 推广收益汇总（金额整数分；可提现余额口径与 `POST /withdrawals` 一致）。
+      required:
+        - total_rebate_cents
+        - withdrawable_cents
+        - pending_withdraw_cents
+        - withdrawn_cents
+      properties:
+        total_rebate_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 累计有效佣金（结算合计 − 冲正合计）
+        withdrawable_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 当前可提现余额（有效结算 − 处理中/已成功提现，最低为 0）
+        pending_withdraw_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 处理中提现金额（`pending_review/approved/paying`）
+        withdrawn_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 已成功提现金额（`succeeded`）
+    ReferralRebatePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/ReferralRebate'
+            summary:
+              $ref: '#/components/schemas/ReferralRebateSummary'
+    ReferralRebatePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ReferralRebatePage'
+    ReferralSummary:
+      type: object
+      description: 推广汇总（仅本人；金额整数分）。
+      required:
+        - referral_user_count
+        - total_rebate_cents
+        - withdrawable_cents
+        - pending_withdraw_cents
+        - withdrawn_cents
+      properties:
+        referral_user_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 直推用户数
+        total_rebate_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 累计有效佣金（结算合计 − 冲正合计）
+        withdrawable_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 可提现余额（口径同 `ReferralRebateSummary.withdrawable_cents`）
+        pending_withdraw_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 处理中提现金额
+        withdrawn_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 已成功提现金额
+    ReferralSummaryResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ReferralSummary'
+    ReportType:
+      type: object
+      description: 举报类型（公开只读）。
+      required:
+        - report_type_id
+        - name
+        - sort
+      properties:
+        report_type_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          description: 举报类型名称（对应旧 `sucai_report_type_name`）
+        sort:
+          type: integer
+          description: 排序值（升序）
+    ReportTypeListData:
+      type: object
+      required:
+        - list
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportType'
+    ReportTypeListResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ReportTypeListData'
+    ReportStatus:
+      type: string
+      description: 举报处理状态：`pending` 待处理、`processing` 处理中、`resolved` 已处置、`rejected` 已驳回。
+      enum:
+        - pending
+        - processing
+        - resolved
+        - rejected
+    ReportCreateRequest:
+      type: object
+      required:
+        - resource_id
+        - report_type_id
+      properties:
+        resource_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 被举报资源 ID（`resource.resource_id`）；不存在或当前端不可见返回 `404/40401`
+        report_type_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 举报类型 ID（来自 `GET /report-types`）；不存在/停用返回 `422/40002`
+        reason:
+          type: string
+          maxLength: 200
+          description: 补充说明（选填，最多 200 字）
+    Report:
+      type: object
+      description: 举报记录（仅本人可见自己的记录；不返回举报人身份信息）。
+      required:
+        - report_id
+        - resource_id
+        - resource_title
+        - report_type_id
+        - report_type_name
+        - reason
+        - status
+        - result_note
+        - created_at
+      properties:
+        report_id:
+          type: integer
+          format: int64
+        resource_id:
+          type: integer
+          format: int64
+        resource_title:
+          type: string
+          description: 被举报资源标题快照（资源下架后仍可展示）
+        report_type_id:
+          type: integer
+          format: int64
+        report_type_name:
+          type: string
+        reason:
+          type: string
+          description: 补充说明（可空串）
+        status:
+          $ref: '#/components/schemas/ReportStatus'
+        result_note:
+          type: string
+          description: 处置结果说明（可空串；不返回内部审核备注与操作人）
+        created_at:
+          type: string
+          format: date-time
+        processed_at:
+          type: [string, 'null']
+          format: date-time
+          description: 处理完成时间（未处理为 `null`）
+    ReportResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/Report'
+    ReportPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/Report'
+    ReportPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ReportPage'
+    AuthorApplicationStatus:
+      type: string
+      description: 作者入驻申请状态：`pending` 待审核、`approved` 已通过、`rejected` 已驳回（对齐旧 `author_apply.status` 0/1/2）。
+      enum:
+        - pending
+        - approved
+        - rejected
+    AuthorApplication:
+      type: object
+      description: 作者入驻申请记录（仅本人；不返回审核人内部信息）。
+      required:
+        - application_id
+        - status
+        - realname
+        - mobilephone
+        - wechat
+        - review_note
+        - submitted_at
+        - is_author
+        - can_resubmit
+      properties:
+        application_id:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/AuthorApplicationStatus'
+        realname:
+          type: string
+          description: 真实姓名
+        mobilephone:
+          type: string
+          description: 手机号
+        wechat:
+          type: string
+          description: 微信号
+        review_note:
+          type: string
+          description: 审核备注/驳回原因（可空串）
+        submitted_at:
+          type: string
+          format: date-time
+        reviewed_at:
+          type: [string, 'null']
+          format: date-time
+          description: 审核时间（待审核为 `null`）
+        is_author:
+          type: boolean
+          description: 当前是否已具备创作者资格（`status=approved`）
+        can_resubmit:
+          type: boolean
+          description: 是否可重新提交申请（未申请或 `status=rejected`）
+    AuthorApplicationRequest:
+      type: object
+      required:
+        - realname
+        - mobilephone
+        - wechat
+      properties:
+        realname:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 真实姓名
+        mobilephone:
+          type: string
+          pattern: '^1[3-9][0-9]{9}$'
+          description: 11 位手机号
+        wechat:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 微信号
+    AuthorApplicationResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              oneOf:
+                - $ref: '#/components/schemas/AuthorApplication'
+                - type: 'null'
+    AuthorOverview:
+      type: object
+      description: 创作者中心概览（仅本人；金额整数分）。
+      required:
+        - is_author
+        - content_count
+        - published_count
+        - pending_count
+        - rejected_count
+        - draft_count
+        - order_count
+        - income_total_cents
+        - withdrawable_cents
+        - pending_withdraw_cents
+        - withdrawn_cents
+      properties:
+        is_author:
+          type: boolean
+          description: 是否已通过作者入驻审核
+        content_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 我的内容总数（不含已删除）
+        published_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 已发布内容数
+        pending_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 待发布审核内容数（`pending_publish`）
+        rejected_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 已驳回内容数
+        draft_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 草稿内容数
+        order_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 内容成交订单数
+        income_total_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 累计创作收入（`rebate_record.beneficiary_type=creator` 有效结算 − 冲正）
+        withdrawable_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 可提现余额（口径同 `ReferralSummary.withdrawable_cents`）
+        pending_withdraw_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 处理中提现金额
+        withdrawn_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 已成功提现金额
+    AuthorOverviewResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AuthorOverview'
+    AuthorResourceStatus:
+      type: string
+      description: 作者内容状态：`draft` 草稿、`pending_publish` 待发布审核、`published` 已发布、`rejected` 已驳回、`offline` 已下线。
+      enum:
+        - draft
+        - pending_publish
+        - published
+        - rejected
+        - offline
+    AuthorResource:
+      type: object
+      description: 作者内容（仅本人可见；对应 `resource` 主表 + 作者提交记录；金额整数分，媒体地址为本人可见内容地址，公开端按资源详情/外链规则输出）。
+      required:
+        - resource_id
+        - type
+        - title
+        - summary
+        - category_id
+        - category_name
+        - price_cents
+        - access_mode
+        - storage_kind
+        - status
+        - reject_reason
+        - view_count
+        - download_count
+        - rebate_total_cents
+        - created_at
+        - updated_at
+      properties:
+        resource_id:
+          type: integer
+          format: int64
+        type:
+          $ref: '#/components/schemas/ResourceType'
+        title:
+          type: string
+        summary:
+          type: string
+          description: 内容文案/摘要（对应旧 `sucai_content`）
+        category_id:
+          type: integer
+          format: int64
+        category_name:
+          type: string
+        price_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 价格（整数分；0 表示免费）
+        access_mode:
+          $ref: '#/components/schemas/AccessMode'
+        storage_kind:
+          $ref: '#/components/schemas/StorageKind'
+        status:
+          $ref: '#/components/schemas/AuthorResourceStatus'
+        reject_reason:
+          type: [string, 'null']
+          description: 驳回原因（仅 `status=rejected` 有值，其余为 `null`）
+        cover_url:
+          type: [string, 'null']
+          description: 封面访问地址（首图或预览；无封面为 `null`）
+        images:
+          type: array
+          items:
+            type: string
+          maxItems: 9
+          description: 图片地址列表（最多 9 张）
+        video_url:
+          type: [string, 'null']
+          description: 视频地址（仅 `type=video`）
+        audio_url:
+          type: [string, 'null']
+          description: 音频地址（仅 `type=audio`）
+        doc_url:
+          type: [string, 'null']
+          description: 文档地址（仅 `type=document`）
+        trial_doc_url:
+          type: [string, 'null']
+          description: 试看文档地址（仅 `type=document`，选填）
+        pan_url:
+          type: [string, 'null']
+          description: 网盘链接（仅 `type=pan`）
+        pan_code:
+          type: [string, 'null']
+          description: 网盘提取码（仅 `type=pan`，可空）
+        video_download:
+          type: boolean
+          description: 是否允许下载视频（仅 `type=video`）
+        audio_download:
+          type: boolean
+          description: 是否允许下载音频（仅 `type=audio`）
+        video_free_seconds:
+          type: integer
+          minimum: 0
+          maximum: 3600
+          description: 视频试看秒数（0 表示禁止试看）
+        audio_free_seconds:
+          type: integer
+          minimum: 0
+          maximum: 3600
+          description: 音频试听秒数（0 表示禁止试听）
+        view_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 浏览次数（按 `view_history` 统计，首版可为 0）
+        download_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 下载次数（按 `download_record` 统计，首版可为 0）
+        rebate_total_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 该内容累计创作分成（整数分；来自 `rebate_record` 有效结算 − 冲正）
+        published_at:
+          type: [string, 'null']
+          format: date-time
+          description: 发布时间（未发布为 `null`）
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AuthorResourceRequest:
+      type: object
+      description: 创作内容请求（创建草稿）；`type=pan` 强制 `storage_kind=link_only` 且须 `pan_url`；其余类型使用 `hosted` 且至少提供 `images`/`video_url`/`audio_url`/`doc_url` 之一；`agreement_accepted` 必须为 `true`。
+      required:
+        - type
+        - title
+        - summary
+        - category_id
+        - price_cents
+        - storage_kind
+        - agreement_accepted
+      properties:
+        type:
+          $ref: '#/components/schemas/ResourceType'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: 内容标题（文档类须带后缀，如 `手册.pdf`）
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: 内容文案/摘要（对应旧 `sucai_content`；前端展示上限 300 字，服务端上限 1000 字）
+        category_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 分类 ID（`resource_category.category_id`）；不存在返回 `422/40002`
+        price_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9999999999
+          description: 价格（整数分；0 表示免费；服务端推导 `is_paid` 与 `access_mode`）
+        storage_kind:
+          $ref: '#/components/schemas/StorageKind'
+        images:
+          type: array
+          items:
+            type: string
+            maxLength: 512
+          maxItems: 9
+          description: 图片地址列表（最多 9 张；上传后返回的地址）
+        video_url:
+          type: string
+          maxLength: 512
+          description: 视频地址（`type=video` 时必填）
+        audio_url:
+          type: string
+          maxLength: 512
+          description: 音频地址（`type=audio` 时必填）
+        doc_url:
+          type: string
+          maxLength: 512
+          description: 文档地址（`type=document` 时必填）
+        trial_doc_url:
+          type: string
+          maxLength: 512
+          description: 试看文档地址（选填）
+        pan_url:
+          type: string
+          maxLength: 512
+          description: 网盘链接（`type=pan` 时必填）
+        pan_code:
+          type: string
+          maxLength: 32
+          description: 网盘提取码（选填）
+        video_download:
+          type: boolean
+          default: false
+          description: 是否允许下载视频（`type=video`）
+        audio_download:
+          type: boolean
+          default: false
+          description: 是否允许下载音频（`type=audio`）
+        video_free_seconds:
+          type: integer
+          minimum: 0
+          maximum: 3600
+          default: 0
+          description: 视频试看秒数（0 表示禁止试看）
+        audio_free_seconds:
+          type: integer
+          minimum: 0
+          maximum: 3600
+          default: 0
+          description: 音频试听秒数（0 表示禁止试听）
+        agreement_accepted:
+          type: boolean
+          description: 是否已勾选同意《创作者协议》（必须为 `true`，否则 `422/40001`）
+    AuthorResourceUpdateRequest:
+      type: object
+      minProperties: 1
+      description: 局部更新我的内容（仅 `draft`/`rejected` 可编辑；至少 1 个字段；变更 `type`/`storage_kind` 后重新执行媒体必填校验）。
+      properties:
+        type:
+          $ref: '#/components/schemas/ResourceType'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        category_id:
+          type: integer
+          format: int64
+          minimum: 1
+        price_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9999999999
+        storage_kind:
+          $ref: '#/components/schemas/StorageKind'
+        images:
+          type: array
+          items:
+            type: string
+            maxLength: 512
+          maxItems: 9
+        video_url:
+          type: string
+          maxLength: 512
+        audio_url:
+          type: string
+          maxLength: 512
+        doc_url:
+          type: string
+          maxLength: 512
+        trial_doc_url:
+          type: string
+          maxLength: 512
+        pan_url:
+          type: string
+          maxLength: 512
+        pan_code:
+          type: string
+          maxLength: 32
+        video_download:
+          type: boolean
+        audio_download:
+          type: boolean
+        video_free_seconds:
+          type: integer
+          minimum: 0
+          maximum: 3600
+        audio_free_seconds:
+          type: integer
+          minimum: 0
+          maximum: 3600
+        agreement_accepted:
+          type: boolean
+          description: 重新确认协议（可选；传入 `false` 返回 `422/40001`）
+    AuthorResourceResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AuthorResource'
+    AuthorResourcePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuthorResource'
+    AuthorResourcePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AuthorResourcePage'
+    AuthorOrder:
+      type: object
+      description: 作者内容订单（仅本人；金额整数分；买家仅返回昵称/头像）。
+      required:
+        - order_id
+        - order_no
+        - resource_id
+        - resource_title
+        - buyer_nickname
+        - buyer_avatar
+        - amount_cents
+        - rebate_amount_cents
+        - order_status
+        - created_at
+      properties:
+        order_id:
+          type: integer
+          format: int64
+        order_no:
+          type: string
+          description: 订单号（仅展示，不解析前缀）
+        resource_id:
+          type: integer
+          format: int64
+        resource_title:
+          type: string
+        buyer_nickname:
+          type: string
+        buyer_avatar:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 订单金额（整数分）
+        rebate_amount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 创作者分成金额（整数分）
+        order_status:
+          $ref: '#/components/schemas/OrderStatus'
+        created_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+          description: 支付时间（未支付为 `null`）
+    AuthorOrderSummary:
+      type: object
+      description: 作者内容订单汇总（金额整数分）。
+      required:
+        - order_count
+        - total_amount_cents
+        - total_rebate_cents
+      properties:
+        order_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 订单数
+        total_amount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 订单金额合计（整数分）
+        total_rebate_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 创作者分成合计（整数分）
+    AuthorOrderPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            list:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuthorOrder'
+            summary:
+              $ref: '#/components/schemas/AuthorOrderSummary'
+    AuthorOrderPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AuthorOrderPage'
