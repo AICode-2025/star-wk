@@ -2347,7 +2347,7 @@ paths:
       description: |-
         分页返回当前推广员直接邀请注册的用户（新增；对应旧 `User/findSpreadUserList` 的直推列表）：
         - 仅返回一级直推用户，不提供下级/多级分销查询；仅本人数据；直推关系来自 `user_referral`（`inviter_user_id=当前用户`，`user_id` 唯一、绑定后不可改绑；返回项 `created_at` 取 `user_referral.bound_at` 绑定时间）；
-        - 绑定时机（D-046 1A 修订）：系统不使用邀请码，用户不输入任何码；推广员分享链接为 `https://wk.zwxc.cc/?ref=<referral_ref>`（小程序分享路径参数名同为 `ref`），`referral_ref` 为服务端随机生成的不透明 token（格式 `^[A-Za-z0-9_-]{16,64}$`，非 `user_id`、不可枚举，映射存 `promoter_ref`）；C 端从启动/分享链接读取 `ref` 后随 `/auth/wechat-login` 或 `/auth/h5/callback` 请求体 `referral_ref` 自动携带；登录成功后尝试绑定一级直推关系（首次登录/注册写入，已注册未绑定者首次携带 ref 登录补绑一次）；绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`，不产生绑定记录；同一邀请人重复绑定幂等，成功记 `referral.bind`；无独立绑定端点；
+        - 绑定时机（D-046 1A 修订）：系统不使用邀请码，用户不输入任何码；推广员分享链接为 `https://wk.zwxc.cc/?ref=<referral_ref>`（小程序分享路径参数名同为 `ref`），`referral_ref` 为服务端随机生成的不透明 token（格式 `^[A-Za-z0-9_-]{22,64}$`，非 `user_id`、不可枚举，映射存 `promoter_ref`）；C 端从启动/分享链接读取 `ref` 后随 `/auth/wechat-login` 或 `/auth/h5/callback` 请求体 `referral_ref` 自动携带；登录成功后尝试绑定一级直推关系（首次登录/注册写入，已注册未绑定者首次携带 ref 登录补绑一次）；绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`，不产生绑定记录；同一邀请人重复绑定幂等，成功记 `referral.bind`；无独立绑定端点；
         - 默认 `created_at:desc`；`sort` 白名单 `created_at:desc`/`created_at:asc`；
         - 主流程：返回 200 与 `ReferralUserPage`；失败路径：未登录 `401/40101`；未通过推广员审核返回 `403/40301`；`sort`/分页非法 `422/40001`。
       operationId: listReferralUsers
