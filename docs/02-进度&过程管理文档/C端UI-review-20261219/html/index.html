@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星辰微库 · C 端 UI 三版配色审阅</title>
+<style>
+  :root{
+    --bg:#eef2ee; --panel:#fff; --line:#e2e9e2; --text:#16211b; --text2:#55625a; --muted:#7c8a81;
+    --red:#9e2f22; --blue:#2456a6; --green:#16a07a;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--text);padding:36px 24px 60px}
+  .wrap{max-width:1080px;margin:0 auto}
+  .head{margin-bottom:8px}
+  .head .kicker{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:2px;color:var(--green);font-weight:700}
+  .head h1{font-size:28px;margin-top:8px}
+  .head p{margin-top:10px;font-size:14px;line-height:22px;color:var(--text2);max-width:720px}
+  .head .meta{margin-top:12px;font-size:12px;color:var(--muted)}
+
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:28px}
+  @media(max-width:900px){.cards{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column;transition:transform .2s,box-shadow .2s}
+  .card:hover{transform:translateY(-3px);box-shadow:0 18px 40px -24px rgba(18,50,38,.35)}
+
+  .preview{height:250px;display:flex;align-items:center;justify-content:center;padding:22px}
+  .phone{width:180px;height:216px;border-radius:26px;background:#fff;border:1px solid var(--line);box-shadow:0 10px 26px -16px rgba(18,50,38,.4);padding:12px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+  .ph-bar{height:6px;border-radius:3px;background:#e7ede7}
+  .ph-head{display:flex;gap:8px;align-items:center}
+  .ph-ava{width:20px;height:20px;border-radius:7px;flex:none}
+  .ph-line{height:6px;border-radius:3px;background:#eef2ee}
+  .ph-line.w70{width:70%}.ph-line.w50{width:50%}.ph-line.w90{width:90%}
+  .ph-hero{height:44px;border-radius:12px}
+  .ph-row{display:flex;gap:8px;align-items:center}
+  .ph-num{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;font-size:11px}
+  .red .ph-ava{background:var(--red)}.red .ph-hero{background:linear-gradient(135deg,#7d2419,#c14a38)}.red .ph-num{color:var(--red)}
+  .blue .ph-ava{background:var(--blue)}.blue .ph-hero{background:linear-gradient(135deg,#1d4280,#4f83c6)}.blue .ph-num{color:var(--blue)}
+  .green .ph-ava{background:var(--green)}.green .ph-hero{background:linear-gradient(135deg,#e2f3ec,#cfeadd)}.green .ph-num{color:var(--green)}
+
+  .body{padding:20px 22px 22px;display:flex;flex-direction:column;flex:1}
+  .ver{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10px;letter-spacing:1.6px;font-weight:700}
+  .ver.red{color:var(--red)}.ver.blue{color:var(--blue)}.ver.green{color:var(--green)}
+  .body h2{font-size:18px;margin-top:7px}
+  .body .pos{margin-top:8px;font-size:13px;line-height:20px;color:var(--text2)}
+  .body ul{margin:12px 0 18px;padding-left:17px;font-size:12.5px;line-height:21px;color:var(--text2)}
+  .open{margin-top:auto;display:inline-flex;align-items:center;justify-content:center;height:40px;border-radius:14px;color:#fff;font-size:13.5px;font-weight:600;text-decoration:none;gap:6px}
+  .open.red{background:var(--red)}.open.blue{background:var(--blue)}.open.green{background:var(--green)}
+
+  .table{margin-top:34px;background:var(--panel);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+  .table h3{padding:20px 22px 0;font-size:16px}
+  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+  th,td{padding:13px 22px;text-align:left;border-top:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  td:first-child{color:var(--text2);font-weight:600;white-space:nowrap}
+  .note{margin-top:22px;font-size:12px;color:var(--muted);line-height:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <span class="kicker">STAR LIBRARY · C-END UI REVIEW</span>
+    <h1>星辰微库 · C 端 UI 三版配色审阅</h1>
+    <p>依据三张参考图，统一采用「编号信息流 + 日报轮播卡 + 会员卡 + 图标菜单」的布局，产出三套配色方向，面向 99% 移动端用户。数据均为演示 mock，仅用于评审视觉与交互方向，不进入生产代码。</p>
+    <div class="meta">原型目录：.tmp/c-end-ui-review-20261219/ · 每版含首页 / 素材 / 资讯 / 我的 四个可切换视图</div>
+  </div>
+
+  <div class="cards">
+    <!-- A -->
+    <div class="card">
+      <div class="preview red">
+        <div class="phone">
+          <div class="ph-head"><div class="ph-ava"></div><div style="flex:1"><div class="ph-line w70"></div><div class="ph-line w50" style="margin-top:6px"></div></div></div>
+          <div class="ph-hero"></div>
+          <div class="ph-row"><span class="ph-num">01</span><div class="ph-line w90"></div></div>
+          <div class="ph-row"><span class="ph-num">02</span><div class="ph-line w70"></div></div>
+        </div>
+      </div>
+      <div class="body">
+        <span class="ver red">VERSION A · 参考图1</span>
+        <h2>朱砂红 + 米白纸感</h2>
+        <div class="pos">暖红主色、米白纸质背景，红色印章标与虚线内框会员卡，编辑刊物感强、沉稳有质感。</div>
+        <ul>
+          <li>编号条目信息流，资料检索高效</li>
+          <li>日报轮播 + 案例标签文章行</li>
+          <li>图标快捷行 + 菜单列表</li>
+        </ul>
+        <a class="open red" href="version-a-editorial.html" target="_blank">打开版本 A ›</a>
+      </div>
+    </div>
+
+    <!-- B -->
+    <div class="card">
+      <div class="preview blue">
+        <div class="phone">
+          <div class="ph-head"><div class="ph-ava"></div><div style="flex:1"><div class="ph-line w70"></div><div class="ph-line w50" style="margin-top:6px"></div></div></div>
+          <div class="ph-hero"></div>
+          <div class="ph-row"><span class="ph-num">01</span><div class="ph-line w90"></div></div>
+          <div class="ph-row"><span class="ph-num">02</span><div class="ph-line w70"></div></div>
+        </div>
+      </div>
+      <div class="body">
+        <span class="ver blue">VERSION B · 参考图2</span>
+        <h2>深蓝 + 白 · 扁平商务</h2>
+        <div class="pos">冷色深蓝、纯白卡片，视觉清爽克制、商务理性；结构与 A 一致，仅配色与气质不同。</div>
+        <ul>
+          <li>编号信息流 + 蓝色日报轮播</li>
+          <li>案例标签文章行 + 阅读全文</li>
+          <li>蓝色渐变会员卡 + 图标菜单</li>
+        </ul>
+        <a class="open blue" href="version-b-waterfall.html" target="_blank">打开版本 B ›</a>
+      </div>
+    </div>
+
+    <!-- C -->
+    <div class="card">
+      <div class="preview green">
+        <div class="phone">
+          <div class="ph-head"><div class="ph-ava"></div><div style="flex:1"><div class="ph-line w70"></div><div class="ph-line w50" style="margin-top:6px"></div></div></div>
+          <div class="ph-hero"></div>
+          <div class="ph-row"><span class="ph-num">01</span><div class="ph-line w90"></div></div>
+          <div class="ph-row"><span class="ph-num">02</span><div class="ph-line w70"></div></div>
+        </div>
+      </div>
+      <div class="body">
+        <span class="ver green">VERSION C · 参考图3</span>
+        <h2>翠绿 + 浅薄荷 · 贴现品牌</h2>
+        <div class="pos">翠绿主色配浅薄荷背景，深绿会员卡带点阵光效，案例行左侧绿色竖条；与现版墨绿品牌色最接近。</div>
+        <ul>
+          <li>编号条目带分类小标签</li>
+          <li>薄荷日报轮播 + 竖条案例行</li>
+          <li>点阵深绿会员卡 + 图标菜单</li>
+        </ul>
+        <a class="open green" href="version-c-grid.html" target="_blank">打开版本 C ›</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="table">
+    <h3>对比一览</h3>
+    <table>
+      <thead>
+        <tr><th>维度</th><th>A 朱砂红</th><th>B 深蓝</th><th>C 翠绿</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>配色基调</td><td>暖红 + 米白，纸感、刊物感</td><td>冷蓝 + 纯白，扁平商务</td><td>翠绿 + 浅薄荷，现代自然</td></tr>
+        <tr><td>首页布局</td><td colspan="3">顶栏（品牌/搜索/签到）→ 下划线分类 → 置顶条 → 编号条目 → 文章卡</td></tr>
+        <tr><td>资讯页</td><td colspan="3">日报轮播 hero（圆点 + 1/3）→ 子分类 → 置顶条 → 案例标签文章行</td></tr>
+        <tr><td>我的页</td><td colspan="3">渐变会员卡（名称/已解锁/有效期/续费）→ 图标快捷行 → 菜单列表</td></tr>
+        <tr><td>与现品牌关系</td><td>暖色备选，差异较大</td><td>冷色备选，差异较大</td><td>最接近现版墨绿，改动最顺</td></tr>
+        <tr><td>主要风险</td><td>红色偏暖，需确认品牌取向</td><td>蓝色偏冷，与现有墨绿体系不互通</td><td>需在现令牌上细化深浅与对比度</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    说明：三版均保留现有业务口径——底部四 tab（首页/素材/资讯/我的）、权益标签（免费/会员/单篇）、素材与资讯混排、会员/推广/积分等「我的」信息；原型内交互为演示态，未接真实接口。审阅后可选定方向，再据此调整契约字段、组件与样式令牌。
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>素材页优化原型 · 星辰微库 C 端</title>
+<style>
+  /* ===== 共享令牌 ===== */
+  :root{
+    --radius-lg:20px; --radius-md:14px;
+    --font-sans:-apple-system,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+    --font-mono:"SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+  }
+  .phone[data-theme=green]{
+    --bg:#f1f7f4; --bg2:#e9f3ee; --panel:#ffffff; --panel2:#eef6f1;
+    --line:#e0ece5; --line2:#ecf3ef;
+    --text:#15241d; --text2:#46584f; --muted:#74877e;
+    --accent:#16a07a; --accent-deep:#0f6b52; --accent-soft:#e2f3ec; --accent-line:#bfe3d2;
+    --free-bg:#e2f3ec; --free-fg:#0f6b52; --member-bg:#e2f3ec; --member-fg:#0f6b52; --single-bg:#fbf3ea; --single-fg:#8f5a26;
+    --shadow:rgba(18,60,45,.38);
+  }
+  .phone[data-theme=red]{
+    --bg:#f6f1ea; --bg2:#f1e9e0; --panel:#fffdfb; --panel2:#faf3ec;
+    --line:#ecdfd3; --line2:#f1e7dc;
+    --text:#2b211c; --text2:#5c4f47; --muted:#8a7a70;
+    --accent:#9e2f22; --accent-deep:#7d2419; --accent-soft:#f6e3df; --accent-line:#ecc9c2;
+    --free-bg:#e6f4ee; --free-fg:#1f7a5c; --member-bg:#f6e3df; --member-fg:#9e2f22; --single-bg:#fbf3ea; --single-fg:#8f5a26;
+    --shadow:rgba(80,40,30,.4);
+  }
+  .phone[data-theme=blue]{
+    --bg:#f5f8fc; --bg2:#eef3f9; --panel:#ffffff; --panel2:#f1f5fb;
+    --line:#e4ecf5; --line2:#eef3f9;
+    --text:#1a2733; --text2:#4d5f70; --muted:#7e90a0;
+    --accent:#2456a6; --accent-deep:#1d4280; --accent-soft:#e7effa; --accent-line:#c6d9f0;
+    --free-bg:#e6f4ee; --free-fg:#1f7a5c; --member-bg:#e7effa; --member-fg:#2456a6; --single-bg:#fbf3ea; --single-fg:#8f5a26;
+    --shadow:rgba(30,60,110,.38);
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:var(--font-sans);background:#dde5e1;min-height:100vh;display:flex;align-items:center;justify-content:center;gap:32px;padding:28px 20px;color:#1f2a24}
+
+  .note{width:300px;max-width:30vw}
+  .note h1{font-size:20px;letter-spacing:.5px}
+  .note .tag{display:inline-block;margin-top:10px;font-family:var(--font-mono);font-size:10px;letter-spacing:1.6px;color:#16a07a;font-weight:700}
+  .note p{margin-top:12px;font-size:13px;line-height:21px;color:#46584f}
+  .note ul{margin-top:10px;padding-left:18px;font-size:12.5px;line-height:22px;color:#46584f}
+  .note li{margin-top:4px}
+  .note .meta{margin-top:16px;padding-top:14px;border-top:1px solid #d8e2dc;font-size:11.5px;color:#74877e;line-height:18px}
+  .note .warn{margin-top:10px;padding:10px 12px;border:1px dashed #bfe3d2;border-radius:12px;background:#e2f3ec;font-size:11.5px;line-height:19px;color:#0f6b52}
+  .swatches{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+  .sw{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#46584f}
+  .sw i{width:18px;height:18px;border-radius:6px;display:inline-block;border:1px solid rgba(0,0,0,.08)}
+
+  .phone{width:390px;height:820px;border-radius:38px;background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column;box-shadow:0 18px 44px -24px var(--shadow);border:1px solid var(--line)}
+  .views{flex:1;overflow-y:auto;scrollbar-width:none;padding:0 18px 96px}
+  .views::-webkit-scrollbar{display:none}
+
+  /* 顶栏 */
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:6px 2px 12px}
+  .brand{display:flex;gap:10px;align-items:center;flex:none}
+  .brand-mark{width:36px;height:36px;border-radius:11px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:17px;flex:none}
+  .brand-name{font-size:17px;font-weight:700;line-height:20px}
+  .brand-sub{font-size:10px;color:var(--muted);letter-spacing:.5px}
+  .top-actions{display:flex;gap:8px;align-items:center}
+  .icon-btn{width:36px;height:36px;border-radius:18px;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text2);cursor:pointer}
+
+  /* 搜索条 */
+  .search{flex:1;display:flex;align-items:center;height:42px;padding:0 14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-md);color:var(--muted);margin:0 0 14px}
+  .search .ic{font-size:15px}
+  .search .ph{margin-left:9px;font-size:13px}
+
+  /* 分类宫格 */
+  .cat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 8px;margin-bottom:14px}
+  .cat{display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer}
+  .cat-ic{width:44px;height:44px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:var(--accent-deep)}
+  .cat-label{font-size:11px;color:var(--text2);white-space:nowrap}
+  .cat.on .cat-ic{background:var(--accent-soft);border-color:var(--accent-line)}
+  .cat.on .cat-label{color:var(--accent-deep);font-weight:700}
+
+  /* 筛选条（收起态） */
+  .filter-row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .f-pill{height:32px;padding:0 13px;border-radius:16px;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);cursor:pointer}
+  .f-pill .arr{font-size:10px;color:var(--muted)}
+  .f-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .f-chip{height:28px;padding:0 12px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);font-size:11.5px;color:var(--text2);display:flex;align-items:center;cursor:pointer}
+  .f-chip.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-deep);font-weight:600}
+
+  /* 结果统计 */
+  .result-line{display:flex;align-items:baseline;justify-content:space-between;margin:6px 0 12px}
+  .result-count{font-size:12px;color:var(--muted)}
+  .result-count b{color:var(--text);font-weight:700}
+  .result-sort{font-size:11px;color:var(--accent-deep)}
+
+  /* 分区标题 */
+  .section-head{display:flex;align-items:baseline;gap:10px;margin:16px 0 4px}
+  .section-title{font-size:15px;font-weight:700;color:var(--text)}
+  .section-sub{font-size:11px;color:var(--muted)}
+
+  /* 素材卡片：左缩略 + 右信息，瘦身 */
+  .res-card{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid var(--line2);cursor:pointer}
+  .res-thumb{width:64px;height:64px;border-radius:13px;flex:none;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700}
+  .th-doc{background:var(--member-bg);color:var(--member-fg)}
+  .th-media{background:linear-gradient(140deg,#c9d6e0,#6d8496);color:#fff}
+  .th-audio{background:linear-gradient(140deg,#e7c98a,#a87626);color:#fff}
+  .th-image{background:var(--free-bg);color:var(--free-fg)}
+  .th-tpl{background:#ece6f4;color:#6b4f96}
+  .th-archive{background:#f3e2d0;color:#9a6430}
+  .th-code{background:#e9f1f2;color:#2f6570}
+  .th-link{background:#f0f3f1;color:#5a6a61}
+  .res-body{flex:1;min-width:0;display:flex;flex-direction:column}
+  .res-top{display:flex;align-items:flex-start;gap:8px}
+  .res-title{flex:1;font-size:14.5px;font-weight:600;line-height:21px;color:var(--text);overflow:hidden}
+  .tag{height:18px;padding:0 8px;border-radius:9px;font-size:10px;font-weight:600;display:flex;align-items:center;flex:none;margin-top:2px}
+  .tag-free{background:var(--free-bg);color:var(--free-fg)}
+  .tag-member{background:var(--member-bg);color:var(--member-fg)}
+  .tag-single{background:var(--single-bg);color:var(--single-fg)}
+  .res-desc{margin-top:5px;font-size:12.5px;line-height:19px;color:var(--text2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .res-meta{margin-top:7px;display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--muted)}
+  .res-meta .fmt{font-family:var(--font-mono)}
+
+  /* 预留广告位 */
+  .ad-slot{margin-top:16px;padding:14px 12px;border:1px dashed var(--line);border-radius:12px;display:flex;flex-direction:column;align-items:center}
+  .ad-tag{font-size:12px;font-weight:600;color:var(--muted)}
+  .ad-note{margin-top:4px;font-size:10.5px;color:var(--muted);text-align:center}
+
+  /* 底部 4 tab */
+  .tabbar{position:absolute;left:0;right:0;bottom:0;height:58px;background:var(--panel);border-top:1px solid var(--line);display:flex;padding-bottom:6px}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;color:var(--muted);cursor:pointer}
+  .tab.on{color:var(--accent-deep);font-weight:700}
+  .tab .ic{font-size:19px;line-height:1}
+
+  .toast{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);background:rgba(20,30,25,.85);color:#fff;font-size:12px;padding:8px 14px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+  <aside class="note">
+    <h1>素材页 · 优化方向评审</h1>
+    <span class="tag">STAR LIBRARY · COLLECTION</span>
+    <p>对照现版「三排筛选 chips + 纯文字长条卡」，这版先做纯前端可落地的瘦身与提密度：</p>
+    <ul>
+      <li>一级分类改成 <b>4 列宫格</b>，替代占屏的横向 chips 第一排</li>
+      <li>类型 / 排序收进 <b>收起态筛选条</b>，点类型再展开 chips</li>
+      <li>卡片加 <b>类型缩略位</b>（占位渐变，后端补封面后换真图）</li>
+      <li>标题加重、摘要两行截断，权益标签前置，信息层级更清楚</li>
+      <li>顶部给 <b>结果计数</b>，分区「最新更新」</li>
+    </ul>
+    <div class="warn">合规占位：外链不展示原始 URL；广告位为虚线预留，不接真实小游戏 / 横幅。分类标签与契约 ResourceType 枚举的映射待对齐，先为占位。</div>
+    <div class="swatches">
+      <span class="sw"><i style="background:#16a07a"></i>C 翠绿 · 默认</span>
+      <span class="sw"><i style="background:#9e2f22"></i>A 朱砂红</span>
+      <span class="sw"><i style="background:#2456a6"></i>B 深蓝</span>
+    </div>
+    <div class="meta">右上角 🎨 循环切换配色；卡片为 mock 数据，不进生产。点击卡片 / 筛选仅演示交互。</div>
+  </aside>
+
+  <div class="phone" data-theme="green" id="phone">
+    <div class="views">
+      <div class="topbar">
+        <div class="brand">
+          <view class="brand-mark">库</view>
+          <div>
+            <div class="brand-name">素材库</div>
+            <div class="brand-sub">按分类浏览全部素材</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <view class="icon-btn" id="themeBtn" title="切换配色">🎨</view>
+        </div>
+      </div>
+
+      <view class="search"><span class="ic">🔍</span><span class="ph">搜索素材标题、关键词</span></view>
+
+      <!-- 分类宫格（占位标签，映射待对齐契约） -->
+      <div class="cat-grid" id="catGrid"></div>
+
+      <!-- 收起态筛选条 -->
+      <div class="filter-row">
+        <view class="f-pill" id="typePill">类型 <span class="arr">▾</span></view>
+        <view class="f-pill">按最新 <span class="arr">▾</span></view>
+      </div>
+      <div class="f-chips" id="typeChips" style="display:none">
+        <view class="f-chip on">全部</view>
+        <view class="f-chip">图文</view>
+        <view class="f-chip">视频</view>
+        <view class="f-chip">音频</view>
+        <view class="f-chip">文档</view>
+        <view class="f-chip">网盘</view>
+      </div>
+
+      <div class="result-line">
+        <view class="result-count">共 <b>128</b> 份素材</view>
+        <view class="result-sort">按最新更新</view>
+      </div>
+
+      <div class="section-head">
+        <span class="section-title">最新更新</span>
+        <span class="section-sub">本周新增 12 份</span>
+      </div>
+
+      <div id="resList"></div>
+
+      <div class="ad-slot">
+        <span class="ad-tag">广告位 · 预留</span>
+        <span class="ad-note">是否接入活动 / 推广位待产品确认，不展示真实小游戏 / 横幅</span>
+      </div>
+    </div>
+
+    <nav class="tabbar">
+      <view class="tab" data-tab="home"><span class="ic">⌂</span>首页</view>
+      <view class="tab on" data-tab="sucai"><span class="ic">▦</span>素材</view>
+      <view class="tab" data-tab="article"><span class="ic">☰</span>资讯</view>
+      <view class="tab" data-tab="mine"><span class="ic">👤</span>我的</view>
+    </nav>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+<script>
+  const phone = document.getElementById('phone');
+  const toast = document.getElementById('toast');
+  let toastTimer;
+  function showToast(msg){
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>toast.classList.remove('show'), 1400);
+  }
+
+  /* ===== 分类宫格（占位标签） ===== */
+  const cats = [
+    { key:'all',  label:'全部',   ic:'☰', th:'th-code', on:true },
+    { key:'doc',  label:'文档',   ic:'文', th:'th-doc' },
+    { key:'media',label:'视频',   ic:'视', th:'th-media' },
+    { key:'audio',label:'音频',   ic:'音', th:'th-audio' },
+    { key:'image',label:'图文',   ic:'图', th:'th-image' },
+    { key:'tpl',  label:'模板',   ic:'模', th:'th-tpl' },
+    { key:'arch', label:'压缩包', ic:'压', th:'th-archive' },
+    { key:'code', label:'代码',   ic:'码', th:'th-code' }
+  ];
+  const catGrid = document.getElementById('catGrid');
+  cats.forEach(c=>{
+    const el = document.createElement('view');
+    el.className = 'cat' + (c.on ? ' on' : '');
+    el.innerHTML = `<view class="cat-ic ${c.th}">${c.ic}</view><span class="cat-label">${c.label}</span>`;
+    el.addEventListener('click', ()=>{
+      catGrid.querySelectorAll('.cat').forEach(x=>x.classList.remove('on'));
+      el.classList.add('on');
+      showToast('筛选：' + c.label);
+    });
+    catGrid.appendChild(el);
+  });
+
+  /* ===== 类型 chips 展开 / 收起 ===== */
+  const typePill = document.getElementById('typePill');
+  const typeChips = document.getElementById('typeChips');
+  typePill.addEventListener('click', ()=>{
+    typeChips.style.display = typeChips.style.display === 'none' ? 'flex' : 'none';
+  });
+  typeChips.querySelectorAll('.f-chip').forEach(chip=>{
+    chip.addEventListener('click', ()=>{
+      typeChips.querySelectorAll('.f-chip').forEach(x=>x.classList.remove('on'));
+      chip.classList.add('on');
+    });
+  });
+
+  /* ===== 素材 mock 列表 ===== */
+  const items = [
+    { th:'th-doc',   ic:'文', title:'简历模板 · 互联网运营岗可直接套用', desc:'含一页式项目经历梳理、作品集排版与交付说明，字段留空即可替换。', fmt:'DOC', date:'12-18', tag:'free', tagTxt:'免费' },
+    { th:'th-media', ic:'视', title:'视频字幕与声音对不上？用工具自动对齐', desc:'从素材导入到批量导出的完整步骤，手机和电脑都能跑通，附常见报错处理。', fmt:'MP4', date:'12-17', tag:'member', tagTxt:'会员' },
+    { th:'th-audio', ic:'音', title:'配音剪辑参考 · 口播节奏与转场拼接', desc:'分段标注停顿与重音，导出音轨即可配合字幕使用，适用于知识口播。', fmt:'MP3', date:'12-16', tag:'single', tagTxt:'单购' },
+    { th:'th-image', ic:'图', title:'资料包封面图合集 · 文档/压缩包通用', desc:'统一配色与留白，替换标题文字即可；含横版与方形两种尺寸。', fmt:'PNG', date:'12-15', tag:'free', tagTxt:'免费' },
+    { th:'th-tpl',   ic:'模', title:'工作说明模板 · 把经验写成可复用 SOP', desc:'固定栏目：适用场景、操作步骤、交付结果、注意事项，配上示例更易交付。', fmt:'TPL', date:'12-14', tag:'member', tagTxt:'会员' },
+    { th:'th-archive',ic:'压', title:'客户素材整理压缩包 · 分类目录结构', desc:'按资料类型归档，附命名规范；仅处理本人拥有或已授权的内容。', fmt:'ZIP', date:'12-13', tag:'single', tagTxt:'单购' },
+    { th:'th-code',  ic:'码', title:'常用脚本片段 · 批量重命名与格式转换', desc:'开箱即用的小工具集合，注释标注入参与输出；不含 License 识别与安全扫描。', fmt:'APP', date:'12-12', tag:'free', tagTxt:'免费' },
+    { th:'th-link',  ic:'链', title:'参考工具链接（授权后访问）', desc:'外链资源经服务端签名跳转 / 复制，列表不展示原始地址。', fmt:'LINK', date:'12-11', tag:'free', tagTxt:'免费' }
+  ];
+  const resList = document.getElementById('resList');
+  items.forEach(it=>{
+    const el = document.createElement('view');
+    el.className = 'res-card';
+    el.innerHTML = `
+      <view class="res-thumb ${it.th}">${it.ic}</view>
+      <view class="res-body">
+        <view class="res-top">
+          <span class="res-title">${it.title}</span>
+          <span class="tag tag-${it.tag}">${it.tagTxt}</span>
+        </view>
+        <span class="res-desc">${it.desc}</span>
+        <view class="res-meta"><span class="fmt">${it.fmt}</span><span>·</span><span>${it.date}</span></view>
+      </view>`;
+    el.addEventListener('click', ()=>showToast('进入素材详情（原型演示）'));
+    resList.appendChild(el);
+  });
+
+  /* ===== 配色循环 ===== */
+  const themes = ['green','red','blue'];
+  const themeNames = { green:'C 翠绿', red:'A 朱砂红', blue:'B 深蓝' };
+  let themeIdx = 0;
+  document.getElementById('themeBtn').addEventListener('click', ()=>{
+    themeIdx = (themeIdx + 1) % themes.length;
+    phone.dataset.theme = themes[themeIdx];
+    showToast('配色：' + themeNames[themes[themeIdx]]);
+  });
+
+  /* ===== 底部 tab 演示 ===== */
+  document.querySelectorAll('.tab').forEach(t=>{
+    t.addEventListener('click', ()=>{
+      document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+      t.classList.add('on');
+      if (t.dataset.tab !== 'sucai') showToast('演示入口：' + t.textContent.trim());
+    });
+  });
+</script>
+</body>
+</html>

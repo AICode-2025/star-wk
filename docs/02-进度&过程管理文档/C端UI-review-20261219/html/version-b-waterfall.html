@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>版本 B · 深蓝 + 白（参考图2）</title>
+<style>
+  :root{
+    --bg:#f5f8fc; --bg2:#eef3f9; --panel:#ffffff; --panel2:#f1f5fb;
+    --line:#e4ecf5; --line2:#eef3f9;
+    --text:#1a2733; --text2:#4d5f70; --muted:#7e90a0;
+    --accent:#2456a6; --accent-deep:#1d4280; --accent-soft:#e7effa; --accent-line:#c6d9f0;
+    --free-bg:#e6f4ee; --free-fg:#1f7a5c; --member-bg:#e7effa; --member-fg:#2456a6; --single-bg:#fbf3ea; --single-fg:#8f5a26;
+    --radius-lg:20px; --radius-md:14px;
+    --font-sans:-apple-system,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+    --font-mono:"SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:var(--font-sans);background:#dde6f0;min-height:100vh;display:flex;align-items:center;justify-content:center;gap:32px;padding:28px 20px;color:var(--text)}
+  .note{width:300px;max-width:30vw}
+  .note h1{font-size:20px;letter-spacing:.5px}
+  .note .tag{display:inline-block;margin-top:10px;font-family:var(--font-mono);font-size:10px;letter-spacing:1.6px;color:var(--accent);font-weight:700}
+  .note p{margin-top:12px;font-size:13px;line-height:21px;color:var(--text2)}
+  .note ul{margin-top:10px;padding-left:18px;font-size:12.5px;line-height:22px;color:var(--text2)}
+  .note .meta{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+
+  .phone{width:390px;height:820px;border-radius:38px;background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column;box-shadow:0 18px 44px -24px rgba(30,60,110,.38);border:1px solid var(--line)}
+  .statusbar{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:12px;font-weight:600}
+  .views{flex:1;overflow-y:auto;scrollbar-width:none}
+  .views::-webkit-scrollbar{display:none}
+  .view{display:none;padding:0 18px 96px}
+  .view.active{display:block}
+
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:6px 2px 14px}
+  .brand{display:flex;gap:10px;align-items:center;flex:none}
+  .brand-mark{width:36px;height:36px;border-radius:10px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:17px;flex:none}
+  .brand-name{font-size:17px;font-weight:700;line-height:20px;white-space:nowrap}
+  .brand-sub{font-size:10px;color:var(--muted);letter-spacing:.5px;white-space:nowrap}
+  .top-actions{display:flex;gap:8px;align-items:center}
+  .icon-btn{width:36px;height:36px;border-radius:18px;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--text2);cursor:pointer}
+  .pill-btn{height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--accent-line);color:var(--accent);font-size:12.5px;font-weight:600;display:flex;align-items:center;background:var(--panel);cursor:pointer;white-space:nowrap}
+
+  .tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab-u{position:relative;padding:10px 2px;font-size:13.5px;color:var(--muted);cursor:pointer;white-space:nowrap}
+  .tab-u.on{color:var(--text);font-weight:700}
+  .tab-u.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);border-radius:2px}
+
+  .pinned{display:flex;align-items:center;gap:8px;margin:14px 0;padding:10px 12px;background:var(--accent-soft);border-radius:12px;font-size:12.5px;color:var(--text2)}
+  .badge-pin{height:18px;padding:0 8px;border-radius:9px;background:var(--accent);color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;flex:none}
+  .pinned .link{color:var(--accent);font-weight:600}
+
+  .date-group{margin-top:18px}
+  .date-line{font-size:11.5px;color:var(--muted)}
+  .group-title{font-size:22px;font-weight:700;margin-top:4px}
+  .num-list{margin-top:14px}
+  .num-row{display:flex;align-items:center;gap:14px;padding:15px 2px;border-bottom:1px solid var(--line2);cursor:pointer}
+  .num{font-family:var(--font-mono);font-size:15px;font-weight:700;color:var(--accent);width:24px;flex:none}
+  .num-title{flex:1;font-size:15px;color:var(--text)}
+  .num-chev{color:var(--muted)}
+
+  .article{padding:16px 2px;border-bottom:1px solid var(--line2);cursor:pointer}
+  .art-meta{font-size:11.5px;color:var(--muted)}
+  .art-meta .tag{color:var(--accent);font-weight:600}
+  .art-title{margin-top:6px;font-size:16px;font-weight:700;line-height:23px}
+  .art-desc{margin-top:5px;font-size:12.5px;line-height:20px;color:var(--text2)}
+  .thumbs{display:flex;gap:8px;margin-top:12px;align-items:center}
+  .thumb{width:74px;height:58px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px}
+  .t1{background:linear-gradient(140deg,#9dbfe6,#4f7db8)}
+  .t2{background:linear-gradient(140deg,#c9d6e0,#6d8496)}
+  .t3{background:linear-gradient(140deg,#bfe3d2,#5aa887)}
+  .aa{margin-left:auto;width:30px;height:30px;border-radius:15px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted)}
+
+  .hero{position:relative;margin:6px 0 16px;border-radius:var(--radius-lg);overflow:hidden;padding:22px 20px;min-height:150px;background:linear-gradient(135deg,#1d4280,#2456a6 60%,#4f83c6);color:#fff;display:flex;flex-direction:column;justify-content:space-between}
+  .hero-kicker{font-size:10px;letter-spacing:1.5px;color:#cfe0f5;font-weight:700}
+  .hero-title{margin-top:8px;font-size:21px;font-weight:700;line-height:28px}
+  .hero-foot{display:flex;align-items:center;justify-content:space-between}
+  .dots{display:flex;gap:5px}
+  .dot{width:5px;height:5px;border-radius:3px;background:rgba(255,255,255,.5);cursor:pointer}
+  .dot.on{width:16px;background:#fff}
+  .count{font-size:11px;color:rgba(255,255,255,.85)}
+
+  .case-row{display:flex;gap:12px;padding:16px 0;border-bottom:1px solid var(--line2)}
+  .case-tag{width:34px;height:24px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+  .case-body{flex:1;min-width:0}
+  .case-title{font-size:15.5px;font-weight:700;line-height:22px}
+  .case-title b{color:var(--accent)}
+  .case-desc{margin-top:6px;font-size:12.5px;line-height:20px;color:var(--text2)}
+  .readmore{margin-top:8px;font-size:12.5px;color:var(--accent);font-weight:600}
+
+  .res-row{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid var(--line2);cursor:pointer}
+  .res-seal{width:42px;height:42px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700}
+  .seal-doc{background:var(--member-bg);color:var(--member-fg)}
+  .seal-media{background:var(--free-bg);color:var(--free-fg)}
+  .seal-code{background:#e9f1f2;color:#2f6570}
+  .seal-other{background:#f0f3f1;color:#5a6a61}
+  .res-body{flex:1;min-width:0}
+  .res-title{font-size:14.5px;font-weight:600;line-height:21px}
+  .res-meta{margin-top:4px;font-size:11px;color:var(--muted);display:flex;gap:8px;align-items:center}
+  .res-tags{margin-left:auto;display:flex;gap:6px;flex:none}
+  .tag{height:18px;padding:0 8px;border-radius:9px;font-size:10px;font-weight:600;display:flex;align-items:center}
+  .tag-free{background:var(--free-bg);color:var(--free-fg)}
+  .tag-member{background:var(--member-bg);color:var(--member-fg)}
+  .tag-single{background:var(--single-bg);color:var(--single-fg)}
+
+  .member-card{position:relative;border-radius:24px;padding:22px 20px;background:linear-gradient(135deg,#1d4280,#2456a6 65%,#3f74b8);color:#fff;overflow:hidden}
+  .mc-brand{display:flex;gap:12px;align-items:center}
+  .mc-mark{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-weight:700}
+  .mc-name{font-size:19px;font-weight:700}
+  .mc-badge{margin-top:6px;display:inline-flex;height:22px;padding:0 10px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);border-radius:11px;font-size:11px;align-items:center}
+  .mc-exp{margin-top:10px;font-size:11.5px;color:rgba(255,255,255,.82)}
+  .mc-btn{margin-top:16px;height:36px;padding:0 16px;border-radius:18px;background:#fff;color:var(--accent-deep);font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;cursor:pointer}
+
+  .shortcuts{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px 0;margin:16px 0}
+  .sc{flex:1;text-align:center;cursor:pointer}
+  .sc-ic{width:40px;height:40px;border-radius:14px;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:18px;margin:0 auto}
+  .sc-label{margin-top:7px;font-size:11px;color:var(--text2)}
+
+  .menu{background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+  .menu-item{display:flex;align-items:center;gap:13px;padding:16px;border-bottom:1px solid var(--line2);cursor:pointer}
+  .menu-item:last-child{border-bottom:none}
+  .menu-ic{width:22px;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:17px}
+  .menu-label{flex:1;font-size:14px}
+  .menu-chev{color:var(--muted)}
+
+  .tabbar{position:absolute;left:0;right:0;bottom:0;height:58px;background:var(--panel);border-top:1px solid var(--line);display:flex;padding-bottom:6px}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;color:#8b9aa8;cursor:pointer}
+  .tab.on{color:var(--accent);font-weight:700}
+  .tab .ic{font-size:19px;line-height:1}
+
+  .mask{position:absolute;inset:0;z-index:80;background:rgba(20,35,60,.42);display:none;flex-direction:column;justify-content:flex-end}
+  .mask.show{display:flex}
+  .sheet{background:var(--panel);border-radius:20px 20px 0 0;padding:10px 16px 18px}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+  .sheet-title{font-size:15px;font-weight:700}
+  .sheet-done{font-size:13px;color:var(--accent);font-weight:700;cursor:pointer}
+  .sheet-group{margin-bottom:14px}
+  .sheet-group-title{font-size:12px;color:var(--muted);margin-bottom:8px}
+  .opt-row{display:flex;flex-wrap:wrap;gap:8px}
+  .opt{height:30px;padding:0 13px;border-radius:15px;border:1px solid var(--line);background:var(--bg);font-size:12px;color:var(--text2);display:flex;align-items:center;cursor:pointer}
+  .opt.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent);font-weight:600}
+
+  .toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(26,39,51,.86);color:#fff;font-size:12.5px;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .25s;z-index:90;white-space:nowrap}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+  <aside class="note">
+    <span class="tag">VERSION B · 参考图2</span>
+    <h1>深蓝 + 白 · 扁平商务</h1>
+    <p>同参考图统一布局，冷色深蓝主色、纯白卡片，视觉清爽克制、商务感强；编号信息流与案例文章行保持一致，适合偏理性、专业工具的定位。</p>
+    <ul>
+      <li>首页：下划线分类 + 置顶条 + 编号条目</li>
+      <li>资讯：蓝色日报轮播 + 案例标签文章行</li>
+      <li>我的：蓝色渐变会员卡 + 图标快捷行 + 菜单</li>
+      <li>底部四 tab：首页 / 素材 / 资讯 / 我的</li>
+    </ul>
+    <div class="meta">交互：导航切换 · 分类下划线 · hero 圆点 · 筛选弹层 · 卡片 Toast</div>
+  </aside>
+
+  <div class="phone">
+    <div class="statusbar"><span>16:15</span><span class="icons">●●●  ▮</span></div>
+    <div class="views">
+
+      <!-- 首页 -->
+      <section class="view active" data-view="home">
+        <div class="topbar">
+          <div class="brand">
+            <div class="brand-mark">星</div>
+            <div><div class="brand-name">星辰微库</div><div class="brand-sub">素材 · 资讯 · 创作者</div></div>
+          </div>
+          <div class="top-actions">
+            <div class="icon-btn" onclick="toast('打开搜索（原型演示）')">⌕</div>
+            <div class="pill-btn" onclick="toast('每日签到（原型演示）')">签到</div>
+          </div>
+        </div>
+
+        <div class="tabs" id="homeTabs">
+          <div class="tab-u on" onclick="selTab(this)">全部</div>
+          <div class="tab-u" onclick="selTab(this)">模板</div>
+          <div class="tab-u" onclick="selTab(this)">文档</div>
+          <div class="tab-u" onclick="selTab(this)">媒体</div>
+          <div class="tab-u" onclick="selTab(this)">压缩包</div>
+          <div class="tab-u" onclick="selTab(this)">代码</div>
+        </div>
+
+        <div class="pinned">
+          <span class="badge-pin">置顶</span>
+          <span>最新活动：本周上新素材与精选资讯 <span class="link">›</span></span>
+        </div>
+
+        <div class="date-group">
+          <div class="date-line">12月13日 · 今日推荐</div>
+          <div class="group-title">今日信息差</div>
+        </div>
+        <div class="num-list">
+          <div class="num-row" onclick="toast('打开素材详情（原型演示）')"><span class="num">01</span><span class="num-title">商品图怎么批量转成 WebP</span><span class="num-chev">›</span></div>
+          <div class="num-row" onclick="toast('打开资讯详情（原型演示）')"><span class="num">02</span><span class="num-title">小程序定制，报价前先问什么</span><span class="num-chev">›</span></div>
+          <div class="num-row" onclick="toast('打开素材详情（原型演示）')"><span class="num">03</span><span class="num-title">把工作经历做成像素动画</span><span class="num-chev">›</span></div>
+        </div>
+
+        <div class="article" onclick="toast('打开资讯详情（原型演示）')">
+          <div class="art-meta">12月12日 · <span class="tag">素材技巧</span></div>
+          <div class="art-title">怎么把做过的事整理成资料包？</div>
+          <div class="art-desc">试着交给一个没做过的人，看看他会在哪一步停下来。</div>
+        </div>
+        <div class="article" onclick="toast('打开资讯详情（原型演示）')">
+          <div class="art-meta">12月11日 · <span class="tag">模板精选</span></div>
+          <div class="art-title">小红书卖资料，客户从哪里来？</div>
+          <div class="art-desc">从评论区反复出现的问题，找出具体需求。</div>
+          <div class="thumbs"><div class="thumb t1">📦</div><div class="thumb t2">👤</div><div class="thumb t3">🌸</div><div class="aa">Aa</div></div>
+        </div>
+      </section>
+
+      <!-- 素材 -->
+      <section class="view" data-view="sucai">
+        <div class="topbar">
+          <div class="brand"><div class="brand-mark">星</div><div class="brand-name">素材库</div></div>
+          <div class="top-actions"><div class="icon-btn" onclick="toast('打开搜索（原型演示）')">⌕</div></div>
+        </div>
+        <div class="res-row" onclick="toast('打开素材详情（原型演示）')">
+          <div class="res-seal seal-doc">模</div>
+          <div class="res-body"><div class="res-title">2026 春季电商主图模板套装 · 清新花卉</div><div class="res-meta"><span>模板</span><span>12-19</span></div></div>
+          <div class="res-tags"><span class="tag tag-free">免费</span></div>
+        </div>
+        <div class="res-row" onclick="toast('打开素材详情（原型演示）')">
+          <div class="res-seal seal-media">视</div>
+          <div class="res-body"><div class="res-title">短视频封面构图速查：9 种高点击率版式</div><div class="res-meta"><span>媒体</span><span>12-18</span></div></div>
+          <div class="res-tags"><span class="tag tag-member">会员</span></div>
+        </div>
+        <div class="res-row" onclick="toast('打开素材详情（原型演示）')">
+          <div class="res-seal seal-doc">文</div>
+          <div class="res-body"><div class="res-title">公众号长图文排版规范：字号、行距与留白</div><div class="res-meta"><span>文档</span><span>12-17</span></div></div>
+          <div class="res-tags"><span class="tag tag-single">单篇</span></div>
+        </div>
+        <div class="res-row" onclick="toast('打开素材详情（原型演示）')">
+          <div class="res-seal seal-other">压</div>
+          <div class="res-body"><div class="res-title">职场汇报 PPT 配图素材包 · 商务几何</div><div class="res-meta"><span>压缩包</span><span>12-16</span></div></div>
+          <div class="res-tags"><span class="tag tag-free">免费</span></div>
+        </div>
+      </section>
+
+      <!-- 资讯 -->
+      <section class="view" data-view="article">
+        <div class="topbar">
+          <div class="brand"><div class="brand-mark">星</div><div><div class="brand-name">星辰日报</div><div class="brand-sub">AI 辅助整理 · 免费阅读</div></div></div>
+        </div>
+
+        <div class="hero" id="hero">
+          <div>
+            <div class="hero-kicker">精选路径</div>
+            <div class="hero-title">先赚到第一笔 100 块 ›</div>
+          </div>
+          <div class="hero-foot">
+            <div class="dots" id="dots"><span class="dot on" data-i="0"></span><span class="dot" data-i="1"></span><span class="dot" data-i="2"></span></div>
+            <span class="count">1/3</span>
+          </div>
+        </div>
+
+        <div class="tabs" id="artTabs">
+          <div class="tab-u on" onclick="selTab(this)">全部</div>
+          <div class="tab-u" onclick="selTab(this)">赚钱资讯</div>
+          <div class="tab-u" onclick="selTab(this)">案例</div>
+          <div class="tab-u" onclick="selTab(this)">机会</div>
+          <div class="tab-u" onclick="selTab(this)">AI 动态</div>
+        </div>
+
+        <div class="pinned">
+          <span class="badge-pin">置顶</span>
+          <span>星辰日报怎么用：点开看问答版详情 <span class="link">›</span></span>
+        </div>
+
+        <div class="case-row">
+          <div class="case-tag">案例</div>
+          <div class="case-body">
+            <div class="case-title">04 年男生用一台 <b>1000 多元</b> 3D 打印机起步：小红书一周涨 1 万粉</div>
+            <div class="case-desc">2004 年出生的曹玉川，和同学合资买了台 1000 多元的 3D 打印机，把食物造型做成解压按键。他在小红书发「挑战 DIY 小玩具 100 天」，第四期就出了两条点赞过万的视频，一周涨粉 1 万。</div>
+            <div class="readmore">阅读全文 ›</div>
+            <div class="thumbs"><div class="thumb t1">🖨️</div><div class="thumb t2">🍡</div><div class="thumb t3">👤</div></div>
+          </div>
+        </div>
+        <div class="case-row">
+          <div class="case-tag">观察</div>
+          <div class="case-body">
+            <div class="case-title">一个人用 AI 做小游戏，能跑通吗？</div>
+            <div class="case-desc">从原型、美术到发布，梳理一套单人可落地的工具链与分工边界。</div>
+            <div class="readmore">阅读全文 ›</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 我的 -->
+      <section class="view" data-view="mine">
+        <div class="member-card">
+          <div class="mc-brand">
+            <div class="mc-mark">星</div>
+            <div><div class="mc-name">星辰微库</div><div class="mc-badge">会员已解锁</div></div>
+          </div>
+          <div class="mc-exp">有效期至 2027 年 1 月 19 日</div>
+          <div class="mc-btn" onclick="toast('续费会员（原型演示）')">续费会员</div>
+        </div>
+
+        <div class="shortcuts">
+          <div class="sc" onclick="toast('每日签到（原型演示）')"><div class="sc-ic">✓</div><div class="sc-label">每日签到</div></div>
+          <div class="sc" onclick="toast('搜索素材（原型演示）')"><div class="sc-ic">⌕</div><div class="sc-label">搜索素材</div></div>
+          <div class="sc" onclick="toast('我的收藏（原型演示）')"><div class="sc-ic">☆</div><div class="sc-label">收藏</div></div>
+          <div class="sc" onclick="toast('全部素材（原型演示）')"><div class="sc-ic">▤</div><div class="sc-label">全部素材</div></div>
+        </div>
+
+        <div class="menu">
+          <div class="menu-item" onclick="toast('我的订单（原型演示）')"><div class="menu-ic">▤</div><span class="menu-label">我的订单</span><span class="menu-chev">›</span></div>
+          <div class="menu-item" onclick="toast('创作中心（原型演示）')"><div class="menu-ic">✎</div><span class="menu-label">创作中心</span><span class="menu-chev">›</span></div>
+          <div class="menu-item" onclick="toast('推广中心（原型演示）')"><div class="menu-ic">♧</div><span class="menu-label">推广中心</span><span class="menu-chev">›</span></div>
+          <div class="menu-item" onclick="toast('联系我们（原型演示）')"><div class="menu-ic">◯</div><span class="menu-label">联系我们</span><span class="menu-chev">›</span></div>
+          <div class="menu-item" onclick="toast('隐私说明（原型演示）')"><div class="menu-ic">🛡</div><span class="menu-label">隐私说明</span><span class="menu-chev">›</span></div>
+        </div>
+      </section>
+    </div>
+
+    <nav class="tabbar">
+      <div class="tab on" data-tab="home"><span class="ic">⌂</span>首页</div>
+      <div class="tab" data-tab="sucai"><span class="ic">▦</span>素材</div>
+      <div class="tab" data-tab="article"><span class="ic">✎</span>资讯</div>
+      <div class="tab" data-tab="mine"><span class="ic">◎</span>我的</div>
+    </nav>
+
+    <div class="mask" id="mask">
+      <div class="sheet">
+        <div class="sheet-head"><span class="sheet-title">筛选条件</span><span class="sheet-done" onclick="closeFilter()">完成</span></div>
+        <div class="sheet-group">
+          <div class="sheet-group-title">类型</div>
+          <div class="opt-row"><div class="opt on">全部</div><div class="opt">模板</div><div class="opt">文档</div><div class="opt">媒体</div><div class="opt">代码</div></div>
+        </div>
+        <div class="sheet-group">
+          <div class="sheet-group-title">权益</div>
+          <div class="opt-row"><div class="opt on">全部</div><div class="opt">免费</div><div class="opt">会员</div><div class="opt">单篇购买</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+<script>
+  const tabs=document.querySelectorAll('.tab');
+  const views=document.querySelectorAll('.view');
+  function switchTab(v){
+    views.forEach(x=>x.classList.toggle('active',x.dataset.view===v));
+    tabs.forEach(x=>x.classList.toggle('on',x.dataset.tab===v));
+    document.querySelector('.views').scrollTop=0;
+  }
+  tabs.forEach(t=>t.addEventListener('click',()=>switchTab(t.dataset.tab)));
+  function selTab(el){el.parentElement.querySelectorAll('.tab-u').forEach(b=>b.classList.remove('on'));el.classList.add('on');}
+
+  const mask=document.getElementById('mask');
+  function openFilter(){mask.classList.add('show');}
+  function closeFilter(){mask.classList.remove('show');}
+  mask.addEventListener('click',e=>{if(e.target===mask)closeFilter();});
+  mask.querySelectorAll('.opt').forEach(o=>o.addEventListener('click',()=>{
+    const row=o.parentElement;row.querySelectorAll('.opt').forEach(x=>x.classList.remove('on'));o.classList.add('on');
+  }));
+
+  document.querySelectorAll('#dots .dot').forEach(d=>d.addEventListener('click',()=>{
+    document.querySelectorAll('#dots .dot').forEach(x=>x.classList.remove('on'));d.classList.add('on');
+  }));
+
+  let toastTimer;
+  function toast(msg){
+    const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+    clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),1600);
+  }
+</script>
+</body>
+</html>
