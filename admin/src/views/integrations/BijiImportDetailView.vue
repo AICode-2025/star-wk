@@ -432,7 +432,7 @@ onMounted(() => {
               <span class="mono muted">{{ formatDateTime(row.updated_at) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="112" align="right">
+          <el-table-column label="操作" width="112" align="right" fixed="right">
             <template #default="{ row }">
               <el-button
                 v-if="isConvertibleItem(row)"
