@@ -29,6 +29,8 @@ const navItems = [
   { to: '/resources', label: '素材' },
   { to: '/articles', label: '资讯' },
   { to: '/weeklies', label: '周报' },
+  { to: '/categories', label: '分类' },
+  { to: '/tags', label: '标签' },
   { to: '/search', label: '搜索' }
 ]
 

@@ -1270,15 +1270,23 @@ ul, ol {
   .detail-side {
     position: static;
   }
+  :root {
+    --web-header-h: 96px;
+  }
   .site-header__inner {
-    padding: 0 16px;
-    gap: 12px;
+    height: auto;
+    min-height: var(--web-header-h);
+    padding: 10px 16px;
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .site-nav {
-    overflow-x: auto;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    gap: 4px;
   }
   .site-nav__link {
-    padding: 7px 10px;
+    padding: 6px 8px;
     white-space: nowrap;
   }
   .page-container {
