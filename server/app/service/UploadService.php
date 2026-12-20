@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace app\service;
 
 use app\exception\BusinessException;
+use app\storage\CosObjectInspector;
 use app\support\InputValidator;
 use Qcloud\Cos\Client;
 use think\facade\Cache;
@@ -22,9 +23,11 @@ class UploadService
     public const PROVIDER_ENUM = ['cos', 'local'];
 
     private array $config;
+    private ?CosObjectInspector $cosInspector;
 
-    public function __construct(?array $config = null)
+    public function __construct(?array $config = null, ?CosObjectInspector $cosInspector = null)
     {
+        $this->cosInspector = $cosInspector;
         $base = config('upload');
         $base = is_array($base) ? $base : [];
         $merged = $config === null ? $base : array_replace_recursive($base, $config);
@@ -292,7 +295,9 @@ class UploadService
                 InputValidator::failField('checksum_sha256', '回调校验和与本地文件实际不一致');
             }
         }
-        // provider=cos：仅做签名预分配信息与回调值一致性校验；对象存储实际 headObject 校验待真实桶接入。
+        if ($provider === 'cos') {
+            $this->verifyCosObjectOrFail($storageKey, $sizeBytes, $checksum, $pending, $context);
+        }
 
         $dedupHit = (int) Db::table('resource_asset')
             ->where('checksum_sha256', $checksum)
@@ -420,6 +425,151 @@ class UploadService
             'status'          => 'ready',
             'provider'        => (string) ($record['storage_provider'] ?? ''),
         ];
+    }
+
+    /**
+     * COS 回调强校验：未配置桶硬拒绝；headObject 校验对象存在、ContentLength、SHA-256 一致。
+     * 任一失败：upload_record 置 failed + 写审计 upload.callback(status=failed)，再抛业务异常。
+     *
+     * @param array<string, mixed> $pending
+     * @param array<string, mixed> $context
+     */
+    private function verifyCosObjectOrFail(
+        string $storageKey,
+        int $sizeBytes,
+        string $checksum,
+        array $pending,
+        array $context
+    ): void {
+        $cosConfig = is_array($this->config['cos'] ?? null) ? $this->config['cos'] : [];
+        $inspector = $this->cosInspector ?? new CosObjectInspector($cosConfig);
+        if (!$inspector->isConfigured()) {
+            $this->failCosCallback(
+                $storageKey,
+                $pending,
+                $context,
+                'cos_not_configured',
+                '对象存储未配置，禁止 COS 回调',
+                500,
+                50001
+            );
+        }
+        try {
+            $object = $inspector->inspect($storageKey);
+        } catch (\Throwable $e) {
+            $this->failCosCallback(
+                $storageKey,
+                $pending,
+                $context,
+                'cos_head_failed',
+                '对象存储校验失败',
+                500,
+                50001
+            );
+        }
+        if (empty($object['exists'])) {
+            $this->failCosCallback(
+                $storageKey,
+                $pending,
+                $context,
+                'object_missing',
+                '对象存储中不存在该文件',
+                422,
+                40001,
+                'storage_key'
+            );
+        }
+        $objectSize = $object['size'] ?? null;
+        if ($objectSize === null || (int) $objectSize !== $sizeBytes) {
+            $this->failCosCallback(
+                $storageKey,
+                $pending,
+                $context,
+                'size_mismatch',
+                '回调大小与对象存储实际大小不一致',
+                422,
+                40001,
+                'size_bytes'
+            );
+        }
+        $objectSha256 = strtolower(trim((string) ($object['sha256'] ?? '')));
+        if ($objectSha256 === '' || !hash_equals($objectSha256, $checksum)) {
+            $this->failCosCallback(
+                $storageKey,
+                $pending,
+                $context,
+                'checksum_mismatch',
+                '回调校验和与对象存储实际不一致',
+                422,
+                40001,
+                'checksum_sha256'
+            );
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $pending
+     * @param array<string, mixed> $context
+     */
+    private function failCosCallback(
+        string $storageKey,
+        array $pending,
+        array $context,
+        string $reason,
+        string $message,
+        int $httpStatus,
+        int $bizCode,
+        ?string $field = null
+    ): never {
+        $now = date('Y-m-d H:i:s');
+        $adminId = $this->adminIdOf($context);
+        $existing = $this->findUploadRecord($storageKey);
+        $before = $existing !== null ? ['status' => (string) ($existing['status'] ?? '')] : null;
+        if ($existing !== null) {
+            Db::table('upload_record')
+                ->where('upload_id', (int) $existing['upload_id'])
+                ->update(['status' => 'failed', 'updated_at' => $now]);
+        } else {
+            try {
+                Db::table('upload_record')->insert([
+                    'storage_key'      => $storageKey,
+                    'storage_provider' => 'cos',
+                    'mime_type'        => $this->normalizeMime((string) ($pending['content_type'] ?? '')),
+                    'size_bytes'       => (int) ($pending['size_bytes'] ?? 0),
+                    'checksum_sha256'  => (string) ($pending['checksum_sha256'] ?? ''),
+                    'original_name'    => (string) ($pending['filename'] ?? ''),
+                    'status'           => 'failed',
+                    'uploaded_by'      => $adminId,
+                    'callback_at'      => null,
+                    'created_at'       => $now,
+                    'updated_at'       => $now,
+                ]);
+            } catch (\Throwable $e) {
+                Db::table('upload_record')
+                    ->where('storage_key', $storageKey)
+                    ->update(['status' => 'failed', 'updated_at' => $now]);
+            }
+        }
+        (new AuditService())->write(
+            $adminId,
+            'upload.callback',
+            'upload',
+            $storageKey,
+            $before,
+            [
+                'storage_key'     => $storageKey,
+                'provider'        => 'cos',
+                'status'          => 'failed',
+                'reason'          => $reason,
+                'error'           => $message,
+                'size_bytes'      => (int) ($pending['size_bytes'] ?? 0),
+                'checksum_sha256' => (string) ($pending['checksum_sha256'] ?? ''),
+            ]
+        );
+        if ($field !== null) {
+            InputValidator::failField($field, $message, $bizCode);
+        }
+        throw new BusinessException($httpStatus, $bizCode, $message);
     }
 
     private function findUploadRecord(string $storageKey): ?array

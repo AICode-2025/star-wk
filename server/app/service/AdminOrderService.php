@@ -202,18 +202,6 @@ class AdminOrderService
                 InputValidator::failField('amount_cents', '1B 仅支持全额退款');
             }
         }
-        $status = (string) $row['status'];
-        $pending = (int) Db::table('refund_record')
-            ->where('order_id', $orderId)
-            ->where('status', 'pending')
-            ->count();
-        if ($pending > 0) {
-            throw new BusinessException(409, 40901, '该订单已有待处理的退款记录');
-        }
-        if (!in_array($status, ['paid', 'fulfilled'], true)) {
-            throw new BusinessException(409, 40902, '当前订单状态不允许申请退款');
-        }
-
         $provider = Db::table('payment_record')->where('order_id', $orderId)
             ->order('payment_id', 'desc')->value('provider');
         if (!is_string($provider) || $provider === '') {
@@ -222,8 +210,39 @@ class AdminOrderService
         $now = date('Y-m-d H:i:s');
         $adminId = $this->adminIdOf($context);
         $refundId = 0;
+        $status = '';
         Db::startTrans();
         try {
+            // 并发防重复退款：先锁订单行，再在同一事务内复核状态/待处理退款/累计已退金额后插入。
+            $lockedOrder = Db::table('order')->where('order_id', $orderId)->lock(true)->find();
+            if ($lockedOrder === null) {
+                throw new BusinessException(404, 40401, '订单不存在');
+            }
+            $status = (string) $lockedOrder['status'];
+            if (!in_array($status, ['paid', 'fulfilled'], true)) {
+                throw new BusinessException(409, 40902, '当前订单状态不允许申请退款');
+            }
+            $pending = (int) Db::table('refund_record')
+                ->where('order_id', $orderId)
+                ->where('status', 'pending')
+                ->count();
+            if ($pending > 0) {
+                throw new BusinessException(409, 40901, '该订单已有待处理的退款记录');
+            }
+            $refundedRows = Db::table('refund_record')
+                ->where('order_id', $orderId)
+                ->where('status', 'success')
+                ->field('amount')
+                ->select()
+                ->toArray();
+            $refundedCents = 0;
+            foreach ($refundedRows as $refundedRow) {
+                $refundedCents += InputValidator::centsFromDecimal((string) ($refundedRow['amount'] ?? '0.00'));
+            }
+            $refundableCents = $orderCents - $refundedCents;
+            if ($orderCents > $refundableCents) {
+                throw new BusinessException(409, 40902, '退款金额超过订单可退金额');
+            }
             $refundId = (int) Db::table('refund_record')->insertGetId([
                 'order_id'            => $orderId,
                 'provider'            => $provider,
@@ -239,10 +258,15 @@ class AdminOrderService
                 'created_at'          => $now,
                 'updated_at'          => $now,
             ]);
-            Db::table('order')->where('order_id', $orderId)->whereIn('status', ['paid', 'fulfilled'])->update([
-                'status'     => 'refunding',
-                'updated_at' => $now,
-            ]);
+            $affected = Db::table('order')->where('order_id', $orderId)
+                ->whereIn('status', ['paid', 'fulfilled'])
+                ->update([
+                    'status'     => 'refunding',
+                    'updated_at' => $now,
+                ]);
+            if ($affected !== 1) {
+                throw new BusinessException(409, 40902, '订单状态已变更，请刷新后重试');
+            }
             Db::commit();
         } catch (\Throwable $e) {
             Db::rollback();
@@ -265,10 +289,6 @@ class AdminOrderService
 
     public function refundComplete(int $refundId, array $data, array $context): array
     {
-        $refund = Db::table('refund_record')->where('refund_id', $refundId)->find();
-        if ($refund === null) {
-            throw new BusinessException(404, 40401, '退款记录不存在');
-        }
         if (($data['confirm'] ?? null) !== true) {
             InputValidator::failField('confirm', '敏感操作需要 confirm=true 二次确认');
         }
@@ -280,23 +300,32 @@ class AdminOrderService
             ? (InputValidator::optionalString($data, 'remark', 255, true, '') ?? '')
             : null;
 
-        if ((string) $refund['status'] !== 'pending') {
-            throw new BusinessException(409, 40902, '仅待处理退款记录可确认结果');
-        }
-        $orderId = (int) $refund['order_id'];
-        $order = Db::table('order')->where('order_id', $orderId)->find();
-        if ($order === null) {
-            throw new BusinessException(404, 40401, '订单不存在');
-        }
-        if ((string) $order['status'] !== 'refunding') {
-            throw new BusinessException(409, 40902, '订单当前状态不允许确认退款');
-        }
-        $before = $this->formatRefund($refund, (string) $order['order_no']);
         $now = date('Y-m-d H:i:s');
         $adminId = $this->adminIdOf($context);
-
+        $before = [];
+        $orderNo = '';
+        $orderStatusAfter = '';
         Db::startTrans();
         try {
+            // 并发防重复确认：先锁 refund_record 与 order，再复核状态并条件更新（affected 必须为 1）。
+            $refund = Db::table('refund_record')->where('refund_id', $refundId)->lock(true)->find();
+            if ($refund === null) {
+                throw new BusinessException(404, 40401, '退款记录不存在');
+            }
+            if ((string) $refund['status'] !== 'pending') {
+                throw new BusinessException(409, 40902, '仅待处理退款记录可确认结果');
+            }
+            $orderId = (int) $refund['order_id'];
+            $order = Db::table('order')->where('order_id', $orderId)->lock(true)->find();
+            if ($order === null) {
+                throw new BusinessException(404, 40401, '订单不存在');
+            }
+            if ((string) $order['status'] !== 'refunding') {
+                throw new BusinessException(409, 40902, '订单当前状态不允许确认退款');
+            }
+            $orderNo = (string) $order['order_no'];
+            $before = $this->formatRefund($refund, $orderNo);
+
             $refundUpdate = [
                 'status'       => $result,
                 'completed_by' => $adminId,
@@ -309,13 +338,25 @@ class AdminOrderService
             if ($remark !== null) {
                 $refundUpdate['remark'] = $remark;
             }
-            Db::table('refund_record')->where('refund_id', $refundId)->where('status', 'pending')->update($refundUpdate);
+            $refundAffected = Db::table('refund_record')
+                ->where('refund_id', $refundId)
+                ->where('status', 'pending')
+                ->update($refundUpdate);
+            if ($refundAffected !== 1) {
+                throw new BusinessException(409, 40902, '退款记录状态已变更，请刷新后重试');
+            }
 
             if ($result === 'success') {
-                Db::table('order')->where('order_id', $orderId)->update([
-                    'status'     => 'refunded',
-                    'updated_at' => $now,
-                ]);
+                $orderAffected = Db::table('order')
+                    ->where('order_id', $orderId)
+                    ->where('status', 'refunding')
+                    ->update([
+                        'status'     => 'refunded',
+                        'updated_at' => $now,
+                    ]);
+                if ($orderAffected !== 1) {
+                    throw new BusinessException(409, 40902, '订单状态已变更，请刷新后重试');
+                }
                 $entitlements = Db::table('entitlement')
                     ->where('user_id', (int) $order['user_id'])
                     ->whereIn('source_type', ['order', 'membership'])
@@ -340,10 +381,16 @@ class AdminOrderService
                 if (!in_array($restore, ['paid', 'fulfilled'], true)) {
                     $restore = 'paid';
                 }
-                Db::table('order')->where('order_id', $orderId)->update([
-                    'status'     => $restore,
-                    'updated_at' => $now,
-                ]);
+                $orderAffected = Db::table('order')
+                    ->where('order_id', $orderId)
+                    ->where('status', 'refunding')
+                    ->update([
+                        'status'     => $restore,
+                        'updated_at' => $now,
+                    ]);
+                if ($orderAffected !== 1) {
+                    throw new BusinessException(409, 40902, '订单状态已变更，请刷新后重试');
+                }
                 $orderStatusAfter = $restore;
             }
             Db::commit();
@@ -353,7 +400,7 @@ class AdminOrderService
         }
 
         $afterRow = Db::table('refund_record')->where('refund_id', $refundId)->find();
-        $after = $this->formatRefund($afterRow, (string) $order['order_no']);
+        $after = $this->formatRefund($afterRow, $orderNo);
         (new AuditService())->write(
             $adminId,
             'order.refund_complete',
