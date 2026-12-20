@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 星辰微库 C 端 API
-  version: 1.2.0
+  version: 1.3.0
   description: |-
     星辰微库 C 端接口契约，描述 `/api/*` 下资源、搜索、分类/标签、微信登录、会员、订单与支付、外链、提现、版权投诉、资讯/周报、流量来源归因、广告、专题合集、用户行为、积分签到、推广返佣、举报、作者入驻与作者发布等接口。
 
@@ -414,7 +414,7 @@ paths:
         签发 JWT，有效期 30 天（`JWT_TTL=2592000`）；后续请求头 `Authorization: <token>`（**无 `Bearer ` 前缀**）。
         账号打通口径沿用账号打通规则（unionid 优先、openid 分端）；不做独立注册、不做短信/账号密码登录；`code` 无效/复用返回 `422/40001`（不泄露微信原始错误），微信上游异常返回 `500/50002`。
         该接口是 C 端唯一登录入口；响应返回 `purchase`（iOS 小程序隐藏购买入口判定，见 `PurchaseGuidance`）。
-        可选 `invite_code`（推广员邀请码，D-046 1A）：登录成功后尝试写入一级直推关系 `user_referral`（`user_id` 唯一、绑定后不可改绑）；绑定失败（自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误、不阻断登录，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`）；不新增独立绑定端点。
+        可选 `referral_ref`（推广员分享链接 `?ref=` 参数，D-046 1A 修订）：系统不使用邀请码，用户不输入任何码；C 端从启动/分享链接读取 `ref` 后随登录请求体自动携带 `referral_ref`。服务端按不透明 token 解析邀请人并尝试写入一级直推关系 `user_referral`（`user_id` 唯一、绑定后不可改绑）；绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误、不阻断登录，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`；同一邀请人重复绑定幂等）；不新增独立绑定端点。
       operationId: wechatLogin
       security: []
       x-auth: public
@@ -1061,7 +1061,7 @@ paths:
         - Auth
       summary: H5 微信网页授权回调登录（callback）
       description: H5 微信网页授权回调换取 JWT（新增）：校验一次性 `state`（失效/伪造/跨应用 -> `422/42211`），用 `code` 调用微信 `sns/oauth2/access_token` 与 `sns/userinfo`（code 无效/复用/获取用户信息失败 -> `422/42211`；上游异常 `500/50002`）；按账号打通规则（`unionid` 优先、`openid` 分端）upsert `user_auth(platform=h5, openid=公众号 openid, unionid)`，必要时新建 `user`；签发与小程序共用的 30 天 JWT（响应同 `WechatLoginData`，含 `purchase`）。不返回 openid/unionid/AppSecret；写审计 `auth.h5_oauth`。
-        可选 `invite_code`（推广员邀请码，D-046 1A）：登录成功后尝试写入一级直推关系 `user_referral`；绑定失败（自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`）；不新增独立绑定端点。
+        可选 `referral_ref`（推广员分享链接 `?ref=` 参数，D-046 1A 修订）：系统不使用邀请码，用户不输入任何码；C 端从启动/分享链接读取 `ref` 后随登录请求体自动携带 `referral_ref`。服务端按不透明 token 解析邀请人并尝试写入一级直推关系 `user_referral`；绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）**静默忽略、登录照常成功**，不返回错误、不阻断登录，服务端写审计 `referral.bind_failed`（成功写 `referral.bind`；同一邀请人重复绑定幂等）；不新增独立绑定端点。
       operationId: h5OauthCallback
       security: []
       x-auth: public
@@ -2347,7 +2347,7 @@ paths:
       description: |-
         分页返回当前推广员直接邀请注册的用户（新增；对应旧 `User/findSpreadUserList` 的直推列表）：
         - 仅返回一级直推用户，不提供下级/多级分销查询；仅本人数据；直推关系来自 `user_referral`（`inviter_user_id=当前用户`，`user_id` 唯一、绑定后不可改绑；返回项 `created_at` 取 `user_referral.bound_at` 绑定时间）；
-        - 绑定时机（D-046 1A）：被邀请人在 `/auth/wechat-login` 或 `/auth/h5/callback` 携带可选 `invite_code` 时尝试绑定（首次登录/注册写入，或首次携带邀请码补绑一次）；绑定失败（自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`，不产生绑定记录；无独立绑定端点；
+        - 绑定时机（D-046 1A 修订）：系统不使用邀请码，用户不输入任何码；推广员分享链接为 `https://wk.zwxc.cc/?ref=<referral_ref>`（小程序分享路径参数名同为 `ref`），`referral_ref` 为服务端随机生成的不透明 token（格式 `^[A-Za-z0-9_-]{16,64}$`，非 `user_id`、不可枚举，映射存 `promoter_ref`）；C 端从启动/分享链接读取 `ref` 后随 `/auth/wechat-login` 或 `/auth/h5/callback` 请求体 `referral_ref` 自动携带；登录成功后尝试绑定一级直推关系（首次登录/注册写入，已注册未绑定者首次携带 ref 登录补绑一次）；绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`，不产生绑定记录；同一邀请人重复绑定幂等，成功记 `referral.bind`；无独立绑定端点；
         - 默认 `created_at:desc`；`sort` 白名单 `created_at:desc`/`created_at:asc`；
         - 主流程：返回 200 与 `ReferralUserPage`；失败路径：未登录 `401/40101`；未通过推广员审核返回 `403/40301`；`sort`/分页非法 `422/40001`。
       operationId: listReferralUsers
@@ -2442,7 +2442,8 @@ paths:
       summary: 我的推广汇总与可提现余额（JWT）
       description: |-
         返回当前推广员的推广与收益汇总（新增；用于推广首页与提现入口展示，提现申请复用既有 `POST /withdrawals`）：
-        - `referral_user_count` 直推用户数（`COUNT(user_referral WHERE inviter_user_id=当前用户)`；绑定仅由登录携带 `invite_code` 触发，绑定失败静默忽略并记审计，不计数、不影响登录成功）；`total_rebate_cents` 累计有效佣金（`beneficiary_type=promoter` 的结算合计 − 冲正合计）；`withdrawable_cents` 可提现余额；`pending_withdraw_cents` 处理中提现金额；`withdrawn_cents` 已成功提现金额；`commission_rate_bps` 为当前推广直推佣金比例（万分比，来自业务参数 `referral_commission_rate_bps`；未配置为 `null`，前端显示「暂未开放」；未配置时不生成推广佣金流水，账务字段无记录为 `0`）；
+        - `referral_user_count` 直推用户数（`COUNT(user_referral WHERE inviter_user_id=当前用户)`；绑定仅由登录携带 `referral_ref` 触发，绑定失败静默忽略并记审计，不计数、不影响登录成功）；`total_rebate_cents` 累计有效佣金（`beneficiary_type=promoter` 的结算合计 − 冲正合计）；`withdrawable_cents` 可提现余额；`pending_withdraw_cents` 处理中提现金额；`withdrawn_cents` 已成功提现金额；`commission_rate_bps` 为当前推广直推佣金比例（万分比，来自业务参数 `referral_commission_rate_bps`；未配置为 `null`，前端显示「暂未开放」；未配置时不生成推广佣金流水，账务字段无记录为 `0`）；
+        - 发放侧（分享链接/参数）：本端点同时返回当前推广员的 `referral_ref`（不透明 token，非 `user_id`、不可枚举；首次调用按需生成并落 `promoter_ref`，后续幂等返回同一值）与 `share_url`（H5 分享链接 `https://wk.zwxc.cc/?ref=<referral_ref>`）；小程序端使用同一 `referral_ref` 作为分享路径 `ref` 参数值；不提供裸 `user_id` 分享参数；
         - 主流程：返回 200 与 `ReferralSummary`；失败路径：未登录 `401/40101`；未通过推广员审核 `403/40301`。
       operationId: getReferralSummary
       security:
@@ -3743,10 +3744,10 @@ components:
           minLength: 1
           maxLength: 128
           description: 微信小程序 `wx.login` 返回的临时登录凭证 `code`（一次性，服务端调用 `jscode2session` 换取 openid/unionid）
-        invite_code:
+        referral_ref:
           type: string
-          maxLength: 64
-          description: 推广员邀请码（可选，D-046 1A）；登录成功后尝试绑定一级直推关系 `user_referral`。绑定失败（自绑、非推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功，并记审计 `referral.bind_failed`；不新增错误码、不阻断登录
+          pattern: '^[A-Za-z0-9_-]{16,64}$'
+          description: 推广员分享链接中的 `ref` 参数值（可选，D-046 1A 修订；不透明 token，服务端随机生成、非 `user_id`、不可枚举；C 端从启动/分享链接 `?ref=` 读取后随登录请求体自动携带，用户无需输入）。服务端解析失败或绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`；同一邀请人重复绑定幂等；成功记 `referral.bind`；不新增错误码、不阻断登录
     UserProfile:
       type: object
       description: C 端用户公开资料（`user` 表；不返回 openid/unionid/手机号等敏感身份标识）。
@@ -4445,10 +4446,10 @@ components:
           minLength: 1
           maxLength: 128
           description: "`GET /auth/h5/authorize` 返回的一次性 `state`"
-        invite_code:
+        referral_ref:
           type: string
-          maxLength: 64
-          description: 推广员邀请码（可选，D-046 1A）；登录成功后尝试绑定一级直推关系 `user_referral`。绑定失败（自绑、非推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功，并记审计 `referral.bind_failed`；不新增错误码、不阻断登录
+          pattern: '^[A-Za-z0-9_-]{16,64}$'
+          description: 推广员分享链接中的 `ref` 参数值（可选，D-046 1A 修订；不透明 token，服务端随机生成、非 `user_id`、不可枚举；C 端从启动/分享链接 `?ref=` 读取后随登录请求体自动携带，用户无需输入）。服务端解析失败或绑定失败（ref 不存在/非法、自绑、邀请人非已通过推广员、邀请人注册时间不早于被邀请人、已绑定不同邀请人）静默忽略、登录照常成功并记审计 `referral.bind_failed`；同一邀请人重复绑定幂等；成功记 `referral.bind`；不新增错误码、不阻断登录
     OrderQueryRequest:
       type: object
       description: 主动查单可选请求体（新增，向后兼容省略）；`provider=wechat`（固定，支付宝用 `/payments/alipay/query`），`scene` 指定微信场景，省略默认 `mp_weixin_jsapi`。
@@ -6160,13 +6161,16 @@ components:
               $ref: '#/components/schemas/ReferralRebatePage'
     ReferralSummary:
       type: object
-      description: 推广汇总（仅本人；金额整数分）。
+      description: 推广汇总（仅本人；金额整数分）；同时作为分享链接/参数的发放侧返回 `referral_ref` 与 `share_url`。
       required:
         - referral_user_count
         - total_rebate_cents
         - withdrawable_cents
         - pending_withdraw_cents
         - withdrawn_cents
+        - commission_rate_bps
+        - referral_ref
+        - share_url
       properties:
         referral_user_count:
           type: integer
@@ -6198,6 +6202,14 @@ components:
           minimum: 0
           maximum: 10000
           description: 推广直推佣金比例（万分比，1=0.01%，来自业务参数 `referral_commission_rate_bps`）；未配置为 `null`，前端显示「暂未开放」而不是 0；未配置时不生成推广佣金流水
+        referral_ref:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{16,64}$'
+          description: 当前推广员的分享 ref 参数（不透明 token，服务端随机生成、非 `user_id`、不可枚举；映射存 `promoter_ref`，首次调用按需生成后幂等返回）；C 端分享链接携带 `?ref=<referral_ref>`，被邀请人登录时自动随 `referral_ref` 上报
+        share_url:
+          type: string
+          format: uri
+          description: 推广员 H5 分享链接（`https://wk.zwxc.cc/?ref=<referral_ref>`）；小程序分享路径参数名同为 `ref`，值取 `referral_ref`；不得使用裸 `user_id`
     ReferralSummaryResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -6429,6 +6441,7 @@ components:
         - withdrawable_cents
         - pending_withdraw_cents
         - withdrawn_cents
+        - revenue_share_bps
       properties:
         is_author:
           type: boolean

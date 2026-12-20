@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 星辰微库管理端 API（adminapi）
-  version: 1.2.0
+  version: 1.3.0
   description: |-
     星辰微库管理端接口契约，描述 `/adminapi/*` 下认证与 RBAC、资源/分类/标签、上传、审计、支付配置与退款、权益、设置、会员计划、订单、对账、外链与网盘检测、得到大脑导入、资讯/周报、发布任务、报表、流量来源归因、广告、提现、分润、版权投诉、合规、专题合集、用户行为查询、举报处理、推广审核与作者入驻/发布审核等接口。
 
@@ -1420,6 +1420,7 @@ paths:
         2. `local`：本地开发 mock（仅 `APP_ENV=local` 且 `STORAGE_DRIVER=local` 可用），签名返回本地 mock 直传地址 `PUT /uploads/local?storage_key=...`，写入本地临时存储 `storage/app/local`（仅开发）。
         `provider` 省略时按服务端存储驱动选择（草案：本地开发 `local`，生产 `cos`）；非 local 环境请求 `local` 返回 `422/40002`（字段 `provider`）。
         大小/MIME/扩展名限制与白名单服务端校验（A-27），具体阈值与环境配置待 P1A-05/P1A-06/P1A-12；超限/非法返回 `422/40001`。
+        `checksum_sha256` 必填（不支持省略）；COS 场景返回的 `headers` 必须包含 `x-cos-meta-sha256`（值为 `checksum_sha256`），回调校验与对象元数据/实际 SHA-256 一致方可通过。
       operationId: uploadSignature
       security:
         - sessionCookie: []
@@ -4434,7 +4435,7 @@ paths:
       summary: 更新业务数值配置（二次确认、乐观锁、写审计）
       description: |-
         局部更新业务数值配置（`setting.key=business_params`，D-047）：
-        - 字段均可空：传 `null` 表示**清除该配置**（恢复未配置语义），省略表示保持现值；至少提供 1 个可更新字段（否则 `422/40001`）；
+        - 字段均可空：传 `null` 表示**清除该配置**（恢复未配置语义），省略表示保持现值；**至少提供 1 个业务字段**（`anyOf` 校验，`confirm`/`expected_version`/`reason` 不计入；否则 `422/40001`）；
         - 比例类 `referral_commission_rate_bps`/`author_revenue_share_bps`/`withdraw_fee_bps` 为整数万分比 0–10000（禁止浮点/字符串）；积分/金额类为非负整数（`withdraw_min_cents` ≥1）；`report_note_visibility` 枚举 `none`/`reporter`/`all`；默认归属枚举 `super_admin`/`operator`；值域非法 `422/40001`，枚举非法 `422/40002`；
         - `confirm=true` 必填二次确认（否则 `422/40001` 字段 `confirm`）；`expected_version` 传入时与当前版本不一致返回 `409/40902`；
         - 成功写 `setting` 对应键并递增 `version`，写 `audit_log`（`action=setting.update`、`object_type=setting`、`object_id=business_params`，before/after 记录全部字段）；需 `setting.manage` 且携带 CSRF 请求头；
@@ -9109,7 +9110,7 @@ components:
       type: string
       description: |-
         审计动作标识（`audit_log.action`）；草案清单（`p1a_auth` 已写：`auth.login`、`auth.logout`、`auth.login_failed`、`auth.login_locked`、`admin.create`、`admin.update`、`role.create`、`role.update`；`p1a_resource` 已写：`resource.create`、`resource.update`、`resource.delete`、`resource.publish`、`resource.publish_retry`、`resource.offline`、`category.create`、`category.update`、`category.delete`、`tag.create`、`tag.update`、`tag.delete`）。
-         补齐分类/标签动作 `category.*`/`tag.*`；新增 `resource.takedown_pending`（侵权待下架）与 `resource.batch_price`（批量改价任务创建/重试）；新增 `membership_plan.create/update/delete`、`order.close`、`order.refund_apply`/`order.refund_complete`、`payment_config.create/update/test`、`reconcile.resolve`（会员开关复用 `setting.update`）；补录支付回调/查单系统审计动作 `payment.notify`（回调履约成功）、`payment.query_sync`（主动查单补单/关闭同步）、`payment.notify_rejected`（回调金额/币种不一致拒绝）、`payment.query_rejected`（查单金额/币种不一致拒绝），均为 `actor_id=0` 系统写入、`object_type=order`，与 `reconcile.resolve`（管理端对账差异处理，已列枚举）区分；新增 `import.create`（创建导入任务，含 CSV/ZIP/批量资源与得到大脑导入）、`import.retry`（重试失败项）、`import.cancel`（取消任务）、`link.check`（触发外链巡检）、`link.check_retry`（巡检失败项重试）、`link.whitelist_update`（外链白名单更新）、`link.status_change`（巡检系统写入资源外链状态，`actor_id=0`、`object_type=resource`）、`report.export`（报表导出）、`payment.alipay_notify`（支付宝回调履约成功，系统）、`payment.alipay_query_sync`（支付宝主动查单补单，系统）、`payment.alipay_notify_rejected`（支付宝回调金额/状态校验失败拒绝，系统）、`payment.alipay_query_rejected`（支付宝查单校验失败拒绝，系统）、`auth.h5_oauth`（H5 微信授权登录，用户/系统写入）；新增 `withdraw.apply`/`withdraw.approve`/`withdraw.reject`/`withdraw.pay`（对象 `withdraw_apply`）、`reconcile.run`（对象 `reconcile_task`）、`reconcile.retry`（对象 `pay_reconcile_diff`）、`takedown_request.create`/`takedown_request.temp_takedown`/`takedown_request.confirm_takedown`/`takedown_request.reject`/`takedown_request.restore`（对象 `takedown_request`）、`report.daily_export`（对象 `report`）；新增 `article.create`/`article.update`/`article.publish`/`article.offline`（对象 `article`）；新增 `compliance.rule_create`/`compliance.rule_update`/`compliance.rule_delete`（对象 `compliance_rule`）、`compliance.scan`（对象 `compliance_scan`）、`compliance.override`（对象 `content_compliance_state`，记录 reason/前后状态）、`compliance.rescan`（对象 `job`）；新增 `netdisk.check`（创建网盘检测任务，对象 `job`）、`netdisk.result_recheck`（单条重检，对象 `netdisk_check_result`）、`netdisk.result_mark`（invalid 人工处理，对象 `netdisk_check_result`；`action=offline` 另写既有 `resource.offline`，对象 `resource`）；新增 `publish.batch`（创建/重试内容手动发布任务，对象 `job`；逐条成功项另写既有 `resource.publish`/`resource.offline`/`article.publish`/`article.offline`）；新增 `topic.create`（创建专题/合集草稿）、`topic.update`（更新专题/合集基本信息）、`topic.items_update`（全量替换关联内容）、`topic.publish`（发布）、`topic.offline`（下线），对象类型均为 `topic`；新增举报/推广/作者域审计动作 `abuse_report.create`（C 端提交举报，`actor_id=0`）、`abuse_report.handle`（后台处置，对象 `abuse_report`）、`promotion.approve`/`promotion.reject`（对象 `promoter_application`）、`author_application.approve`/`author_application.reject`（对象 `author_application`）、`author_submission.create`（C 端提交发布审核，`actor_id=0`）、`author_submission.approve`/`author_submission.reject`（对象 `author_submission`；通过项另写既有 `resource.publish`）；新增 `referral.bind`/`referral.bind_failed`（登录携带 `invite_code` 绑定直推关系成功/失败，`actor_id=0`，对象 `user_referral`，失败静默忽略但记审计，D-046 1A）、`author_submission.resubmit`（作者重新提交，`actor_id=0`，对象 `author_submission`，记录被清空的原审核信息，D-046 3A）；新增动作须先在契约登记并递增版本；待 P1A-21 拍板冻结。
+         补齐分类/标签动作 `category.*`/`tag.*`；新增 `resource.takedown_pending`（侵权待下架）与 `resource.batch_price`（批量改价任务创建/重试）；新增 `membership_plan.create/update/delete`、`order.close`、`order.refund_apply`/`order.refund_complete`、`payment_config.create/update/test`、`reconcile.resolve`（会员开关复用 `setting.update`）；补录支付回调/查单系统审计动作 `payment.notify`（回调履约成功）、`payment.query_sync`（主动查单补单/关闭同步）、`payment.notify_rejected`（回调金额/币种不一致拒绝）、`payment.query_rejected`（查单金额/币种不一致拒绝），均为 `actor_id=0` 系统写入、`object_type=order`，与 `reconcile.resolve`（管理端对账差异处理，已列枚举）区分；新增 `import.create`（创建导入任务，含 CSV/ZIP/批量资源与得到大脑导入）、`import.retry`（重试失败项）、`import.cancel`（取消任务）、`link.check`（触发外链巡检）、`link.check_retry`（巡检失败项重试）、`link.whitelist_update`（外链白名单更新）、`link.status_change`（巡检系统写入资源外链状态，`actor_id=0`、`object_type=resource`）、`report.export`（报表导出）、`payment.alipay_notify`（支付宝回调履约成功，系统）、`payment.alipay_query_sync`（支付宝主动查单补单，系统）、`payment.alipay_notify_rejected`（支付宝回调金额/状态校验失败拒绝，系统）、`payment.alipay_query_rejected`（支付宝查单校验失败拒绝，系统）、`auth.h5_oauth`（H5 微信授权登录，用户/系统写入）；新增 `withdraw.apply`/`withdraw.approve`/`withdraw.reject`/`withdraw.pay`（对象 `withdraw_apply`）、`reconcile.run`（对象 `reconcile_task`）、`reconcile.retry`（对象 `pay_reconcile_diff`）、`takedown_request.create`/`takedown_request.temp_takedown`/`takedown_request.confirm_takedown`/`takedown_request.reject`/`takedown_request.restore`（对象 `takedown_request`）、`report.daily_export`（对象 `report`）；新增 `article.create`/`article.update`/`article.publish`/`article.offline`（对象 `article`）；新增 `compliance.rule_create`/`compliance.rule_update`/`compliance.rule_delete`（对象 `compliance_rule`）、`compliance.scan`（对象 `compliance_scan`）、`compliance.override`（对象 `content_compliance_state`，记录 reason/前后状态）、`compliance.rescan`（对象 `job`）；新增 `netdisk.check`（创建网盘检测任务，对象 `job`）、`netdisk.result_recheck`（单条重检，对象 `netdisk_check_result`）、`netdisk.result_mark`（invalid 人工处理，对象 `netdisk_check_result`；`action=offline` 另写既有 `resource.offline`，对象 `resource`）；新增 `publish.batch`（创建/重试内容手动发布任务，对象 `job`；逐条成功项另写既有 `resource.publish`/`resource.offline`/`article.publish`/`article.offline`）；新增 `topic.create`（创建专题/合集草稿）、`topic.update`（更新专题/合集基本信息）、`topic.items_update`（全量替换关联内容）、`topic.publish`（发布）、`topic.offline`（下线），对象类型均为 `topic`；新增举报/推广/作者域审计动作 `abuse_report.create`（C 端提交举报，`actor_id=0`）、`abuse_report.handle`（后台处置，对象 `abuse_report`）、`promotion.approve`/`promotion.reject`（对象 `promoter_application`）、`author_application.approve`/`author_application.reject`（对象 `author_application`）、`author_submission.create`（C 端提交发布审核，`actor_id=0`）、`author_submission.approve`/`author_submission.reject`（对象 `author_submission`；通过项另写既有 `resource.publish`）；新增 `referral.bind`/`referral.bind_failed`（登录携带分享链接 `ref` 参数 `referral_ref` 绑定直推关系成功/失败，`actor_id=0`，对象 `user_referral`，失败静默忽略但记审计，D-046 1A 修订）、`author_submission.resubmit`（作者重新提交，`actor_id=0`，对象 `author_submission`，记录被清空的原审核信息，D-046 3A）；新增动作须先在契约登记并递增版本；待 P1A-21 拍板冻结。
       enum:
         - auth.login
         - auth.logout
@@ -11611,6 +11612,7 @@ components:
         - filename
         - content_type
         - size_bytes
+        - checksum_sha256
       properties:
         filename:
           type: string
@@ -11627,7 +11629,7 @@ components:
         checksum_sha256:
           type: string
           pattern: '^[a-fA-F0-9]{64}$'
-          description: 文件 SHA-256（可选；用于去重/秒传，省略时以回调校验为准）
+          description: 文件 SHA-256（**必填**，64 位十六进制；不支持省略；用于去重/秒传与直传校验，COS 场景服务端将其写入对象元数据 `x-cos-meta-sha256`，回调校验必须与之一致；缺失/格式非法返回 `422/40001`）
         purpose:
           type: string
           description: |-
@@ -11662,7 +11664,7 @@ components:
           type: object
           additionalProperties:
             type: string
-          description: 直传需携带的请求头（如 `Content-Type`）
+          description: 直传需携带的请求头；`cos` 场景必须包含 `Content-Type` 与 `x-cos-meta-sha256`（值为请求 `checksum_sha256`，作为 COS 对象元数据，回调校验依据）；`local` 场景至少包含 `Content-Type`
         form_fields:
           type: object
           additionalProperties:
@@ -12825,7 +12827,8 @@ components:
     BusinessParams:
       type: object
       description: |-
-        业务数值配置（`setting.key=business_params`，D-047）；所有业务数值默认留空，未配置项返回 `null`（**不得以 0/false 代替**）；比例类为整数万分比（`*_bps`，0–10000，1=0.01%），禁止浮点。
+        业务数值配置（`setting.key=business_params`，D-047）；**「业务数值」为闭集，等于本 `BusinessParams` 契约字段清单**（不含 `key`/`version`/`updated_at` 元字段）：`sign_in_score`、`unlock_cost_score`、`creation_reward_score`、`referral_commission_rate_bps`、`author_revenue_share_bps`、`report_note_visibility`、`promotion_manage_default_role`、`author_manage_default_role`、`sign_video_required`、`unlock_daily_limit`、`score_reward_enabled`、`referral_enabled`、`author_reward_enabled`、`withdraw_min_cents`、`withdraw_fee_bps`、`withdraw_daily_limit_cents`、`withdraw_review_sla_hours`。以下**不属于**业务数值，不得写入本配置：商品价格（`resource`/`membership_plan`）、会员设置（`/settings/membership`）、广告位配置（`/settings/ad-slots`）、分页/JWT/限流/超时/重试等技术常量。新增业务数值必须先在本契约登记字段并递增契约版本，再实现。
+        所有业务数值默认留空，未配置项返回 `null`（**不得以 0/false 代替**）；比例类为整数万分比（`*_bps`，0–10000，1=0.01%），禁止浮点。
         空值语义：积分值/奖励未配置 → 不生成积分流水；佣金/分成比例未配置 → 不生成资金流水；提现最低额/手续费未配置 → `POST /api/withdrawals` 返回 `422/42218`；举报备注展示范围未配置 → 不展示；权限默认归属未配置 → 仅超管持有；可选限额/SLA 未配置 → 不启用对应限制/展示。
       required:
         - key
@@ -12947,11 +12950,12 @@ components:
         version:
           type: integer
           minimum: 1
-          description: 业务数值配置版本（变更递增）
+          description: 业务数值配置版本（变更递增）；未配置（`setting` 无 `business_params` 行）时返回虚拟初始版本 `1`，首次写入 `setting.version=1`，之后每次变更 +1；与 `minimum=1`、`expected_version` 一致（初值口径待决 C5-01）
         updated_at:
           type: string
           format: date-time
           nullable: true
+          description: 最近变更时间；未配置时为 `null`（此时 `version` 仍返回虚拟初始值 `1`）
     BusinessParamsResponse:
       allOf:
         - $ref: '#/components/schemas/Envelope'
@@ -12961,9 +12965,28 @@ components:
               $ref: '#/components/schemas/BusinessParams'
     BusinessParamsUpdateRequest:
       type: object
+      description: 业务数值局部更新请求；**至少包含 1 个业务字段**（`confirm`/`expected_version`/`reason` 不计入业务字段，不能只传 `confirm` 或 `confirm+expected_version` 凑 `minProperties`）；业务字段传 `null` 表示清除该配置，省略表示保持现值。
       required:
         - confirm
       minProperties: 2
+      anyOf:
+        - required: [sign_in_score]
+        - required: [unlock_cost_score]
+        - required: [creation_reward_score]
+        - required: [referral_commission_rate_bps]
+        - required: [author_revenue_share_bps]
+        - required: [report_note_visibility]
+        - required: [promotion_manage_default_role]
+        - required: [author_manage_default_role]
+        - required: [sign_video_required]
+        - required: [unlock_daily_limit]
+        - required: [score_reward_enabled]
+        - required: [referral_enabled]
+        - required: [author_reward_enabled]
+        - required: [withdraw_min_cents]
+        - required: [withdraw_fee_bps]
+        - required: [withdraw_daily_limit_cents]
+        - required: [withdraw_review_sla_hours]
       properties:
         sign_in_score:
           type: integer
@@ -13059,7 +13082,7 @@ components:
         expected_version:
           type: integer
           minimum: 1
-          description: 可选乐观锁；与当前版本不一致返回 `409/40902`
+          description: 可选乐观锁；与当前版本（未配置时为虚拟初始版本 `1`，见 `BusinessParams.version`）不一致返回 `409/40902`；初值口径待决 C5-01
         reason:
           type: string
           maxLength: 255
@@ -18617,7 +18640,7 @@ components:
           $ref: "#/components/schemas/AuthorSubmissionStatus"
         review_note:
           type: string
-          description: 审核备注/驳回原因（可空串）；仅 `rejected` 时回显驳回原因，作者重新提交时清空（原值写审计日志 `author_submission.resubmit`）
+          description: 审核备注/驳回原因（可空串）；仅 `rejected` 时回显驳回原因，作者重新提交时清空（原值写审计日志 `author_submission.resubmit`）；重新提交后后台不保留上轮驳回字段，仅审计可查（保持现状，待决 C5-02）
         reviewed_by:
           type: integer
           format: int64
