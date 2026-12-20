@@ -23,6 +23,8 @@
 	 *  含支付解锁/会员额度/开通会员/积分/视频/邀请等分支）；
 	 *  H5 抽出为独立页承接平台适配（platform/pay 的 MWEB 支付），入口由 timeline-list、fav 等跳转。
 	 */
+	import { ref } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
 	import { usePc } from '../../common/usePc'
 	import PcShell from '../../components/pc-shell.uvue'
 	const { isPc } = usePc()

@@ -42,6 +42,7 @@
 	const { isPc } = usePc()
 
 	import { ref, computed } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
 	import { applySpread, findSpreadApply } from '../../api/spreadApply'
 
 	const status = ref<number>(-1)

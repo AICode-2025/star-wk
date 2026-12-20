@@ -35,6 +35,7 @@
 	 * 「扫码绑定出错，请在web端刷新小程序码」5 秒。确认后 qrcodeBind(...) → status==200 时写 storage 并 reLaunch 首页；
 	 * 取消走 updateQrcodeBindStatus({username,status:-2}) 后 reLaunch 首页。 */
 	import { ref, computed } from 'vue'
+	import { onLoad } from '@dcloudio/uni-app'
 	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
 	import { useUserStore } from '../../stores/user'
 	import { assetUrl } from '../../stores/theme'
