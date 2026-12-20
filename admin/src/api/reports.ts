@@ -12,7 +12,7 @@ import type {
   ReportTrendsData,
   ReportTrendsQuery,
 } from '@/types'
-import { API_BASE_URL, ApiError, request, type ApiResponse } from './http'
+import { API_BASE_URL, ApiError, notifyUnauthorized, request, type ApiResponse } from './http'
 
 /** GET /adminapi/reports/overview（权限 report.view） */
 export function getReportOverview(query: ReportOverviewQuery = {}): Promise<ReportOverview> {
@@ -147,13 +147,17 @@ export async function exportReportCsv(query: ReportExportQuery): Promise<ReportE
       // 错误响应体非 JSON 时保持 null，下方按 HTTP 状态码兜底生成 ApiError
       payload = null
     }
-    throw new ApiError(
+    const error = new ApiError(
       payload?.code ?? response.status,
       payload?.message || `导出失败（HTTP ${response.status}）`,
       payload?.request_id ?? '',
       response.status,
       payload?.data ?? null,
     )
+    if (response.status === 401) {
+      notifyUnauthorized('/reports/export', error)
+    }
+    throw error
   }
 
   const fallback = `${query.report}_${query.date_from ?? ''}_${query.date_to ?? ''}.csv`

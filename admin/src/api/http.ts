@@ -57,6 +57,11 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler): void {
   unauthorizedHandler = handler
 }
 
+/** 绕过 request() 的原始 fetch（如 CSV 导出）在 401 时触发统一未授权处理 */
+export function notifyUnauthorized(path: string, error: ApiError): void {
+  unauthorizedHandler?.({ path, error })
+}
+
 export type QueryValue = string | number | boolean | null | undefined
 
 export interface RequestOptions extends Omit<RequestInit, 'body'> {

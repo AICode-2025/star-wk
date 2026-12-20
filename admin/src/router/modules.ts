@@ -193,7 +193,6 @@ export const adminModules: AdminModule[] = [
     ],
     features: [
       '版权投诉',
-      '授权登记',
       '投诉工单',
       '下架/申诉',
       '外链巡检',
@@ -210,7 +209,7 @@ export const adminModules: AdminModule[] = [
         path: '/copyright',
         title: '版权投诉',
         permission: ['resource.takedown', 'license.manage'],
-        features: ['授权登记', '来源', '到期提醒', '投诉工单', '下架/申诉'],
+        features: ['投诉工单', '下架/申诉'],
       },
       {
         path: '/links',

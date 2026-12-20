@@ -376,7 +376,7 @@ onMounted(() => {
                 {{ item.label }} <span class="mono permission-code">{{ item.value }}</span>
               </el-checkbox>
             </el-checkbox-group>
-            <p class="form-hint">权限码清单来自契约 PermissionCode（26 项）；非法权限码后端返回 422/40002。</p>
+            <p class="form-hint">权限码清单来自契约 PermissionCode（{{ PERMISSION_OPTIONS.length }} 项）；非法权限码后端返回 422/40002。</p>
           </el-form-item>
         </el-form>
       </div>

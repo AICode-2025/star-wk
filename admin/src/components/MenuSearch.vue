@@ -153,7 +153,7 @@ function onKeydown(event: KeyboardEvent): void {
   justify-content: center;
   align-items: flex-start;
   padding: 15vh 16px 0;
-  background: rgba(18, 36, 28, 0.32);
+  background: color-mix(in srgb, var(--scrim) 32%, transparent);
   backdrop-filter: blur(2px);
 }
 
@@ -164,7 +164,7 @@ function onKeydown(event: KeyboardEvent): void {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-modal, 0 24px 64px -24px rgba(18, 36, 28, 0.4));
+  box-shadow: var(--shadow-modal);
 }
 
 .ms-head {

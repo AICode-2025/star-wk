@@ -479,6 +479,9 @@ export const PERMISSION_OPTIONS: { value: import('@/types').PermissionCode; labe
   { value: 'topic.view', label: '专题查看' },
   { value: 'topic.edit', label: '专题编辑' },
   { value: 'topic.publish', label: '专题发布' },
+  // 推广 / 作者审核（D-046：默认归属由业务参数配置，未配置时仅超管持有）
+  { value: 'promotion.manage', label: '推广员申请审核' },
+  { value: 'author.manage', label: '作者入驻/发布审核' },
 ]
 
 /* ===== 小程序可见性（分类/标签/内容继承） ===== */

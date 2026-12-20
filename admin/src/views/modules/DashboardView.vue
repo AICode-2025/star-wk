@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   DataAnalysis,
@@ -117,15 +117,59 @@ const statCards = computed(() => {
   ]
 })
 
-const axisColors = {
-  line: '#e4ebe6',
-  label: '#8b9a91',
-  text: '#56665d',
+interface ChartTokens {
+  line: string
+  label: string
+  text: string
+  accent: string
+  gold: string
+}
+
+function readChartTokens(): ChartTokens {
+  const styles = getComputedStyle(document.documentElement)
+  const read = (name: string): string => styles.getPropertyValue(name).trim()
+  return {
+    line: read('--line'),
+    label: read('--muted'),
+    text: read('--text-2'),
+    accent: read('--accent'),
+    gold: read('--gold'),
+  }
+}
+
+function withAlpha(color: string, alpha: number): string {
+  const hex = color.trim().replace(/^#/, '')
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+    const r = parseInt(hex[0] + hex[0], 16)
+    const g = parseInt(hex[1] + hex[1], 16)
+    const b = parseInt(hex[2] + hex[2], 16)
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+    const r = parseInt(hex.slice(0, 2), 16)
+    const g = parseInt(hex.slice(2, 4), 16)
+    const b = parseInt(hex.slice(4, 6), 16)
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`
+  }
+  return color
+}
+
+const chartTokens = ref<ChartTokens>(readChartTokens())
+let themeObserver: MutationObserver | null = null
+let themeMedia: MediaQueryList | null = null
+
+function refreshChartTokens(): void {
+  chartTokens.value = readChartTokens()
+}
+
+function handleThemeMediaChange(): void {
+  refreshChartTokens()
 }
 
 const amountOption = computed<EChartsCoreOption | null>(() => {
   const list = trends.value?.list ?? []
   if (list.length === 0) return null
+  const tokens = chartTokens.value
   return {
     grid: { left: 54, right: 16, top: 20, bottom: 28 },
     tooltip: {
@@ -136,14 +180,14 @@ const amountOption = computed<EChartsCoreOption | null>(() => {
       type: 'category',
       boundaryGap: false,
       data: list.map((p) => p.date.slice(5)),
-      axisLine: { lineStyle: { color: axisColors.line } },
-      axisLabel: { color: axisColors.label, fontSize: 11 },
+      axisLine: { lineStyle: { color: tokens.line } },
+      axisLabel: { color: tokens.label, fontSize: 11 },
       axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: axisColors.label, fontSize: 11 },
-      splitLine: { lineStyle: { color: axisColors.line, type: 'dashed' } },
+      axisLabel: { color: tokens.label, fontSize: 11 },
+      splitLine: { lineStyle: { color: tokens.line, type: 'dashed' } },
     },
     series: [
       {
@@ -152,8 +196,8 @@ const amountOption = computed<EChartsCoreOption | null>(() => {
         smooth: true,
         showSymbol: false,
         data: list.map((p) => Number(((p.values.orders_paid_amount_cents ?? 0) / 100).toFixed(2))),
-        itemStyle: { color: '#1a7f62' },
-        lineStyle: { width: 2.5, color: '#1a7f62' },
+        itemStyle: { color: tokens.accent },
+        lineStyle: { width: 2.5, color: tokens.accent },
         areaStyle: {
           color: {
             type: 'linear',
@@ -162,8 +206,8 @@ const amountOption = computed<EChartsCoreOption | null>(() => {
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(26, 127, 98, 0.22)' },
-              { offset: 1, color: 'rgba(26, 127, 98, 0.02)' },
+              { offset: 0, color: withAlpha(tokens.accent, 0.22) },
+              { offset: 1, color: withAlpha(tokens.accent, 0.02) },
             ],
           },
         },
@@ -175,21 +219,22 @@ const amountOption = computed<EChartsCoreOption | null>(() => {
 const countOption = computed<EChartsCoreOption | null>(() => {
   const list = trends.value?.list ?? []
   if (list.length === 0) return null
+  const tokens = chartTokens.value
   return {
     grid: { left: 42, right: 16, top: 20, bottom: 28 },
     tooltip: { trigger: 'axis' },
     xAxis: {
       type: 'category',
       data: list.map((p) => p.date.slice(5)),
-      axisLine: { lineStyle: { color: axisColors.line } },
-      axisLabel: { color: axisColors.label, fontSize: 11 },
+      axisLine: { lineStyle: { color: tokens.line } },
+      axisLabel: { color: tokens.label, fontSize: 11 },
       axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
       minInterval: 1,
-      axisLabel: { color: axisColors.label, fontSize: 11 },
-      splitLine: { lineStyle: { color: axisColors.line, type: 'dashed' } },
+      axisLabel: { color: tokens.label, fontSize: 11 },
+      splitLine: { lineStyle: { color: tokens.line, type: 'dashed' } },
     },
     series: [
       {
@@ -197,7 +242,7 @@ const countOption = computed<EChartsCoreOption | null>(() => {
         type: 'bar',
         barWidth: 16,
         data: list.map((p) => p.values.orders_paid_count ?? 0),
-        itemStyle: { color: '#b08a3e', borderRadius: [6, 6, 2, 2] },
+        itemStyle: { color: tokens.gold, borderRadius: [6, 6, 2, 2] },
       },
     ],
   }
@@ -235,6 +280,21 @@ const resourceStatusRows = computed(() => {
 
 onMounted(() => {
   refreshAll()
+  refreshChartTokens()
+  themeObserver = new MutationObserver(refreshChartTokens)
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class', 'style', 'data-theme'],
+  })
+  themeMedia = window.matchMedia('(prefers-color-scheme: dark)')
+  themeMedia.addEventListener('change', handleThemeMediaChange)
+})
+
+onBeforeUnmount(() => {
+  themeObserver?.disconnect()
+  themeObserver = null
+  themeMedia?.removeEventListener('change', handleThemeMediaChange)
+  themeMedia = null
 })
 </script>
 
@@ -370,7 +430,7 @@ onMounted(() => {
   align-items: center;
   gap: 16px;
   padding: 20px 22px;
-  background: linear-gradient(120deg, #ffffff 0%, #eef7f2 62%, #f6efe0 100%);
+  background: var(--hero-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);

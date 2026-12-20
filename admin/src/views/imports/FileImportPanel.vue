@@ -457,4 +457,43 @@ onMounted(() => {
   padding: var(--space-4) var(--space-6);
   border-top: 1px solid var(--line-2);
 }
+
+@media (max-width: 600px) {
+  .toolbar {
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .filters {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .filter-item {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .filter-select {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .result-count {
+    margin-left: 0;
+  }
+
+  .table-foot {
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+
+  .table-foot :deep(.el-pagination) {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+}
 </style>

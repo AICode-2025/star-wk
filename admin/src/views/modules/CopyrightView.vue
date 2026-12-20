@@ -360,7 +360,7 @@ onMounted(() => {
     <header class="page-head">
       <div class="page-title">
         <h1>版权</h1>
-        <p class="sub">版权投诉工单（48h SLA 展示，人工临时下架 / 确认下架 / 驳回 / 恢复）；授权登记与到期提醒暂未接入契约</p>
+        <p class="sub">版权投诉工单（48h SLA 展示，人工临时下架 / 确认下架 / 驳回 / 恢复）</p>
       </div>
       <div class="page-actions">
         <el-button :icon="Refresh" :loading="loading" @click="fetchList">刷新</el-button>

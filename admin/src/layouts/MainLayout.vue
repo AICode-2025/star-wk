@@ -755,12 +755,12 @@ async function handleLogout(): Promise<void> {
   place-items: center;
   width: 30px;
   height: 30px;
-  color: #ffffff;
+  color: var(--on-primary);
   background: linear-gradient(135deg, var(--primary) 0%, var(--primary-deep) 100%);
   border-radius: 9px;
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-bold);
-  box-shadow: 0 6px 14px -8px rgba(18, 96, 74, 0.7);
+  box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--primary-deep) 70%, transparent);
 }
 
 .brand-text {
@@ -1011,7 +1011,7 @@ async function handleLogout(): Promise<void> {
   height: var(--topbar-height);
   flex: 0 0 var(--topbar-height);
   padding: 0 24px;
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
   border-bottom: 1px solid var(--line);
   backdrop-filter: blur(6px);
 }
@@ -1374,7 +1374,7 @@ async function handleLogout(): Promise<void> {
   position: fixed;
   inset: 0;
   z-index: 30;
-  background: rgba(18, 36, 28, 0.44);
+  background: color-mix(in srgb, var(--scrim) 44%, transparent);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease;
@@ -1402,7 +1402,7 @@ async function handleLogout(): Promise<void> {
     width: 278px;
     height: 100vh;
     padding: 12px 10px;
-    box-shadow: 24px 0 60px -40px rgba(18, 36, 28, 0.55);
+    box-shadow: 24px 0 60px -40px color-mix(in srgb, var(--scrim) 55%, transparent);
     transform: translateX(-102%);
     transition: transform 0.24s cubic-bezier(0.22, 0.8, 0.3, 1);
   }
@@ -1523,7 +1523,7 @@ async function handleLogout(): Promise<void> {
     display: flex;
     height: calc(var(--mobile-tabbar-height) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: rgba(255, 255, 255, 0.98);
+    background: color-mix(in srgb, var(--panel) 98%, transparent);
     border-top: 1px solid var(--line);
   }
 
@@ -1585,7 +1585,7 @@ async function handleLogout(): Promise<void> {
     visibility: hidden;
     background: var(--panel);
     border-radius: 18px 18px 0 0;
-    box-shadow: 0 -24px 60px -30px rgba(18, 36, 28, 0.45);
+    box-shadow: 0 -24px 60px -30px color-mix(in srgb, var(--scrim) 45%, transparent);
     transform: translateY(calc(100% + var(--mobile-tabbar-height) + 24px));
     transition: transform 0.26s cubic-bezier(0.22, 0.8, 0.3, 1), visibility 0.26s;
   }
