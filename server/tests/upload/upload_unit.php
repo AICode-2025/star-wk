@@ -169,6 +169,28 @@ try {
         'cos 签名返回 storage_key 与 Content-Type 请求头'
     );
 
+    // COS + checksum：Metadata 入参需被 SDK 转为 x-cos-meta-sha256 并纳入预签名 URL 的签名头
+    $cosChecksum = hash('sha256', 'demo-pdf-content');
+    $cosSigChecksum = $cosService->signature([
+        'filename'        => 'demo.pdf',
+        'content_type'    => 'application/pdf',
+        'size_bytes'      => 64,
+        'checksum_sha256' => $cosChecksum,
+        'provider'        => 'cos',
+    ], $context);
+    $cosUrlChecksumDecoded = rawurldecode((string) ($cosSigChecksum['upload_url'] ?? ''));
+    uAssert(
+        ($cosSigChecksum['headers']['x-cos-meta-sha256'] ?? '') === $cosChecksum,
+        'cos 签名响应头携带 x-cos-meta-sha256 且等于申报校验和',
+        (string) ($cosSigChecksum['headers']['x-cos-meta-sha256'] ?? '')
+    );
+    uAssert(
+        str_contains($cosUrlChecksumDecoded, 'q-header-list=')
+        && str_contains($cosUrlChecksumDecoded, 'x-cos-meta-sha256'),
+        'cos 预签名 URL 签名头包含 x-cos-meta-sha256（Metadata 入参生效）',
+        $cosUrlChecksumDecoded
+    );
+
     $prodLocalService = new UploadService([
         'provider'       => 'cos',
         'app_env'        => 'production',

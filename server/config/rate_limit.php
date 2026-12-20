@@ -44,5 +44,10 @@ return [
             'max'    => max(1, (int) env('RATE_LIMIT_ATTRIBUTION_BIND_MAX', 30)),
             'window' => max(1, (int) env('RATE_LIMIT_ATTRIBUTION_BIND_WINDOW', 60)),
         ],
+        // 其余声明 429 的 C 端路由默认兜底作用域（按 IP+用户计数）
+        'api_default' => [
+            'max'    => max(1, (int) env('RATE_LIMIT_API_MAX', 120)),
+            'window' => max(1, (int) env('RATE_LIMIT_API_WINDOW', 60)),
+        ],
     ],
 ];

@@ -13,6 +13,8 @@ if ($stateTtl < 60) {
 }
 
 return [
+    // 微信小程序登录 mock 开关：必须显式开启 WECHAT_MINI_MOCK=true；生产环境（APP_ENV=production）强制不可用
+    'mock_enabled' => filter_var(env('WECHAT_MINI_MOCK', false), FILTER_VALIDATE_BOOL),
     'oauth' => [
         'app_id'        => (string) env('WECHAT_OAUTH_APPID', ''),
         'app_secret'    => (string) env('WECHAT_OAUTH_SECRET', ''),

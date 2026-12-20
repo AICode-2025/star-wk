@@ -82,6 +82,9 @@ class ApiRateLimit
         ) {
             return 'order_query';
         }
+        if (str_starts_with($path, 'api/')) {
+            return 'api_default';
+        }
 
         return '';
     }

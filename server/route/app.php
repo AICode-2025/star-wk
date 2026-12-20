@@ -9,25 +9,41 @@ Route::get('adminapi/ping', '\app\admin\controller\Ping@index');
 Route::post('api/demo/validate', '\app\api\controller\Demo@validate');
 Route::get('api/demo/boom', '\app\api\controller\Demo@boom');
 
-// C 端公共读接口（公开只读，无登录要求）
-Route::get('api/resources', '\app\api\controller\Resource@index');
-Route::get('api/resources/<resource_id>/download-url', '\app\api\controller\Resource@downloadUrl');
-Route::get('api/resources/<resource_id>/link-url', '\app\api\controller\Resource@linkUrl');
-Route::get('api/link/<resource_id>', '\app\api\controller\Link@follow');
-Route::get('api/resources/<resource_id>', '\app\api\controller\Resource@show');
-Route::get('api/downloads/local', '\app\api\controller\Download@local');
-Route::get('api/search', '\app\api\controller\Search@index');
-Route::get('api/categories/tree', '\app\api\controller\Category@tree');
-Route::get('api/tags', '\app\api\controller\Tag@index');
+// C 端公共读接口（公开只读，无登录要求；声明 429 的路由统一挂限流）
+Route::get('api/resources', '\app\api\controller\Resource@index')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/resources/<resource_id>/download-url', '\app\api\controller\Resource@downloadUrl')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/resources/<resource_id>/link-url', '\app\api\controller\Resource@linkUrl')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/link/<resource_id>', '\app\api\controller\Link@follow')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/resources/<resource_id>', '\app\api\controller\Resource@show')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/downloads/local', '\app\api\controller\Download@local')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/search', '\app\api\controller\Search@index')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/categories/tree', '\app\api\controller\Category@tree')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/tags', '\app\api\controller\Tag@index')
+    ->middleware(\app\middleware\ApiRateLimit::class);
 // C 端资讯与周报（公开只读，仅 published）
-Route::get('api/articles', '\app\api\controller\Article@index');
-Route::get('api/articles/<article_id>', '\app\api\controller\Article@show');
-Route::get('api/weeklies', '\app\api\controller\Article@weeklies');
-Route::get('api/weeklies/<article_id>', '\app\api\controller\Article@weeklyShow');
+Route::get('api/articles', '\app\api\controller\Article@index')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/articles/<article_id>', '\app\api\controller\Article@show')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/weeklies', '\app\api\controller\Article@weeklies')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/weeklies/<article_id>', '\app\api\controller\Article@weeklyShow')
+    ->middleware(\app\middleware\ApiRateLimit::class);
 // C 端专题合集（公开只读，仅 published 且当前端可见）
-Route::get('api/topics', '\app\api\controller\Topic@index');
-Route::get('api/topics/<topic_id>/items', '\app\api\controller\Topic@items');
-Route::get('api/topics/<topic_id>', '\app\api\controller\Topic@show');
+Route::get('api/topics', '\app\api\controller\Topic@index')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/topics/<topic_id>/items', '\app\api\controller\Topic@items')
+    ->middleware(\app\middleware\ApiRateLimit::class);
+Route::get('api/topics/<topic_id>', '\app\api\controller\Topic@show')
+    ->middleware(\app\middleware\ApiRateLimit::class);
 
 // C 端公开接口：微信登录（IP+用户限流 429/42901）、会员计划列表
 Route::post('api/auth/wechat-login', '\app\api\controller\Auth@wechatLogin')
@@ -37,13 +53,18 @@ Route::get('api/auth/h5/authorize', '\app\api\controller\Auth@h5Authorize')
     ->middleware(\app\middleware\ApiRateLimit::class);
 Route::post('api/auth/h5/callback', '\app\api\controller\Auth@h5Callback')
     ->middleware(\app\middleware\ApiRateLimit::class);
-Route::get('api/membership-plans', '\app\api\controller\MembershipPlan@index');
+Route::get('api/membership-plans', '\app\api\controller\MembershipPlan@index')
+    ->middleware(\app\middleware\ApiRateLimit::class);
 
 // C 端需登录接口（限流 -> JWT：Authorization: <token>）
-Route::get('api/auth/me', '\app\api\controller\Auth@me')->middleware(\app\middleware\ApiAuth::class);
-Route::post('api/auth/logout', '\app\api\controller\Auth@logout')->middleware(\app\middleware\ApiAuth::class);
-Route::post('api/orders', '\app\api\controller\Order@create')->middleware(\app\middleware\ApiAuth::class);
-Route::get('api/orders', '\app\api\controller\Order@index')->middleware(\app\middleware\ApiAuth::class);
+Route::get('api/auth/me', '\app\api\controller\Auth@me')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::post('api/auth/logout', '\app\api\controller\Auth@logout')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::post('api/orders', '\app\api\controller\Order@create')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::get('api/orders', '\app\api\controller\Order@index')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 Route::get('api/orders/<order_id>/status', '\app\api\controller\Order@status')
     ->pattern(['order_id' => '\d+'])
     ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
@@ -51,7 +72,8 @@ Route::post('api/orders/<order_id>/query', '\app\api\controller\Order@query')
     ->pattern(['order_id' => '\d+'])
     ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 Route::get('api/orders/<order_id>', '\app\api\controller\Order@show')
-    ->pattern(['order_id' => '\d+'])->middleware(\app\middleware\ApiAuth::class);
+    ->pattern(['order_id' => '\d+'])
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 // 提现申请/我的提现（限流 -> JWT；契约 /withdrawals 声明 429/42901）
 Route::post('api/withdrawals', '\app\api\controller\Withdraw@create')
     ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
@@ -65,8 +87,9 @@ Route::post('api/attribution/visits', '\app\api\controller\Attribution@reportVis
     ->middleware(\app\middleware\ApiRateLimit::class);
 Route::post('api/attribution/bind', '\app\api\controller\Attribution@bind')
     ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
-// C 端广告位：公开只读配置 + 事件上报（可选 JWT；服务内按 user_id/device_id/IP 限流）
-Route::get('api/ads/config', '\app\api\controller\Ad@config');
+// C 端广告位：公开只读配置 + 事件上报（可选 JWT；事件上报在 AdService 内按 user_id/device_id/IP 限流）
+Route::get('api/ads/config', '\app\api\controller\Ad@config')
+    ->middleware(\app\middleware\ApiRateLimit::class);
 Route::post('api/ads/events', '\app\api\controller\Ad@reportEvent');
 Route::post('api/payments/jsapi/prepay', '\app\api\controller\Payment@prepay')
     ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
@@ -79,27 +102,35 @@ Route::post('api/payments/alipay/query', '\app\api\controller\Payment@alipayQuer
     ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 
 // C 端收藏（JWT，仅本人；openapi.yaml，/favorites 2 path / 4 op）
-Route::get('api/favorites', '\app\api\controller\Favorite@index')->middleware(\app\middleware\ApiAuth::class);
-Route::post('api/favorites', '\app\api\controller\Favorite@create')->middleware(\app\middleware\ApiAuth::class);
-Route::delete('api/favorites', '\app\api\controller\Favorite@clear')->middleware(\app\middleware\ApiAuth::class);
+Route::get('api/favorites', '\app\api\controller\Favorite@index')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::post('api/favorites', '\app\api\controller\Favorite@create')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::delete('api/favorites', '\app\api\controller\Favorite@clear')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 Route::delete('api/favorites/<favorite_id>', '\app\api\controller\Favorite@remove')
     ->pattern(['favorite_id' => '[^/]+'])
-    ->middleware(\app\middleware\ApiAuth::class);
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 
 // C 端浏览历史（JWT，仅本人；openapi.yaml，/view-histories 2 path / 4 op）
-Route::get('api/view-histories', '\app\api\controller\ViewHistory@index')->middleware(\app\middleware\ApiAuth::class);
-Route::post('api/view-histories', '\app\api\controller\ViewHistory@create')->middleware(\app\middleware\ApiAuth::class);
-Route::delete('api/view-histories', '\app\api\controller\ViewHistory@clear')->middleware(\app\middleware\ApiAuth::class);
+Route::get('api/view-histories', '\app\api\controller\ViewHistory@index')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::post('api/view-histories', '\app\api\controller\ViewHistory@create')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::delete('api/view-histories', '\app\api\controller\ViewHistory@clear')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 Route::delete('api/view-histories/<history_id>', '\app\api\controller\ViewHistory@remove')
     ->pattern(['history_id' => '[^/]+'])
-    ->middleware(\app\middleware\ApiAuth::class);
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 
 // C 端下载记录（JWT，仅本人；openapi.yaml，/download-records 2 path / 3 op）
-Route::get('api/download-records', '\app\api\controller\DownloadRecord@index')->middleware(\app\middleware\ApiAuth::class);
-Route::delete('api/download-records', '\app\api\controller\DownloadRecord@clear')->middleware(\app\middleware\ApiAuth::class);
+Route::get('api/download-records', '\app\api\controller\DownloadRecord@index')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::delete('api/download-records', '\app\api\controller\DownloadRecord@clear')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 Route::delete('api/download-records/<record_id>', '\app\api\controller\DownloadRecord@remove')
     ->pattern(['record_id' => '[^/]+'])
-    ->middleware(\app\middleware\ApiAuth::class);
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 
 // 微信支付 API v3 回调（公开路由，外部协议，不走 JWT / 统一 Envelope）
 Route::post('api/payments/wechat/notify', '\app\api\controller\Payment@wechatNotify');
