@@ -62,6 +62,7 @@ async function fetchList(): Promise<void> {
     jobs.value = data.list
     total.value = data.total
   } catch {
+    // 列表加载失败提示由请求层统一处理，清空列表
     jobs.value = []
     total.value = 0
   } finally {
@@ -74,6 +75,7 @@ async function fetchBacklog(): Promise<void> {
     const data = await getImportBacklog()
     backlog.value = data
   } catch {
+    // 积压统计加载失败提示由请求层统一处理，隐藏统计区
     backlog.value = null
   }
 }

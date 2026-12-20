@@ -158,6 +158,7 @@ async function promptOptionalNote(title: string, message: string, confirmText: s
     })
     return result.value.trim()
   } catch {
+    // 用户取消或关闭输入框，返回 null 由调用方终止操作
     return null
   }
 }
@@ -178,6 +179,7 @@ async function promptRequiredReason(title: string, message: string, confirmText:
     })
     return result.value.trim()
   } catch {
+    // 用户取消或关闭输入框，返回 null 由调用方终止操作
     return null
   }
 }
@@ -494,6 +496,7 @@ onMounted(() => {
           <el-descriptions-item label="投诉理由" :span="2">{{ detail.reason }}</el-descriptions-item>
           <el-descriptions-item label="证据链接" :span="2">
             <template v-if="detail.evidence_urls && detail.evidence_urls.length > 0">
+              <!-- 接口仅返回 URL 字符串数组，无稳定主键且可能重复；详情只读展示不重排，保留 index -->
               <div v-for="(url, index) in detail.evidence_urls" :key="index" class="evidence-url">{{ url }}</div>
             </template>
             <template v-else>—</template>

@@ -89,6 +89,7 @@ async function handleRetryAll(): Promise<void> {
       { type: 'warning', confirmButtonText: '确认重试', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   actionLoading.value = 'retry-all'
@@ -114,6 +115,7 @@ async function handleRetryItem(item: BijiImportItem): Promise<void> {
       { type: 'warning', confirmButtonText: '确认重试', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   retryingItemId.value = item.item_id
@@ -187,6 +189,7 @@ async function handleBatchConvert(): Promise<void> {
       { type: 'warning', confirmButtonText: '确认生成', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   batchConverting.value = true
@@ -333,7 +336,11 @@ onMounted(() => {
           <div v-if="detail.error_summary.length > 0" class="error-summary">
             <h3>失败原因聚合</h3>
             <ul class="error-summary-list">
-              <li v-for="(entry, index) in detail.error_summary" :key="index" class="error-summary-item">
+              <li
+                v-for="entry in detail.error_summary"
+                :key="`${entry.error_code ?? 'unknown'}-${entry.message}`"
+                class="error-summary-item"
+              >
                 <span class="error-code mono">{{ entry.error_code ?? '未知' }}</span>
                 <span class="error-message">{{ entry.message || '未知失败原因' }}</span>
                 <span class="error-count">× {{ entry.count }}</span>

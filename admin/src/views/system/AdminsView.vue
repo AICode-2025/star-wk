@@ -84,6 +84,7 @@ async function fetchRoles(): Promise<void> {
     roles.value = await listAllRoles()
     rolesLoadFailed.value = false
   } catch {
+    // 角色列表加载失败提示由请求层统一处理，标记失败并置空
     roles.value = []
     rolesLoadFailed.value = true
   }
@@ -242,6 +243,7 @@ async function toggleStatus(row: AdminUser): Promise<void> {
       { confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   togglingId.value = row.admin_id

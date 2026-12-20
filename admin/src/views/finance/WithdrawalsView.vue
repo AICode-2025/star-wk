@@ -152,6 +152,7 @@ async function handleApprove(row: WithdrawApplyDetail | WithdrawApply): Promise<
       { type: 'warning', confirmButtonText: '确认通过', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   acting.value = true
@@ -184,6 +185,7 @@ async function handleReject(row: WithdrawApplyDetail | WithdrawApply): Promise<v
     })
     reason = result.value.trim()
   } catch {
+    // 用户取消或关闭输入框，直接返回
     return
   }
   acting.value = true
@@ -207,6 +209,7 @@ async function handlePay(row: WithdrawApplyDetail | WithdrawApply): Promise<void
       { type: 'warning', confirmButtonText: '确认打款', cancelButtonText: '取消' },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   acting.value = true

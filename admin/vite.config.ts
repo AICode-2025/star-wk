@@ -1,11 +1,37 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+
+const adminPackage = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf-8'),
+) as { version: string }
+
+/** 读取契约文件头 info.version，避免界面硬编码契约版本 */
+function readContractInfoVersion(fileUrl: URL): string {
+  const lines = readFileSync(fileUrl, 'utf-8').split(/\r?\n/)
+  const infoIndex = lines.findIndex((line) => line.trimEnd() === 'info:')
+  if (infoIndex < 0) throw new Error(`契约文件缺少 info 段：${fileUrl.pathname}`)
+  for (let index = infoIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (line && !/^\s/.test(line)) break
+    const match = /^\s+version:\s*['"]?([^'"\s]+)/.exec(line)
+    if (match) return match[1]
+  }
+  throw new Error(`契约文件缺少 info.version：${fileUrl.pathname}`)
+}
 
 export default defineConfig({
   // 生产环境部署在 https://wk.zwxc.cc/admin/ 子路径，静态资源与路由统一使用该前缀
   base: '/admin/',
   plugins: [vue()],
+  define: {
+    // 版本号唯一来源：管理端取 admin/package.json，契约版本取 contracts/admin.yaml
+    __APP_VERSION__: JSON.stringify(adminPackage.version),
+    __ADMIN_CONTRACT_VERSION__: JSON.stringify(
+      readContractInfoVersion(new URL('../contracts/admin.yaml', import.meta.url)),
+    ),
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

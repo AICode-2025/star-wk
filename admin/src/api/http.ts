@@ -126,6 +126,7 @@ async function parsePayload<T>(response: Response): Promise<Partial<ApiResponse<
     if (!text) return null
     return JSON.parse(text) as Partial<ApiResponse<T>>
   } catch {
+    // 响应体为空或非 JSON 时返回 null，由调用方按 HTTP 状态码生成错误提示
     return null
   }
 }

@@ -32,6 +32,7 @@ function readTabs(): TabView[] {
         typeof (item as TabView).fullPath === 'string',
     )
   } catch {
+    // sessionStorage 不可用或数据损坏时按空页签列表处理
     return []
   }
 }

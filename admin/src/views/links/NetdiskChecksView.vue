@@ -301,6 +301,7 @@ async function handleMark(row: NetdiskCheckResult, action: 'offline' | 'ignore')
     })
     reason = result.value.trim()
   } catch {
+    // 用户取消或关闭输入框，直接返回
     return
   }
   markingKey.value = `${row.result_id}:${action}`

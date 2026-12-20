@@ -33,6 +33,7 @@ export const useUserStore = defineStore('user', () => {
         admin.value = await fetchMe()
         return true
       } catch {
+        // 未登录或 Session 失效时静默回到未登录态，由登录页引导
         admin.value = null
         return false
       } finally {

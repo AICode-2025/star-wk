@@ -65,6 +65,7 @@ async function fetchDetail(): Promise<void> {
   try {
     detail.value = await getImportJob(jobId.value)
   } catch {
+    // 详情加载失败提示由请求层统一处理，清空详情
     detail.value = null
   } finally {
     loading.value = false
@@ -84,6 +85,7 @@ async function fetchItems(): Promise<void> {
     items.value = data.list
     itemsTotal.value = data.total
   } catch {
+    // 明细加载失败提示由请求层统一处理，清空列表
     items.value = []
     itemsTotal.value = 0
   } finally {
@@ -156,6 +158,7 @@ async function openCancel(): Promise<void> {
       },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   // 用户确认后提交
@@ -248,8 +251,8 @@ onMounted(async () => {
       </div>
       <div class="error-agg-list">
         <div
-          v-for="(item, idx) in detail.error_summary"
-          :key="idx"
+          v-for="item in detail.error_summary"
+          :key="`${item.error_code ?? 'unknown'}-${item.message}`"
           class="error-agg-item"
         >
           <el-tag type="danger" effect="plain" size="small">

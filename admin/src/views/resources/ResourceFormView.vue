@@ -196,6 +196,7 @@ async function loadResource(): Promise<void> {
     resource.value = data
     fillForm(data)
   } catch {
+    // 资源详情加载失败提示由请求层统一处理，清空详情
     resource.value = null
   } finally {
     loading.value = false
@@ -343,6 +344,7 @@ async function handleSubmit(): Promise<void> {
           },
         )
       } catch {
+        // 用户取消确认，直接返回
         return
       }
     }

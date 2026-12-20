@@ -95,6 +95,7 @@ async function handleCancel(job: ImportJob): Promise<void> {
       },
     )
   } catch {
+    // 用户取消确认，直接返回
     return
   }
 

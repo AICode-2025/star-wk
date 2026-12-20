@@ -519,7 +519,7 @@ onMounted(() => {
 
               <text
                 v-for="index in chartGeometry.labelIndices"
-                :key="`x-${index}`"
+                :key="xLabel(index)"
                 :x="chartGeometry.xAt(index)"
                 :y="CHART_H - 12"
                 text-anchor="middle"

@@ -233,6 +233,7 @@ async function handleDelete(row: Category): Promise<void> {
       type: 'warning',
     })
   } catch {
+    // 用户取消确认，直接返回
     return
   }
   try {

@@ -110,6 +110,7 @@ function filenameFromDisposition(disposition: string | null, fallback: string): 
   try {
     return decodeURIComponent(match[1])
   } catch {
+    // 文件名编码非法时退回原始值，避免导出因文件名解析失败
     return match[1]
   }
 }
@@ -143,6 +144,7 @@ export async function exportReportCsv(query: ReportExportQuery): Promise<ReportE
     try {
       payload = (await response.json()) as Partial<ApiResponse<unknown>>
     } catch {
+      // 错误响应体非 JSON 时保持 null，下方按 HTTP 状态码兜底生成 ApiError
       payload = null
     }
     throw new ApiError(

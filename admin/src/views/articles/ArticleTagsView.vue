@@ -147,6 +147,7 @@ async function handleMpVisibleChange(row: ArticleTag, value: string | number | b
     ElMessage.success(next ? '已设为小程序可见' : '已设为小程序不可见（仅影响小程序）')
     await fetchList()
   } catch {
+    // 更新失败提示由请求层统一处理，重新拉取以还原开关状态
     await fetchList()
   } finally {
     togglingId.value = null

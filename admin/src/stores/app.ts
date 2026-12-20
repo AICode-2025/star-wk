@@ -7,6 +7,7 @@ function readCollapsed(): boolean {
   try {
     return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
   } catch {
+    // localStorage 不可用时按默认展开处理
     return false
   }
 }
