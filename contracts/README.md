@@ -6,14 +6,14 @@
 
 | 文件 | 范围 | OpenAPI | 当前版本 | 状态 |
 |---|---|---|---|---|
-| `contracts/admin.yaml` | 管理后台接口 `/adminapi/*`（Session + CSRF） | 3.0.3 | `1.0.0` | 管理端接口契约；127 path / 164 operation；未冻结 |
-| `../openapi.yaml` | C 端对外 API `/api/*`（JWT） | 3.1.0 | `1.0.1` | C 端接口契约；45 path / 52 operation；未冻结 |
+| `contracts/admin.yaml` | 管理后台接口 `/adminapi/*`（Session + CSRF） | 3.0.3 | `1.1.0` | 管理端接口契约；142 path / 179 operation；未冻结 |
+| `../openapi.yaml` | C 端对外 API `/api/*`（JWT） | 3.1.0 | `1.1.0` | C 端接口契约；61 path / 72 operation；未冻结 |
 
 > DDL 口径：`contracts/db/core-12.sql` 为结构设计说明，不参与建库；结构与 `server/database/migrations/` 不一致时，以 migrations 为唯一真源（当前迁移合计 60 张业务表，另含 `schema_migrations` 系统表）。
 
-`contracts/admin.yaml` 当前覆盖 164 个 operation：Auth/Admin/RBAC、Resource（CRUD + 发布/下架/侵权/批量改价/导入）、Category/Tag（含小程序可见性 `mp_visible` 与资讯分类/标签 `article-categories`/`article-tags`）、Upload、Audit、Payment（支付配置与退款）、Entitlement、Setting（含广告位配置 `/settings/ad-slots`）、MembershipPlan、Order、Reconcile（差异/重试/任务）、Link（巡检/白名单/签名跳转）、NetdiskCheck（网盘检测任务/结果/重检/标记处理，复用 `link.manage`）、Biji（得到大脑只读导入与素材转资讯草稿）、Article/Weekly（资讯列表/详情/创建/更新/Markdown 预览/发布/下线、周报列表）、PublishJob（内容手动发布：素材/资讯/周报批量发布/下线、任务列表/详情与失败重试，复用 `job/job_item` 与既有发布权限码）、Report（概览/趋势/导出/日报）、Attribution（归因汇总/按来源分组/下钻订单，复用 `report.view`）、Ad（广告事件汇总/明细分页/CSV 导出，复用 `report.view`）、Withdraw（提现审核/打款）、Rebate（分润明细/汇总）、Copyright（版权投诉工单）、Compliance（规则 CRUD、扫描、灰区放行、重扫、状态列表）、Topic（专题/合集草稿/更新/关联内容替换/发布/下线）、UserBehavior（收藏/浏览历史/下载记录只读查询，复用 `report.view`）。
+`contracts/admin.yaml` 当前覆盖 179 个 operation：Auth/Admin/RBAC、Resource（CRUD + 发布/下架/侵权/批量改价/导入）、Category/Tag（含小程序可见性 `mp_visible` 与资讯分类/标签 `article-categories`/`article-tags`）、Upload、Audit、Payment（支付配置与退款）、Entitlement、Setting（含广告位配置 `/settings/ad-slots`）、MembershipPlan、Order、Reconcile（差异/重试/任务）、Link（巡检/白名单/签名跳转）、NetdiskCheck（网盘检测任务/结果/重检/标记处理，复用 `link.manage`）、Biji（得到大脑只读导入与素材转资讯草稿）、Article/Weekly（资讯列表/详情/创建/更新/Markdown 预览/发布/下线、周报列表）、PublishJob（内容手动发布：素材/资讯/周报批量发布/下线、任务列表/详情与失败重试，复用 `job/job_item` 与既有发布权限码）、Report（概览/趋势/导出/日报）、Attribution（归因汇总/按来源分组/下钻订单，复用 `report.view`）、Ad（广告事件汇总/明细分页/CSV 导出，复用 `report.view`）、Withdraw（提现审核/打款）、Rebate（分润明细/汇总，`beneficiary_type` 含 `creator`/`promoter`/`platform`）、Copyright（版权投诉工单）、Compliance（规则 CRUD、扫描、灰区放行、重扫、状态列表）、Topic（专题/合集草稿/更新/关联内容替换/发布/下线）、UserBehavior（收藏/浏览历史/下载记录只读查询，复用 `report.view`）、AbuseReport（资源举报工单列表/详情/处置，复用 `resource.takedown`）、Promotion（推广员申请列表/详情/通过/驳回，权限码 `promotion.manage`）、Author（作者入驻申请与作者内容发布审核列表/详情/通过/驳回，权限码 `author.manage`）。
 
-`openapi.yaml` 当前覆盖 52 个 operation：资源列表/详情/下载、搜索、分类/标签、微信登录（小程序与 H5 网页授权）、会员计划、订单与支付、外链签发、提现、版权投诉、资讯/周报、流量来源归因、广告位配置与事件上报、专题合集、收藏/浏览历史/下载记录等。
+`openapi.yaml` 当前覆盖 72 个 operation：资源列表/详情/下载、搜索、分类/标签、微信登录（小程序与 H5 网页授权）、会员计划、订单与支付、外链签发、提现、版权投诉、资讯/周报、流量来源归因、广告位配置与事件上报、专题合集、收藏/浏览历史/下载记录、积分签到（概览/签到/明细）、推广返佣（申请/直推用户/返佣记录/汇总）、举报（类型/提交/记录）、作者入驻（申请/概览）、作者发布（草稿/编辑/提交发布/我的内容/内容订单）等。
 
 未定字段与未定规则以 `description` / `x-todo` 标注；每个 operation 以 `x-permission` 给出权限码占位（`TBD` 表示待 RBAC 权限码清单定稿）。
 
@@ -23,7 +23,7 @@
   - 破坏性变更升主版本；
   - 新增可选字段/接口升次版本；
   - 文案与示例修正升修订号；版本号只增不减。
-- 当前管理端契约版本为 `1.0.0`，C 端契约版本为 `1.0.1`，均尚未冻结。
+- 当前管理端契约版本为 `1.1.0`，C 端契约版本为 `1.1.0`，均尚未冻结。
 - 冻结后修改管理端契约必须同步更新：
   1. `contracts/admin.yaml` 的 `info.version`；
   2. 对应后端实现（`server/`）与后台前端类型（`admin/`）；
@@ -66,4 +66,5 @@ npm_config_registry=https://registry.npmmirror.com npx --yes @apidevtools/swagge
 
 ## 7. 变更记录
 
-- 当前版本：管理端契约为 `1.0.0`，C 端契约为 `1.0.1`（草案，未冻结）。
+- 当前版本：管理端契约为 `1.1.0`，C 端契约为 `1.1.0`（草案，未冻结）。
+- 2026-12-20（D-046，五域契约补全）：`openapi.yaml` `1.0.1 → 1.1.0`（新增 16 path / 20 op：积分签到、推广返佣、举报、作者入驻、作者发布；`UserProfile` 新增可选 `integral`/`is_author`/`is_promoter`；`/withdrawals` 可提现口径扩展至 `promoter`）；`contracts/admin.yaml` `1.0.0 → 1.1.0`（新增 15 path / 15 op：举报处置、推广审核、作者入驻审核、作者发布审核；`PermissionCode` 新增 `promotion.manage`/`author.manage`；`RebateBeneficiaryType` 新增 `promoter`；审计动作/对象类型扩展）。递增理由：均为新增端点与向后兼容的可选字段，未改既有字段语义，按版本规则升次版本。契约先行期间 `contract_route_audit.py` 的「契约有路由无」由 1 升至 36 属预期，不作为失败；字段缺口处置见 `docs/05-开发文档/C端五域字段缺口清单-20261220.md`。
