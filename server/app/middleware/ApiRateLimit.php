@@ -17,6 +17,7 @@ use think\Response;
  * - 查单/状态 POST /api/orders/{id}/query、GET /api/orders/{id}/status -> order_query
  * - 版权投诉 POST /api/copyright/complaints -> copyright_complaint
  * - 提现申请/查询 POST|GET /api/withdrawals -> withdrawal
+ * - 管理端登录 POST /adminapi/auth/login -> admin_login（按 IP 计数，阈值比 api_default 更严）
  * 超限返回统一 Envelope + HTTP 429 + code 42901 + Retry-After/X-RateLimit-* 响应头。
  */
 class ApiRateLimit
@@ -67,6 +68,9 @@ class ApiRateLimit
         }
         if ($path === 'api/withdrawals') {
             return 'withdrawal';
+        }
+        if ($path === 'adminapi/auth/login') {
+            return 'admin_login';
         }
         if (
             $path === 'api/payments/jsapi/prepay'

@@ -42,6 +42,7 @@ class OrderService
         // 可选 visit_id；格式非法 422/42215，不阻断其他校验前先做字段校验。
         $visitId = AttributionNormalizer::optionalVisitId($data['visit_id'] ?? null, 'visit_id');
 
+        $idemKey = null;
         $cacheKey = null;
         $requestHash = null;
         if ($idempotencyKey !== null && trim($idempotencyKey) !== '') {
@@ -49,6 +50,7 @@ class OrderService
             if (strlen($key) < 8 || strlen($key) > 64) {
                 InputValidator::failField('Idempotency-Key', 'Idempotency-Key 长度须为 8-64');
             }
+            $idemKey = $key;
             $cacheKey = 'order_create:' . $userId . ':' . hash('sha256', $key);
             $requestHash = hash('sha256', (string) json_encode([
                 'biz_type' => $data['biz_type'] ?? null,
@@ -83,14 +85,16 @@ class OrderService
         try {
             $orderNo = $this->generateOrderNo();
             $orderId = (int) Db::table('order')->insertGetId([
-                'order_no'   => $orderNo,
-                'user_id'    => $userId,
-                'biz_type'   => $bizType,
-                'biz_id'     => $bizId,
-                'amount'     => InputValidator::decimalFromCents($amountCents),
-                'status'     => 'created',
-                'created_at' => $now,
-                'updated_at' => $now,
+                'order_no'         => $orderNo,
+                'user_id'          => $userId,
+                'biz_type'         => $bizType,
+                'biz_id'           => $bizId,
+                'amount'           => InputValidator::decimalFromCents($amountCents),
+                'status'           => 'created',
+                'idempotency_key'  => $idemKey,
+                'idempotency_hash' => $requestHash,
+                'created_at'       => $now,
+                'updated_at'       => $now,
             ]);
             // 订单归因快照与订单创建同事务；归因失败不阻断下单。
             try {
@@ -105,19 +109,53 @@ class OrderService
             Db::commit();
         } catch (\Throwable $e) {
             Db::rollback();
+            // 唯一键 (user_id, idempotency_key) 冲突：并发同 key 请求已先建单，回读既有订单并校验请求哈希
+            if ($idemKey !== null && $requestHash !== null && $this->isDuplicateKey($e)) {
+                $existing = Db::table('order')
+                    ->where('user_id', $userId)
+                    ->where('idempotency_key', $idemKey)
+                    ->find();
+                if ($existing !== null) {
+                    $storedHash = (string) ($existing['idempotency_hash'] ?? '');
+                    if (!hash_equals($storedHash, $requestHash)) {
+                        throw new BusinessException(409, 40901, 'Idempotency-Key 冲突：请求体不一致');
+                    }
+                    $detail = $this->detailForUser($userId, (int) $existing['order_id']);
+                    $this->storeCreateIdempotencyCache($cacheKey, $requestHash, $detail);
+
+                    return $detail;
+                }
+            }
             throw $e;
         }
 
         $detail = $this->detailForUser($userId, $orderId);
-        if ($cacheKey !== null && $requestHash !== null) {
-            $ttl = (int) config('order.idempotency_ttl', 86400);
-            Cache::store()->set($cacheKey, [
-                'request_hash' => $requestHash,
-                'data'         => $detail,
-            ], $ttl);
-        }
+        $this->storeCreateIdempotencyCache($cacheKey, $requestHash, $detail);
 
         return $detail;
+    }
+
+    private function isDuplicateKey(\Throwable $e): bool
+    {
+        $code = (string) $e->getCode();
+        if ($code === '23000' || $code === '42S21') {
+            return true;
+        }
+        $message = $e->getMessage();
+
+        return str_contains($message, 'Duplicate entry') || str_contains($message, '1062');
+    }
+
+    private function storeCreateIdempotencyCache(?string $cacheKey, ?string $requestHash, array $detail): void
+    {
+        if ($cacheKey === null || $requestHash === null) {
+            return;
+        }
+        $ttl = (int) config('order.idempotency_ttl', 86400);
+        Cache::store()->set($cacheKey, [
+            'request_hash' => $requestHash,
+            'data'         => $detail,
+        ], $ttl);
     }
 
     /**

@@ -415,9 +415,10 @@ def main() -> int:
         and "insertEntitlement($userId, 0, 'membership'" not in pay
         and "isForeignKeyError" not in pay
         and "VipPlanDuration" in pay
-        and "->whereIn('access_mode', ['membership', 'both'])" in pay
-        and "insertEntitlement($userId, (int) $resourceId, 'membership', $orderId, $paidAt, $expireAt)" in pay,
-        "MEMBER-03/P0-10：会员履约不写 resource_id=0、不按 unlocks_all 放宽，仅发会员专区权益并按新周期计算",
+        and "INSERT IGNORE INTO `entitlement`" in pay
+        and "SELECT ?, `resource_id`, 'membership'" in pay
+        and "`status` = 'published' AND `access_mode` IN ('membership', 'both')" in pay,
+        "MEMBER-03/P0-10：会员履约不写 resource_id=0、不按 unlocks_all 放宽，单条 INSERT IGNORE SELECT 发会员专区权益并按新周期计算",
     )
     check(
         "hasValidUnlocksAllMembershipOrder" not in ent

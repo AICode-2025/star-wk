@@ -347,9 +347,6 @@ class RebateService
         if (is_int($value)) {
             return $value * 100;
         }
-        if (is_float($value)) {
-            return (int) round($value * 100);
-        }
         $text = trim((string) $value);
         if (preg_match('/^-?\d+(\.\d+)?$/', $text) !== 1) {
             return 0;

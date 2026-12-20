@@ -6,8 +6,6 @@ use think\facade\Route;
 Route::get('health', '\app\controller\Health@index');
 Route::get('api/ping', '\app\api\controller\Ping@index');
 Route::get('adminapi/ping', '\app\admin\controller\Ping@index');
-Route::post('api/demo/validate', '\app\api\controller\Demo@validate');
-Route::get('api/demo/boom', '\app\api\controller\Demo@boom');
 
 // C 端公共读接口（公开只读，无登录要求；声明 429 的路由统一挂限流）
 Route::get('api/resources', '\app\api\controller\Resource@index')
@@ -145,8 +143,9 @@ Route::post('api/payments/wechat/notify', '\app\api\controller\Payment@wechatNot
 // 支付宝异步通知（公开路由，application/x-www-form-urlencoded，纯文本 success/fail）
 Route::post('api/payments/alipay/notify', '\app\api\controller\Payment@alipayNotify');
 
-// 管理端登录（公开，不需要 Session/CSRF）
-Route::post('adminapi/auth/login', '\app\admin\controller\Auth@login');
+// 管理端登录（公开，不需要 Session/CSRF；IP 维度限流 429/42901，阈值比 api_default 更严）
+Route::post('adminapi/auth/login', '\app\admin\controller\Auth@login')
+    ->middleware(\app\middleware\ApiRateLimit::class);
 
 // 管理端受保护接口：Session -> CSRF -> 权限
 Route::group('adminapi', function () {
