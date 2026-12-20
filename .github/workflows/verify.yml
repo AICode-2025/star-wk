@@ -22,9 +22,9 @@ env:
   CI_DB_USER: "ci_user"
   CI_DB_PASS: "ci_user_pass"
   # 契约/路由对账基线（路由总数 / 匹配 / 契约有路由无 / 路由有契约无 / 控制器方法缺失）
-  CONTRACT_AUDIT_ROUTE_TOTAL: "220"
-  CONTRACT_AUDIT_MATCHED: "215"
-  CONTRACT_AUDIT_CONTRACT_ONLY: "38"
+  CONTRACT_AUDIT_ROUTE_TOTAL: "223"
+  CONTRACT_AUDIT_MATCHED: "218"
+  CONTRACT_AUDIT_CONTRACT_ONLY: "35"
   CONTRACT_AUDIT_ROUTE_ONLY: "5"
   CONTRACT_AUDIT_CONTROLLER_MISSING: "0"
 
@@ -295,7 +295,7 @@ jobs:
           failed=0
           ran=""
           skipped=""
-          for t in tests/upload/upload_unit.php tests/auth/wechat_mini_mock_unit.php tests/upload/cos_callback_verify_unit.php; do
+          for t in tests/upload/upload_unit.php tests/auth/wechat_mini_mock_unit.php tests/upload/cos_callback_verify_unit.php tests/score/score_unit.php; do
             if [ -f "$t" ]; then
               echo "=== RUN $t ==="
               if ! php "$t"; then failed=1; fi
