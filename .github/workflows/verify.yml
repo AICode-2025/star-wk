@@ -288,11 +288,26 @@ jobs:
           exit($failed === 0 ? 0 : 1);
           PHP
 
-      # 基线仓库中仅存在 tests/upload/upload_unit.php；
-      # 任务清单中的 tests/auth/wechat_mini_mock_unit.php 与 tests/upload/cos_callback_verify_unit.php 尚未入库。
-      - name: Run upload unit test
+      - name: Run PHP unit tests (listed, skip missing)
         working-directory: server
-        run: php tests/upload/upload_unit.php
+        run: |
+          set -uo pipefail
+          failed=0
+          ran=""
+          skipped=""
+          for t in tests/upload/upload_unit.php tests/auth/wechat_mini_mock_unit.php tests/upload/cos_callback_verify_unit.php; do
+            if [ -f "$t" ]; then
+              echo "=== RUN $t ==="
+              if ! php "$t"; then failed=1; fi
+              ran="$ran $t"
+            else
+              echo "=== SKIP $t (not present in this ref) ==="
+              skipped="$skipped $t"
+            fi
+          done
+          echo "ran:${ran:- none}"
+          echo "skipped:${skipped:- none}"
+          exit $failed
 
   contract-route-audit:
     name: Contract / route audit
