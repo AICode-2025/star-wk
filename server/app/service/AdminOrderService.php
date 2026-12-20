@@ -213,7 +213,8 @@ class AdminOrderService
         $status = '';
         Db::startTrans();
         try {
-            // 并发防重复退款：先锁订单行，再在同一事务内复核状态/待处理退款/累计已退金额后插入。
+            // 并发防重复退款：固定锁序 order → refund_record（与 refundComplete 一致）；
+            // 先锁订单行，再在同一事务内复核状态/待处理退款/累计已退金额后插入退款记录。
             $lockedOrder = Db::table('order')->where('order_id', $orderId)->lock(true)->find();
             if ($lockedOrder === null) {
                 throw new BusinessException(404, 40401, '订单不存在');
@@ -307,18 +308,23 @@ class AdminOrderService
         $orderStatusAfter = '';
         Db::startTrans();
         try {
-            // 并发防重复确认：先锁 refund_record 与 order，再复核状态并条件更新（affected 必须为 1）。
+            // 并发防重复确认：固定锁序 order → refund_record（与 refundApply 一致）；
+            // 先普通查退款记录拿到 order_id，锁 order，再锁 refund_record，最后复核状态并条件更新（affected 必须为 1）。
+            $refundRef = Db::table('refund_record')->where('refund_id', $refundId)->find();
+            if ($refundRef === null) {
+                throw new BusinessException(404, 40401, '退款记录不存在');
+            }
+            $orderId = (int) $refundRef['order_id'];
+            $order = Db::table('order')->where('order_id', $orderId)->lock(true)->find();
+            if ($order === null) {
+                throw new BusinessException(404, 40401, '订单不存在');
+            }
             $refund = Db::table('refund_record')->where('refund_id', $refundId)->lock(true)->find();
             if ($refund === null) {
                 throw new BusinessException(404, 40401, '退款记录不存在');
             }
             if ((string) $refund['status'] !== 'pending') {
                 throw new BusinessException(409, 40902, '仅待处理退款记录可确认结果');
-            }
-            $orderId = (int) $refund['order_id'];
-            $order = Db::table('order')->where('order_id', $orderId)->lock(true)->find();
-            if ($order === null) {
-                throw new BusinessException(404, 40401, '订单不存在');
             }
             if ((string) $order['status'] !== 'refunding') {
                 throw new BusinessException(409, 40902, '订单当前状态不允许确认退款');

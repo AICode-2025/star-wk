@@ -95,6 +95,20 @@ class WithdrawService
             if ($account === null) {
                 throw new BusinessException(404, 40401, '用户不存在');
             }
+            // 拿到 user 行锁后先复查幂等键：同键并发重试直接返回既有记录，避免先报「余额不足」
+            if ($key !== null && $requestHash !== '') {
+                $existing = Db::table('withdraw_apply')
+                    ->where('user_id', $userId)
+                    ->where('idempotency_key', $key)
+                    ->find();
+                if ($existing !== null) {
+                    if (!hash_equals((string) $existing['request_hash'], $requestHash)) {
+                        throw new BusinessException(409, 40901, 'Idempotency-Key 冲突：请求体不一致');
+                    }
+                    Db::commit();
+                    return $this->format($existing);
+                }
+            }
             $availableCents = $this->availableBalanceCents($userId);
             if ($amountCents > $availableCents) {
                 InputValidator::failField('amount_cents', '可提现余额不足');

@@ -105,13 +105,18 @@ class UploadService
             ];
         }
 
-        $uploadUrl = $this->presignCosPut($storageKey, $contentType, $expireSeconds);
+        $cosHeaders = ['Content-Type' => $contentType];
+        if ($checksum !== null && $checksum !== '') {
+            // 回调只做 headObject，不下载原件；客户端 PUT 时必须带上该元数据供回调核对 SHA-256
+            $cosHeaders['x-cos-meta-sha256'] = $checksum;
+        }
+        $uploadUrl = $this->presignCosPut($storageKey, $contentType, $expireSeconds, $checksum);
 
         return [
             'provider'    => 'cos',
             'upload_url'  => $uploadUrl,
             'method'      => 'PUT',
-            'headers'     => ['Content-Type' => $contentType],
+            'headers'     => $cosHeaders,
             'storage_key' => $storageKey,
             'expire_at'   => $expireAt,
         ];
@@ -443,66 +448,18 @@ class UploadService
     ): void {
         $cosConfig = is_array($this->config['cos'] ?? null) ? $this->config['cos'] : [];
         $inspector = $this->cosInspector ?? new CosObjectInspector($cosConfig);
-        if (!$inspector->isConfigured()) {
+        $verification = $inspector->verify($storageKey, $sizeBytes, $checksum);
+        if (empty($verification['ok'])) {
+            $field = $verification['field'] ?? null;
             $this->failCosCallback(
                 $storageKey,
                 $pending,
                 $context,
-                'cos_not_configured',
-                '对象存储未配置，禁止 COS 回调',
-                500,
-                50001
-            );
-        }
-        try {
-            $object = $inspector->inspect($storageKey);
-        } catch (\Throwable $e) {
-            $this->failCosCallback(
-                $storageKey,
-                $pending,
-                $context,
-                'cos_head_failed',
-                '对象存储校验失败',
-                500,
-                50001
-            );
-        }
-        if (empty($object['exists'])) {
-            $this->failCosCallback(
-                $storageKey,
-                $pending,
-                $context,
-                'object_missing',
-                '对象存储中不存在该文件',
-                422,
-                40001,
-                'storage_key'
-            );
-        }
-        $objectSize = $object['size'] ?? null;
-        if ($objectSize === null || (int) $objectSize !== $sizeBytes) {
-            $this->failCosCallback(
-                $storageKey,
-                $pending,
-                $context,
-                'size_mismatch',
-                '回调大小与对象存储实际大小不一致',
-                422,
-                40001,
-                'size_bytes'
-            );
-        }
-        $objectSha256 = strtolower(trim((string) ($object['sha256'] ?? '')));
-        if ($objectSha256 === '' || !hash_equals($objectSha256, $checksum)) {
-            $this->failCosCallback(
-                $storageKey,
-                $pending,
-                $context,
-                'checksum_mismatch',
-                '回调校验和与对象存储实际不一致',
-                422,
-                40001,
-                'checksum_sha256'
+                (string) ($verification['reason'] ?? 'cos_verify_failed'),
+                (string) ($verification['message'] ?? '对象存储校验失败'),
+                (int) ($verification['http_status'] ?? 500),
+                (int) ($verification['biz_code'] ?? 50001),
+                is_string($field) && $field !== '' ? $field : null
             );
         }
     }
@@ -623,8 +580,12 @@ class UploadService
             && (string) ($this->config['storage_driver'] ?? 'local') === 'local';
     }
 
-    private function presignCosPut(string $storageKey, string $contentType, int $expireSeconds): string
-    {
+    private function presignCosPut(
+        string $storageKey,
+        string $contentType,
+        int $expireSeconds,
+        ?string $checksum = null
+    ): string {
         $cos = is_array($this->config['cos'] ?? null) ? $this->config['cos'] : [];
         $region = trim((string) ($cos['region'] ?? ''));
         $bucket = trim((string) ($cos['bucket'] ?? ''));
@@ -632,6 +593,11 @@ class UploadService
         $secretKey = trim((string) ($cos['secret_key'] ?? ''));
         if ($region === '' || $bucket === '' || $secretId === '' || $secretKey === '') {
             throw new BusinessException(500, 50000, '对象存储配置不完整');
+        }
+
+        $signedHeaders = [];
+        if ($checksum !== null && $checksum !== '') {
+            $signedHeaders['x-cos-meta-sha256'] = $checksum;
         }
 
         try {
@@ -648,7 +614,7 @@ class UploadService
                 'Bucket'      => $bucket,
                 'Key'         => $storageKey,
                 'ContentType' => $contentType,
-            ], '+' . max(1, $expireSeconds) . ' seconds');
+            ], '+' . max(1, $expireSeconds) . ' seconds', $signedHeaders);
 
             return (string) $uri;
         } catch (BusinessException $e) {
