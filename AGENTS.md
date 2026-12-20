@@ -246,3 +246,40 @@
 ## 十一、给 AI 的一句话指令（可直接粘贴）
 
 > 在本项目（星辰微库，工作目录即仓库根）开发时：品牌只用「星辰微库」；新后端在 `server/`（PHP 8.2 + ThinkPHP 8.1.x，POC 不通过回退 6.1.x；旧 `xcwk-server/` 只读不改），管理后台在 `admin/`（Vue 3 + Element Plus），C 端 `ZWXC-Star/`（uni-app x 蒸汽模式 + uni-ui-x + TS + Pinia）；契约优先，C 端 `openapi.yaml`、管理端 `contracts/admin.yaml`，统一响应 `{code,message,data,request_id}`、分页 `page/page_size`、接口金额整数分、库表 `decimal(10,2)`；新表不带 `app_id`，单应用单租户，初始核心 12 张表已冻结（`server/database/migrations/` 为结构唯一真源，`core-12.sql` 为只读的结构设计说明），单 `resource`+ 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`，订单显式 `biz_type`，`membership_unlocks_all` 默认关且只影响新授予；支付微信 API v3 + 支付宝分期（1B 小程序微信 JSAPI；阶段 2 H5 微信 + 支付宝 WAP；阶段 3 App 微信 + 支付宝），退款先人工，iOS 小程序隐藏购买入口、Android 首发正常；登录只用微信、不做独立注册；COS 私有桶 + CDN、应用机只存 key、签名 URL 下载；搜索先用 MySQL 全文；信息差不设过期；源码支持压缩包 + 仓库链接；得到大脑只读导入；迁移放 `server/database/migrations/`、种子走 `php think db:seed`，均幂等并登记 `schema_migrations`、新库空库 + 种子、无历史迁移；临时产物一律进 `.tmp/<任务名>/`，不碰只读区；不擅自部署、不推送生产；复杂改动先计划、先列影响面、先验证一个再批量；工程秩序按 D-044（远端核对前置、报告三段式、复核门、不写死 SHA 与数字）；业务数值一律配置化、默认留空、未配置返回 `null` 且不生成积分/资金流水、缺参数返回 `422/42218`（D-047）；收尾分列「本次清理」与「本次保留」路径。
+
+---
+
+## 十二、踩坑记录与教训（开工前必读）
+
+### 协作与派活
+
+- **「改动已在 main」必须给 commit SHA**：回报前用 `git log --oneline -N -- <路径>` 核对作者、时间与提交数；文档归档提交不等于代码提交（12-20 只推了 `docs/` 下的交接文档与原型，`ZWXC-Star/` 提交数为 0，导致误判线上未生效）。
+- **派活任务书必须点明所用插件/技能与验证方式**；视觉一致性必须用浏览器实测截图对照原型，禁止只读源码猜样式。
+- **跑不通即停**：缺依赖/缺浏览器内核时立即停手回报，不重试、不擅自下载安装；先报不受阻部分的结论。
+- **同一 clone 禁止并发 git 操作**：一个会话在执行迁移、切分支、合并期间，其它会话不得 pull/commit；写 `main` 的合并任务同一时间只允许一个。
+
+### 前端与主题（C 端）
+
+- **uvue（App 端）禁止关系选择器与 `:last-child` 等伪类**：会被静默丢弃并报 `Invalid selector`，一律用显式 class。
+- **外壳禁止用 `flex: 1`**：`flex-basis: 0` 配合 `uni-view` 默认 `overflow: hidden` 会把内容裁成一屏，导致全站不能滚动；外壳必须用 `min-height: 100vh`。
+- **tabbar 禁止逐页挂载**：统一在外壳渲染 + 路由解析高亮 + `placeholder` 防遮挡。
+- **`common/request.ts` 的非关键请求必须显式 `toastError: false`**：默认 `toastError=true`，旧路径 404 且响应体是 HTML 时取不到 message 会弹通用「请求失败」；埋点与非关键请求必须显式关闭。
+- **空态不等于故障**：库里 0 条时列表为空是正常空态，禁止用假数据填充，也不得把空态描述成接口报错。
+- **禁止把占位内容放上生产 UI**（如「广告位·预留」「后端字段待补」）。
+
+### 构建与上线
+
+- **线上「看着像旧版」先验三件事再下结论**：`curl -sI` 看 `Cache-Control`、比对线上与本地产物 SHA-256、检查站点根是否有残留旧包与 vhost `root` 指向；禁止先猜缓存。
+- **`index.html` 必须 `Cache-Control: no-cache`**，`assets/` 才长缓存。
+- **发版后必须校验线上 JS 含新版特征字符串**（旧接口名命中数应为 0、新结构 class 命中）并核对页面 chunk 哈希一致。
+- **构建产物时间必须晚于源码最后改动**，否则等于把旧包传上线。
+- **静态资源替换必须用 `rsync --delete`**，属主 `www:www`、目录 755、文件 644，不碰 `server/`、`admin/`。
+
+### 运维（宝塔 / OpenCloudOS）
+
+- **宝塔 nginx 由 SysV 托管**：用 `/etc/init.d/nginx reload|restart`，不得用 systemctl 启停；php-fpm socket 为 `/tmp/php-cgi-82.sock`。
+- **MySQL 5.7 不支持 `utf8mb4_0900_ai_ci`**，会阻断迁移。
+- **phpMyAdmin 报 `SELECT command denied ... mysql.user`** 是宝塔用低权库账号登录所致：改 `auth_type=config` 直连 root，并把新口令同步进面板 `default.db`。
+- **部署目录保持简单**（`server/` + `server_bak/`），禁止使用 `releases/server-<sha>` 这类结构。
+- **服务必须配开机自启并真机重启一次验证**，不能只看进程在跑。
+- **需要代理推送时用一次性参数** `git -c http.proxy=http://127.0.0.1:7890 -c http.version=HTTP/1.1`，不得写进全局配置。
