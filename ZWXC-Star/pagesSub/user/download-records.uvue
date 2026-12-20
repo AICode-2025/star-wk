@@ -1,7 +1,7 @@
 <template>
 	<!-- 下载记录：数据源 GET /download-records（openapi.yaml），仅登录用户、仅本人；
 	     记录由 download-url / link-url 签发成功时服务端自动写入，这里只读展示与单删/清空。 -->
-	<pc-shell :nav-back="true">
+	<pc-shell :nav-back="true" nav-title="下载记录">
 		<view class="behavior-page v3-tokens" :class="[themeClass, paletteClass, isPc ? 'behavior-page--pc' : '']">
 			<view class="behavior-wrap" :class="isPc ? 'behavior-wrap--pc' : ''">
 				<view class="behavior-head">

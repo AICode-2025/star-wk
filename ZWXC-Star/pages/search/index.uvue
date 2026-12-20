@@ -1,5 +1,5 @@
 <template>
-	<pc-shell :nav-back="true">
+	<pc-shell :nav-back="true" nav-title="搜索">
 	<view class="v2-search-page v2-tokens" :class="isPc ? 'v2-search-page--pc' : ''">
 		<view class="v2-search-top">
 			<view class="v2-search-box" :class="isPc ? 'v2-search-box--pc' : ''">

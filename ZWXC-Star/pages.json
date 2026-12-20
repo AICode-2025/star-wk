@@ -57,7 +57,7 @@
 		{
 			"path": "pages/bind/index",
 			"style": {
-				"navigationBarTitleText": "",
+				"navigationBarTitleText": "账号绑定",
 				"enablePullDownRefresh": false
 				// #ifdef H5
 				// H5 由 pc-shell 承担导航（宽屏顶栏 + 移动端 nav-back 返回栏）
@@ -77,7 +77,7 @@
 		{
 			"path": "pages/intro/index",
 			"style": {
-				"navigationBarTitleText": "",
+				"navigationBarTitleText": "平台简介",
 				"enablePullDownRefresh": false
 				// #ifdef H5
 				, "navigationStyle": "custom"
@@ -87,7 +87,7 @@
 		{
 			"path": "pages/webview/index",
 			"style": {
-				"navigationBarTitleText": ""
+				"navigationBarTitleText": "网页"
 				// #ifdef H5
 				, "navigationStyle": "custom"
 				// #endif
@@ -121,7 +121,7 @@
 				{
 					"path": "fav",
 					"style": {
-						"navigationBarTitleText": "收藏",
+						"navigationBarTitleText": "我的收藏",
 						"enablePullDownRefresh": true
 						// #ifdef H5
 						, "navigationStyle": "custom"
@@ -152,7 +152,7 @@
 				{
 					"path": "sign-detail",
 					"style": {
-						"navigationBarTitleText": "积分明细记录"
+						"navigationBarTitleText": "积分记录明细"
 						// #ifdef H5
 						, "navigationStyle": "custom"
 						// #endif
@@ -298,7 +298,7 @@
 				{
 					"path": "content",
 					"style": {
-						"navigationBarTitleText": "内容管理",
+						"navigationBarTitleText": "我的内容",
 						"enablePullDownRefresh": false,
 						"navigationBarBackgroundColor": "#F4F6F3"
 						// #ifdef H5
@@ -309,7 +309,7 @@
 				{
 					"path": "order",
 					"style": {
-						"navigationBarTitleText": "创作订单"
+						"navigationBarTitleText": "作者订单"
 						// #ifdef H5
 						, "navigationStyle": "custom"
 						// #endif
@@ -323,7 +323,7 @@
 				{
 					"path": "purchased",
 					"style": {
-						"navigationBarTitleText": "我解锁的"
+						"navigationBarTitleText": "我购买的"
 						// #ifdef H5
 						, "navigationStyle": "custom"
 						// #endif

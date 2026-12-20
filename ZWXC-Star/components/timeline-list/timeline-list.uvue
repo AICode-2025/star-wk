@@ -3,7 +3,7 @@
 	     通栏贴边卡（padding .2em 1em、无圆角、卡间 margin-bottom .5em）：
 	     作者行 50px → 正文全文 → 80x80 多图/单图 max-h 200px → 音频/文档/视频/网盘块 → 右对齐操作条 -->
 	<view class="timeline-list">
-		<view v-for="item in rows" :key="item.sucai_id" class="item">
+		<view v-for="item in rows" :key="item.detail_url || item.sucai_id" class="item">
 			<view class="author">
 				<view class="avatar-wrap">
 					<image class="avatar" :src="item._avatar" mode="aspectFill" @click="gotoUserpage(item)" />
@@ -239,7 +239,7 @@
 
 	/** 参照 goSucai：detail_template=1 detail-simple，否则 detail-doc；H5 合并为详情页 */
 	function goSucai(item: SucaiItem): void {
-		uni.navigateTo({ url: '/pages/sucai/detail?id=' + item.sucai_id })
+		uni.navigateTo({ url: item.detail_url || ('/pages/sucai/detail?id=' + item.sucai_id) })
 	}
 	/** 参照 gotoUserpage：/pages/resource/userpage?user_id= → H5 作者主页 */
 	function gotoUserpage(item: SucaiItem): void {

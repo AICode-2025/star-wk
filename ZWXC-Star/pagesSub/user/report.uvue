@@ -2,7 +2,7 @@
 	<!-- 举报页（参考源无独立页面，按整体设计语言自建）
 	     结构：举报类型白卡列表（选中态右侧 checkmark #1a7f62）→ 补充说明 textarea 白卡
 	           → 280px 黄色药丸提交按钮 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="举报">
 <view :class="{ 'is-pc': isPc }" class="report uni-app-x-tokens">
 		<view class="section">
 			<text class="section__title">请选择举报理由</text>

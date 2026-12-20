@@ -1,7 +1,7 @@
 <template>
 	<!-- 积分记录明细：等价参考源 pages/my/sign.wxml:96-127（showType==2 的「积分记录」分支）
 	     结构：今日汇总白卡 → 记录白卡列表（左标题+副标题 / 右分数+日期）→ loadmore → 空态 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="积分记录明细">
 <view :class="{ 'is-pc': isPc }" class="sign-detail uni-app-x-tokens">
 		<view class="summary">
 			<view class="summary__row">

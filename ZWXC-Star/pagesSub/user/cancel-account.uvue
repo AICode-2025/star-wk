@@ -2,7 +2,7 @@
 	<!-- 账号注销申请（平台通用条款模板，【】内为运营主体待填占位）
 	     结构：模板提示条 → 说明白卡 → 章节 → 申请入口（二次确认）
 	     注意：后端暂无注销接口（route.php 无对应项），此处只做说明与申请指引，不调用不存在的接口 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="账号注销">
 <view :class="{ 'is-pc': isPc }" class="cancel uni-app-x-tokens">
 		<view class="notice">
 			<text class="notice__txt">本页为平台通用条款模板，文中【】标注内容（运营主体、申请入口、处理时限等）需由运营主体在正式上线前补充完整。</text>

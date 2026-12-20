@@ -3,7 +3,7 @@
 		<!-- 申请成为创作者：与推广申请同构（参考源 pages/my/profile.wxml:2-26 表单范式）
 	     结构：状态提示卡 → 三项白卡输入行 → 280px 黄色药丸提交按钮 -->
 	
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="创作者申请">
 <view :class="{ 'is-pc': isPc }" class="apply-page uni-app-x-tokens">
 		<view v-if="status > 0" class="notice">
 			<text class="notice__title">{{ statusText }}</text>

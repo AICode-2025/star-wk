@@ -1,5 +1,5 @@
 <template>
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="平台简介">
 <view :class="{ 'is-pc': isPc }" class="page-intro">
 		<rich-text v-if="introHtml !== ''" class="intro" :nodes="introHtml"></rich-text>
 		<view v-else class="empty">

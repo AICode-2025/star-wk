@@ -1,5 +1,5 @@
 <template>
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="登录">
 <view :class="{ 'is-pc': isPc }" class="common-login-main uni-app-x-tokens">
 		<view class="mytop-box">
 			<image

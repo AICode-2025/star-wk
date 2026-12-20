@@ -2,7 +2,7 @@
 	<!-- 等价参考源 components/simple-list（index_template == 2）：
 	     一行 1 卡：左图 45%、右内容 55%，卡高 120px、圆角 10px、外距 12px/6px -->
 	<view class="simple-list">
-		<view v-for="(item, index) in rows" :key="item.sucai_id" class="item" @click="goSucai(item)">
+		<view v-for="(item, index) in rows" :key="item.detail_url || item.sucai_id" class="item" @click="goSucai(item)">
 			<view class="cover">
 				<image class="cover-img" :src="item._cover" mode="aspectFill" />
 				<view v-if="item.is_top === 1" class="top" :style="topStyle"><text class="top__txt">{{ theme.s('txt_suggest_text', '推荐') }}</text></view>
@@ -118,7 +118,7 @@
 
 	/** 参照 goSucai：detail_template=1 去 detail-simple，否则 detail-doc；H5 两者合并为详情页 */
 	function goSucai(item: SucaiItem): void {
-		uni.navigateTo({ url: '/pages/sucai/detail?id=' + item.sucai_id })
+		uni.navigateTo({ url: item.detail_url || ('/pages/sucai/detail?id=' + item.sucai_id) })
 	}
 	/** 参照 gotoUserpage：/pages/resource/userpage?user_id= → H5 作者主页 */
 	function gotoUserpage(item: SucaiItem): void {

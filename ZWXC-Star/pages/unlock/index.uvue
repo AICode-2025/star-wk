@@ -2,7 +2,7 @@
 
 		
 
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="解锁方式">
 <view :class="{ 'is-pc': isPc }" class="page uni-app-x-tokens">
 		<view class="mask" @click="goBack"></view>
 		<view class="sheet">

@@ -1,7 +1,7 @@
 <template>
 	<!-- 浏览历史：数据源 GET /view-histories（openapi.yaml），仅登录用户、仅本人；
 	     支持分页加载、单条删除、二次确认清空；不可见内容以 title_snapshot 占位展示。 -->
-	<pc-shell :nav-back="true">
+	<pc-shell :nav-back="true" nav-title="浏览历史">
 		<view class="behavior-page v3-tokens" :class="[themeClass, paletteClass, isPc ? 'behavior-page--pc' : '']">
 			<view class="behavior-wrap" :class="isPc ? 'behavior-wrap--pc' : ''">
 				<view class="behavior-head">

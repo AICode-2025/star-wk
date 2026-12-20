@@ -5,7 +5,6 @@
 import type { PayOrderData, PayParams, PayResult } from '../types/models'
 import { mockPaySucaiOrder } from '../api/sucaiOrder'
 import { mockPayVipOrder } from '../api/vipOrder'
-import { mockPayTopicOrder } from '../api/topicOrder'
 import { clientPlatform, clientOs } from './env'
 import type { PayChannel, PurchaseGuidance } from '../types/auth'
 import type { JsapiPayParams } from '../types/trade'
@@ -64,14 +63,13 @@ export function pay(params: PayParams): Promise<PayResult> {
 	})
 }
 
-/** 模拟支付：按订单类型调后端 mockPay / mockPayVip / TopicOrder::mockPay，由后端真正置为已支付 */
+/** 模拟支付：按订单类型调后端 mockPay / mockPayVip，由后端真正置为已支付 */
 function mockPay(params: PayParams): Promise<PayResult> {
 	const kind = String(params.mockKind || '')
 	const orderNo = params.orderNo
 	let task: Promise<unknown> | null = null
 	if (kind === 'sucai') task = mockPaySucaiOrder(orderNo)
 	else if (kind === 'vip') task = mockPayVipOrder(orderNo)
-	else if (kind === 'topic') task = mockPayTopicOrder(orderNo)
 	if (task === null) {
 		return Promise.resolve({
 			success: false,

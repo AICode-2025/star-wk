@@ -5,7 +5,7 @@
 	-->
 	<view class="waterfall-list">
 		<view v-for="col in columns" :key="col.key" class="waterfall-col">
-			<view v-for="item in col.items" :key="item.sucai_id" class="demo-warter">
+			<view v-for="item in col.items" :key="item.detail_url || item.sucai_id" class="demo-warter">
 				<image class="water-image" :src="item._cover" mode="widthFix" @click="goSucaiItem(item)" />
 				<text class="demo-title" @click="goSucai(item)">{{ item._content }}</text>
 				<view v-if="item._price.showPrice" class="demo-price" @click="goSucai(item)">
@@ -122,7 +122,7 @@
 	}
 	/** 参照 goSucai：detail_template=1 去 detail-simple，否则 detail-doc；H5 合并为详情页 */
 	function goSucai(item: SucaiItem): void {
-		uni.navigateTo({ url: '/pages/sucai/detail?id=' + item.sucai_id })
+		uni.navigateTo({ url: item.detail_url || ('/pages/sucai/detail?id=' + item.sucai_id) })
 	}
 	/** 参照 custom-waterfalls-flow imageClick → goSucaiItem(item) */
 	function goSucaiItem(item: SucaiItem): void {

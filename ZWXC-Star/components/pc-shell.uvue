@@ -52,6 +52,7 @@
 				<view class="pc-navback-btn" @click="navBack">
 					<ui-icon name="arrow-left" :size="20" color="#3d4f61" />
 				</view>
+				<text class="pc-navback-title">{{ navTitle }}</text>
 				<view class="pc-navback-btn" @click="navHome">
 					<ui-icon name="home" :size="19" color="#3d4f61" />
 				</view>
@@ -97,6 +98,7 @@ import { resolveTabIndex } from '../common/tabbar'
  *  noTabbar：仅用于不常驻底部导航的特例页（登录/绑定等），默认全页常驻。 */
 const props = defineProps<{
 	navBack?: boolean
+	navTitle?: string
 	noTabbar?: boolean
 }>()
 
@@ -325,6 +327,15 @@ function go(path: string) {
 	flex-direction: row;
 	align-items: center;
 	justify-content: center;
+}
+.pc-navback-title {
+	flex: 1;
+	text-align: center;
+	font-size: var(--font-md);
+	color: var(--color-text-main);
+	font-weight: bold;
+	overflow: hidden;
+	white-space: nowrap;
 }
 .pc-navback-holder {
 	width: 100%;

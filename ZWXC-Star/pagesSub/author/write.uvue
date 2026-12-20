@@ -1,5 +1,5 @@
 <template>
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="开始创作">
 <view :class="{ 'is-pc': isPc }" class="page-write uni-app-x-tokens">
 		<!-- 标题条（参考源 .sucai-title，黄底黑字） -->
 		<view class="sucai-title">

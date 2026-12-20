@@ -4,7 +4,7 @@
 	     数据口径：GET /orders?status=fulfilled&biz_type=resource（openapi.yaml），
 	     仅展示已履约的资源订单；金额 amount_cents 整数分。旧 findPurchasedList 的 unlock_type
 	     （paid/score/vip_unlock）与积分/会员额度解锁记录在新契约无对应字段，不在本页展示。 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="我购买的">
 <view :class="{ 'is-pc': isPc }" class="purchased uni-app-x-tokens">
 		<view class="purchased-block">
 			<view v-for="item in rows" :key="item.order_id" class="purchased-item">
