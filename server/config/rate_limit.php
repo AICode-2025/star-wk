@@ -44,6 +44,11 @@ return [
             'max'    => max(1, (int) env('RATE_LIMIT_ATTRIBUTION_BIND_MAX', 30)),
             'window' => max(1, (int) env('RATE_LIMIT_ATTRIBUTION_BIND_WINDOW', 60)),
         ],
+        // 管理端登录按 IP 限流（独立阈值，比 api_default 更严；防暴力破解前置拦截至 429/42901）
+        'admin_login' => [
+            'max'    => max(1, (int) env('RATE_LIMIT_ADMIN_LOGIN_MAX', 10)),
+            'window' => max(1, (int) env('RATE_LIMIT_ADMIN_LOGIN_WINDOW', 60)),
+        ],
         // 其余声明 429 的 C 端路由默认兜底作用域（按 IP+用户计数）
         'api_default' => [
             'max'    => max(1, (int) env('RATE_LIMIT_API_MAX', 120)),

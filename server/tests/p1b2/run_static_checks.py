@@ -100,8 +100,8 @@ check("getMembershipUnlocksAll" not in pay
       and "insertEntitlement($userId, 0, 'membership'" not in pay
       and "VipPlanDuration" in pay,
       "MEMBER-03：会员授予不写 resource_id=0、不按 unlocks_all 放宽，周期走 P0-10 模型")
-check(has_all(pay, ["'access_mode'", "'membership'", "'both'", "'published'"]),
-      "仅按 membership/both 会员专区资源逐条授予")
+check(has_all(pay, ["INSERT IGNORE INTO `entitlement`", "SELECT ?, `resource_id`, 'membership'", "`status` = 'published' AND `access_mode` IN ('membership', 'both')"]),
+      "仅按 membership/both 会员专区资源单条 INSERT IGNORE SELECT 批量授予")
 check("INSERT IGNORE INTO `entitlement`" in pay or "insert ignore into `entitlement`" in pay.lower(),
       "权益发放使用 INSERT IGNORE 幂等")
 check(has_all(pay, ["payment.notify", "AuditService", "write("]),

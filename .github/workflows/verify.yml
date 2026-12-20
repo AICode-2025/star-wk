@@ -25,7 +25,7 @@ env:
   # contract_only <= 35、matched >= 218。
   # 不再固定 route_operations / matched / contract_only 的精确基线：路由总数会随五域实现变化，
   # 精确值会变成每次都要手改的噪音。
-  CONTRACT_AUDIT_ROUTE_ONLY: "5"
+  CONTRACT_AUDIT_ROUTE_ONLY: "3"
   CONTRACT_AUDIT_CONTROLLER_MISSING: "0"
 
 jobs:
@@ -295,7 +295,7 @@ jobs:
           failed=0
           ran=""
           skipped=""
-          for t in tests/upload/upload_unit.php tests/auth/wechat_mini_mock_unit.php tests/upload/cos_callback_verify_unit.php tests/score/score_unit.php tests/startup/startup_guard_cli_unit.php; do
+          for t in tests/upload/upload_unit.php tests/auth/wechat_mini_mock_unit.php tests/upload/cos_callback_verify_unit.php tests/score/score_unit.php tests/startup/startup_guard_cli_unit.php tests/p1fix/health_demo_cleanup_unit.php tests/p1fix/db_timezone_unit.php tests/p2_report/rebate_amount_unit.php tests/auth/admin_login_rate_limit_unit.php tests/p1fix/order_idempotency_unit.php tests/entitlement/entitlement_no_duplicate_unit.php tests/db/report_indexes_unit.php; do
             if [ -f "$t" ]; then
               echo "=== RUN $t ==="
               if ! php "$t"; then failed=1; fi
