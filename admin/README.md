@@ -52,7 +52,7 @@ admin/
 
 - 统一响应类型：`ApiResponse<T> = { code: number; message: string; data: T; request_id: string }`，`code === 0` 为成功；分页 `PageQuery = { page?, page_size? }`，响应 `PageResult<T> = { list, total, page, page_size }`。
 - `src/api/http.ts`：基址由 `VITE_API_BASE` 提供（默认 `http://127.0.0.1:8899`，自动拼接 `/adminapi`）；默认 `credentials: 'include'`；写操作自动附带 `X-CSRF-Token`；401 清空用户 store 并跳转 `/login?redirect=...`。
-- 全部走真实 API；源码树不保留内存 mock 文件。
+- 默认走真实 API；`src/api/links.ts`、`src/api/import.ts` 仍为本地 Mock（后端接口待实现，已被外链巡检与导入页面引用，后续替换为 `request()`），其余接口走真实 API。
 - 敏感操作（改价、退款、提现、支付配置、批量下架等）二次确认并写审计；支付配置仅超管可编辑。
 
 ## 5. 设计令牌（D-023）

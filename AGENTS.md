@@ -17,14 +17,14 @@
 - **站点与通道**：素材/资源内容走 API 实时下发；CMS 内容走静态化；站点根归 H5（D-012）；新后端不建 PHP 模板前台站。
 - **契约优先**：C 端契约真源为仓库根 `openapi.yaml`，管理端契约真源为 `contracts/admin.yaml`（版本均以文件头 `info.version` 为准）；先改契约并递增版本，再实现后端与前端。
 - **旧工程边界**：`xcwk-server/` 只读；旧 `openapi.yaml`1.1.0（103 条）仅作语义参考基线；新工程代码只进 `server/`、`admin/`、`ZWXC-Star/`（C 端改造）与 `contracts/`。
-- **当前基线**：`main` 以 `git rev-parse origin/main` 为准；契约版本以 `openapi.yaml`、`contracts/admin.yaml` 文件头 `info.version` 为准（均为草案未冻结）；`server/database/migrations/` 为数据库结构唯一真源（表清单以迁移文件为准，另含 `schema_migrations` 系统表），`contracts/db/core-12.sql` 为派生结构快照（不参与建库）；阶段 0 技术验收「有条件通过」，阻塞 0 待决已由 D-018 全部决策，遗留待决见 `待决事项.md`。
+- **当前基线**：`main` 以 `git rev-parse origin/main` 为准；契约版本以 `openapi.yaml`、`contracts/admin.yaml` 文件头 `info.version` 为准（均为草案未冻结）；`server/database/migrations/` 为数据库结构唯一真源（表清单以迁移文件为准，另含 `schema_migrations` 系统表），`contracts/db/core-12.sql` 为只读的结构设计说明（不参与建库、不承诺与迁移逐字一致，注释可能与 `server/database/migrations/` 不同步）；阶段 0 技术验收「有条件通过」，阻塞 0 待决已由 D-018 全部决策，遗留待决见 `待决事项.md`。
 
 | 目录 / 文件 | 职责 | 写入权限 |
 |---|---|---|
 | `server/` | 新后端（PHP 8.2 + ThinkPHP 8.1.x 基线）；`app/api`C 端、`app/adminapi` 管理端（目标路径；当前代码目录仍为 `app/admin`，待迁移，见待决 P0-13）、`app/service` 领域服务、`app/model`、`app/job`、`app/middleware`、`config`、`database/migrations`、`public`、`tests` | 可写（稳定资产） |
 | `server/database/migrations/` | 新库 DDL、迁移脚本（幂等、登记 `schema_migrations`）；种子执行入口为 `php think db:seed`（`server/app/command/DbSeed.php`），说明见 `server/database/seeds/README.md` | 可写，必须幂等 |
 | `admin/` | 新管理后台 SPA（Vue 3 + Vite + TS + Pinia + Element Plus） | 可写（稳定资产） |
-| `contracts/` | 管理端契约目录；`contracts/admin.yaml` 为管理端接口契约真源；`contracts/db/core-12.sql` 为数据库结构快照（派生文档，不参与建库；结构以 `server/database/migrations/` 为唯一真源；文件名沿用） | 可写；变更先评审并递增版本 |
+| `contracts/` | 管理端契约目录；`contracts/admin.yaml` 为管理端接口契约真源；`contracts/db/core-12.sql` 为只读的结构设计说明（不参与建库、不承诺与迁移逐字一致，注释可能与迁移不同步；结构以 `server/database/migrations/` 为唯一真源；要建库请执行迁移而不是本文件；文件名沿用） | 可写；变更先评审并递增版本 |
 | `openapi.yaml` | C 端接口契约真源 | 可写；变更先评审并递增 `info.version` |
 | `ZWXC-Star/` | C 端 uni-app x 工程（一套代码多构建；保留布局与视觉风格） | 可写（稳定资产） |
 | `docs/` | 项目文档，固定 10 个一级分类，索引 `docs/README.md` | 可写 |
@@ -71,7 +71,7 @@
 ## 四、数据、资源与权益规则
 
 1. **资源模型**：单 `resource` 主表 + 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`；差异字段写 `extra JSON`；不建子类型扩展表。`storage_kind=hosted/link_only`，未授权资源强制 `link_only`。（`resource_channel` 去留见待决 CF-01；迁移 `0005` 已按 D-016 暂建该表，通道可见性按 `resource.extra.channels`+ `publish_task` 落地，待拍板后统一。）
-2. **核心表**：初始 12 张核心表已冻结（D-018 P0-01 A）；`server/database/migrations/` 为数据库结构唯一真源（表清单与数量以迁移文件为准，不含 `schema_migrations` 系统表），`contracts/db/core-12.sql` 为派生结构快照（文件名沿用，不参与建库），ERD 见 `docs/04-架构&技术设计文档/ERD-核心12表.md`；其余表按阶段增量评审。所有 schema 变更走 `server/database/migrations/` 并登记 `schema_migrations`。
+2. **核心表**：初始 12 张核心表已冻结（D-018 P0-01 A）；`server/database/migrations/` 为数据库结构唯一真源（表清单与数量以迁移文件为准，不含 `schema_migrations` 系统表），`contracts/db/core-12.sql` 为只读的结构设计说明（文件名沿用，不参与建库、不承诺与迁移逐字一致），ERD 见 `docs/04-架构&技术设计文档/ERD-核心12表.md`；其余表按阶段增量评审。所有 schema 变更走 `server/database/migrations/` 并登记 `schema_migrations`。
 3. **订单**：显式 `biz_type`（`resource/vip/score/topic`）；`order_no` 唯一，仅作展示，业务分派不得解析单号前缀。
 4. **权益**：订单、会员、后台补发都显式写 `entitlement`；唯一键 `(user_id,resource_id,source_type,source_id)`；访问判定为「免费 → 有效权益 → 拒绝」，不临时按会员等级现算；退款/下架写 `revoked` 保留记录，不物理删除。
 5. **开关**：`membership_unlocks_all` 默认关；开启只影响新授予，不回收已购；变更写 `setting_version` 与审计。
@@ -117,7 +117,7 @@
 
 ### 5.6 迁移与种子规则
 
-1. DDL 唯一真源为 `server/database/migrations/`（变更先评审，按编号顺序执行并登记 `schema_migrations`）；`contracts/db/core-12.sql` 为派生结构快照、不参与建库（结构漂移检查：`php server/tests/db/check_ddl_drift.php`，忽略注释）；种子执行入口为 `php think db:seed`（`server/app/command/DbSeed.php`，说明见 `server/database/seeds/README.md`）；脚本必须幂等（`CREATE TABLE IF NOT EXISTS`、`INSERT IGNORE`、条件更新等），可重复执行。
+1. DDL 唯一真源为 `server/database/migrations/`（变更先评审，按编号顺序执行并登记 `schema_migrations`）；`contracts/db/core-12.sql` 为只读的结构设计说明、不参与建库、不承诺与迁移逐字一致（结构漂移检查：`php server/tests/db/check_ddl_drift.php`，忽略注释）；种子执行入口为 `php think db:seed`（`server/app/command/DbSeed.php`，说明见 `server/database/seeds/README.md`）；脚本必须幂等（`CREATE TABLE IF NOT EXISTS`、`INSERT IGNORE`、条件更新等），可重复执行。
 2. 自动流程禁止 `DROP`、`TRUNCATE`；删表/删列走 ADR 与人工审批；破坏性变更分两次发布（先兼容新增，再清理旧结构）。
 3. 迁移前备份；预发先演练；失败立即停止并恢复到迁移前快照。迁移与发布解耦：先迁移、后的代码；新库为空库 + 种子。
 4. 种子数据必须可一键重建、可重复执行；无历史数据迁移，不向旧库 `bxb` 写入。
@@ -231,4 +231,4 @@
 
 ## 十一、给 AI 的一句话指令（可直接粘贴）
 
-> 在本项目（星辰微库，工作目录即仓库根）开发时：品牌只用「星辰微库」；新后端在 `server/`（PHP 8.2 + ThinkPHP 8.1.x，POC 不通过回退 6.1.x；旧 `xcwk-server/` 只读不改），管理后台在 `admin/`（Vue 3 + Element Plus），C 端 `ZWXC-Star/`（uni-app x 蒸汽模式 + uni-ui-x + TS + Pinia）；契约优先，C 端 `openapi.yaml`、管理端 `contracts/admin.yaml`，统一响应 `{code,message,data,request_id}`、分页 `page/page_size`、接口金额整数分、库表 `decimal(10,2)`；新表不带 `app_id`，单应用单租户，初始核心 12 张表已冻结（`server/database/migrations/` 为结构唯一真源，`core-12.sql` 为派生结构快照），单 `resource`+ 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`，订单显式 `biz_type`，`membership_unlocks_all` 默认关且只影响新授予；支付微信 API v3 + 支付宝分期（1B 小程序微信 JSAPI；阶段 2 H5 微信 + 支付宝 WAP；阶段 3 App 微信 + 支付宝），退款先人工，iOS 小程序隐藏购买入口、Android 首发正常；登录只用微信、不做独立注册；COS 私有桶 + CDN、应用机只存 key、签名 URL 下载；搜索先用 MySQL 全文；信息差不设过期；源码支持压缩包 + 仓库链接；得到大脑只读导入；迁移放 `server/database/migrations/`、种子走 `php think db:seed`，均幂等并登记 `schema_migrations`、新库空库 + 种子、无历史迁移；临时产物一律进 `.tmp/<任务名>/`，不碰只读区；不擅自部署、不推送生产；复杂改动先计划、先列影响面、先验证一个再批量；收尾分列「本次清理」与「本次保留」路径。
+> 在本项目（星辰微库，工作目录即仓库根）开发时：品牌只用「星辰微库」；新后端在 `server/`（PHP 8.2 + ThinkPHP 8.1.x，POC 不通过回退 6.1.x；旧 `xcwk-server/` 只读不改），管理后台在 `admin/`（Vue 3 + Element Plus），C 端 `ZWXC-Star/`（uni-app x 蒸汽模式 + uni-ui-x + TS + Pinia）；契约优先，C 端 `openapi.yaml`、管理端 `contracts/admin.yaml`，统一响应 `{code,message,data,request_id}`、分页 `page/page_size`、接口金额整数分、库表 `decimal(10,2)`；新表不带 `app_id`，单应用单租户，初始核心 12 张表已冻结（`server/database/migrations/` 为结构唯一真源，`core-12.sql` 为只读的结构设计说明），单 `resource`+ 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`，订单显式 `biz_type`，`membership_unlocks_all` 默认关且只影响新授予；支付微信 API v3 + 支付宝分期（1B 小程序微信 JSAPI；阶段 2 H5 微信 + 支付宝 WAP；阶段 3 App 微信 + 支付宝），退款先人工，iOS 小程序隐藏购买入口、Android 首发正常；登录只用微信、不做独立注册；COS 私有桶 + CDN、应用机只存 key、签名 URL 下载；搜索先用 MySQL 全文；信息差不设过期；源码支持压缩包 + 仓库链接；得到大脑只读导入；迁移放 `server/database/migrations/`、种子走 `php think db:seed`，均幂等并登记 `schema_migrations`、新库空库 + 种子、无历史迁移；临时产物一律进 `.tmp/<任务名>/`，不碰只读区；不擅自部署、不推送生产；复杂改动先计划、先列影响面、先验证一个再批量；收尾分列「本次清理」与「本次保留」路径。

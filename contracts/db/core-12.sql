@@ -1,5 +1,6 @@
--- 星辰微库新项目 · 数据库结构快照（文件名沿用 core-12.sql；初始核心 12 张表 + 后续增量，当前共 31 张表）
--- 本文件为派生结构快照/设计说明，不参与建库；结构与 `server/database/migrations/` 不一致时，以 migrations 为唯一真源。
+-- 星辰微库新项目 · 数据库只读结构设计说明（文件名沿用 core-12.sql；初始核心 12 张表 + 后续增量，当前共 31 张表）
+-- 本文件为只读的结构设计说明，不参与建库、不承诺与 `server/database/migrations/` 逐字一致；结构与注释以 `server/database/migrations/` 为唯一真源，注释可能与迁移不同步。
+-- 要建库请执行 `server/database/migrations/` 下的迁移（`cd server && php think db:migrate`），不要执行本文件。
 -- 依据：docs/01-项目规划文档/星辰微库新项目规划.md §6、§9
 --       docs/04-架构&技术设计文档/总体架构与数据模型.md §4
 --       docs/05-开发文档/开发规范与接口约定.md §2.4、§2.5、§9

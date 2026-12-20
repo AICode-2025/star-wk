@@ -56,7 +56,7 @@ npm run build              # 产物 admin/dist/（不入库）
 npm run preview
 ```
 
-默认请求真实 `/adminapi`（基址由 `VITE_API_BASE` 配置）；源码树不保留内存 mock。环境变量见 `admin/.env.example`，说明见 [`admin/README.md`](admin/README.md)。
+默认请求真实 `/adminapi`（基址由 `VITE_API_BASE` 配置）；`admin/src/api/links.ts`、`admin/src/api/import.ts` 仍为本地 Mock（后端接口待实现，已被外链巡检与导入页面引用，后续替换为 `request()`），其余接口走真实 API。环境变量见 `admin/.env.example`，说明见 [`admin/README.md`](admin/README.md)。
 
 ### C 端（`ZWXC-Star/`）
 
