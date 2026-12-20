@@ -18,9 +18,9 @@
 ### 1.1 目标
 
 1. 按已确认视觉稿重做 `admin/` 的视觉令牌、公共样式与主布局外壳。
-2. 侧边栏由 12 个平铺模块改为 4 个分组（工作台 / 内容运营 / 交易与会员 / 系统），路由路径与权限码保持不变。
+2. 侧边栏由 12 个平铺模块改为分组导航（2026-12-17 改版设计为 4 个分组：工作台 / 内容运营 / 交易与会员 / 系统；2026-12-20 盘点现状为 9 个一级菜单：工作台 / 素材中心 / 资讯中心 / 会员中心 / 交易结算 / 发布渠道 / 合规巡检 / 数据报表 / 系统设置），路由路径与权限码保持不变。
 3. 补齐占位页并按新视觉统一工作台、报表页；工作台接入已有报表契约（`/reports/overview`、`/reports/trends`）。
-4. 存量 31 个视图通过「保留 CSS 变量名与类名、只改令牌值」实现零模板改动换肤，逐页回归验证。
+4. 存量视图通过「保留 CSS 变量名与类名、只改令牌值」实现零模板改动换肤，逐页回归验证（2026-12-17 改版时存量 31 个视图；2026-12-20 盘点 `admin/src/views/**/*.vue` 共 58 个）。
 
 ### 1.2 明确不做
 
@@ -35,17 +35,17 @@
 
 ---
 
-## 2. 现状基线（2026-12-17 实测）
+## 2. 现状基线（2026-12-17 实测；2026-12-20 盘点校正）
 
 | 项 | 事实 |
 |---|---|
-| 视图规模 | 31 个 `.vue` 视图，约 14,806 行，33 个 `<style>` 块（均为 scoped） |
+| 视图规模 | 2026-12-17 实测：31 个 `.vue` 视图，约 14,806 行，33 个 `<style>` 块（均为 scoped）。**2026-12-20 盘点校正（基线以 `git rev-parse origin/main` 为准）**：`admin/src/views/**/*.vue` 共 **58** 个（含 2 个面板组件），`admin/src/router/modules.ts` 为 **9** 个一级菜单；`admin/src/router/index.ts` 直接引用 47 个 `.vue`，未被路由直接引用 11 个（其中 2 个面板组件由 `ImportConvertView.vue` 引用、页面级 9 个） |
 | 硬编码颜色 | 视图内 hex 仅 10 处（`ReportsView.vue` 5、`ImportDetailView.vue` 3、`ImportCreateView.vue` 2） |
 | 令牌引用 | 视图引用约 50 个变量名：`--bg --panel --panel-2 --line --line-2 --text --text-2 --muted --ink --accent --blue-soft --green/-soft --amber/-soft --red/-soft --violet/-soft --space-1..8 --font-size-* --font-weight-* --radius* --font --mono` 等 |
 | 令牌缺口 | 视图引用了当前 `tokens.css` 未定义的 `--font-mono`、`--font-size-lg`（依赖 fallback） |
-| 公共类 | `page.css` 提供 `.page .page-head .page-title .page-actions .card .card-head .card-body .toolbar .pager .tab-nav .tab-link` 等，被 31 个视图共用 |
+| 公共类 | `page.css` 提供 `.page .page-head .page-title .page-actions .card .card-head .card-body .toolbar .pager .tab-nav .tab-link` 等，被存量视图共用（2026-12-17 为 31 个；2026-12-20 盘点 `admin/src/views/**/*.vue` 共 58 个） |
 | 布局 | `MainLayout.vue` 仅被 `router/index.ts` 引用；`stores/app.ts` 已有 `sidebarCollapsed / toggleSidebar` 但布局未接入（MainLayout 自持状态） |
-| 路由 | `router/modules.ts` 12 个模块含 `path/name/title/icon/features/permission/component`；`router/index.ts` 已有 members / trade / system / content 父子结构与权限守卫 |
+| 路由 | 2026-12-17 时为 `router/modules.ts` 12 个模块；**2026-12-20 盘点校正**：`router/modules.ts` 为 9 个一级菜单，字段含 `path/name/title/icon/features/permission`（`children` 为二级菜单）；`router/index.ts` 已有 members / trade / system 父子结构与权限守卫 |
 | 占位页 | `DashboardView`、`PublishView`、`FinanceView`、`CopyrightView`、`IntegrationsView`、`ResourcesView`（模块壳）共 6 个仍为 `ModulePlaceholder` |
 | 契约 | `contracts/admin.yaml` `0.6.0-stage3` 已有 `/reports/overview`、`/reports/trends`、`/reports/daily`、`/reports/export`、`/withdrawals*`、`/takedown-requests*` 等 |
 | 依赖 | vue 3.5.13 / vite 6.0.7 / typescript 5.7.2 strict / pinia 2.3.0 / element-plus 2.9.5（`main.ts` 全量引入）/ vue-router 4.5.0；无 echarts |
@@ -104,6 +104,8 @@
 
 ### 3.4 菜单分组（数据来自 `router/modules.ts` 新增 `group` 字段）
 
+> 2026-12-20 盘点：现行 `admin/src/router/modules.ts` 为 9 个一级菜单（工作台 / 素材中心 / 资讯中心 / 会员中心 / 交易结算 / 发布渠道 / 合规巡检 / 数据报表 / 系统设置），无 `group` 字段；下表为 2026-12-17 改版设计记录，现行菜单以代码为准。
+
 | 分组 | 模块（path 不变） |
 |---|---|
 | （无分组） | `/dashboard` 工作台 |
@@ -155,7 +157,7 @@
 | 编号 | 验收项 | 验证方式 | 核验结果 |
 |---|---|---|---|
 | AC-09 | 登录 / 退出 / 401 跳转 | 手工走通，行为与改版前一致 | **通过（2026-12-17 浏览器实测）**：admin 登录进入工作台；退出后回 `/login` 且页签缓存清空；未登录访问 `/dashboard` 跳 `/login?redirect=/dashboard`，登录后回跳原页；会话失效后触发接口 401 自动清会话并跳 `/login?redirect=/resources` |
-| AC-10 | 菜单权限过滤一致 | 用不同权限账号验证菜单显隐，与改版前一致 | **部分通过（2026-12-17）**：超管账号实测 4 分组 13 入口 + 二级菜单全部显示、`/copyright` 可见、菜单搜索均按权限过滤；受限角色账号运行态未测（本地库存在「内容编辑」账号但无凭据），静态核对 `visibleModules/visibleSubs/路由守卫/MenuSearch` 均走 `hasPermission` |
+| AC-10 | 菜单权限过滤一致 | 用不同权限账号验证菜单显隐，与改版前一致 | **部分通过（2026-12-17）**：超管账号实测 4 分组 13 入口 + 二级菜单全部显示、`/copyright` 可见、菜单搜索均按权限过滤；受限角色账号运行态未测（本地库存在「内容编辑」账号但无凭据），静态核对 `visibleModules/visibleSubs/路由守卫/MenuSearch` 均走 `hasPermission`。**2026-12-20 盘点校正**：现状为 9 个一级菜单 / 58 个 `.vue` 视图（详见 §2） |
 | AC-11 | 资源列表 | 筛选、分页、勾选、批量改价弹窗、查看抽屉、发布、下架、新建均正常 | **通过（2026-12-17）**：筛选「验证-99」+ 查询后 1 条、重置回 6 条；勾选行后「批量改价（1）」弹窗正常；详情实际为独立详情页 `/resources/5`（标题「资源详情 #5」）而非抽屉；新建资源页 `/resources/new` 正常；下架二次确认弹窗、发布弹窗均正常（取消未提交）。分页仅 1 页（6 条）未实际翻页 |
 | AC-12 | 订单 / 对账 / 会员 / 系统 / 支付配置 / 审计 / 导入 / 外链 / 发布任务 | 每页打开并完成一次主要操作 | **通过（2026-12-17，打开级）**：订单管理、对账差异、权益管理、VIP 套餐管理、会员设置、管理员管理、角色权限、支付配置、审计日志、导入、集成、外链巡检、发布、资金（提现申请+分润明细）、版权、报表均加载无报错（仅只读打开，未逐页提交写操作）。注：首次实测资金/版权 500 系本地库 `bxb_v2_verify` 缺 0014/0016 表，已执行 `php think db:migrate` 补齐 4 个迁移后复测通过 |
 | AC-13 | 二级 tab 跳转 | 会员、交易、系统、内容、资源模块内 tab 正常 | **通过（2026-12-17）**：侧栏「系统」展开二级子菜单并进入管理员管理；会员页内「权益管理 / VIP 套餐 / 会员设置」tab 切换正常；交易/对账、资源/内容等通过侧栏或菜单搜索跳转页签正确高亮 |
@@ -195,7 +197,7 @@
 
 ## 6. 注意事项与风险
 
-1. **变量名与类名是隐式契约**：`tokens.css` 只允许改值或新增，不允许删除/改名；`page.css` 类名同样保留。违者会导致存量 31 页局部样式崩溃。
+1. **变量名与类名是隐式契约**：`tokens.css` 只允许改值或新增，不允许删除/改名；`page.css` 类名同样保留。违者会导致存量页局部样式崩溃（2026-12-17 改版时存量 31 页；2026-12-20 盘点 `admin/src/views/**/*.vue` 共 58 个）。
 2. **缺省别名**：补齐 `--font-mono`、`--font-size-lg`，避免视图 fallback 行为不一致。
 3. **`--el-*` 映射**：Element Plus 全量引入不变，主色/成功/警告/危险/信息变量全部改指新令牌，确保弹窗、表格、分页、标签同色系。
 4. **新增依赖**：`echarts` 需用户明确同意后加入；按需引入并路由懒加载，避免首屏包体明显增大；禁止引入第三方图表封装库。
@@ -233,3 +235,4 @@
 | 2026-12-17 | v0.4 | 按 Q-05~Q-07 完成全部实施并回填 AC-01~AC-29：阶段 1 令牌/样式、阶段 2 外壳与分组导航、阶段 3 StatCard/ChartCard/工作台、阶段 4 资金页/版权页（新增 withdrawals/rebates/copyright API 与类型）、D-5 残留清理；`npm ci`/ `type-check`/ `build` 通过，主包 +0.4% |
 | 2026-12-17 | v0.5 | 追加借鉴批次（开源模板未落实项 1~5）：多页签 + keep-alive 缓存（`stores/tabs.ts`、`router/index.ts`afterEach 登记、`MainLayout.vue` 页签栏/右键菜单/关闭其他与全部/按页签刷新）、⌘K 菜单搜索面板（`components/MenuSearch.vue`，仅检索本地菜单不查业务数据）、路由顶部进度条 + 页面切换过渡（`stores/app.ts` `routePhase`）、顶栏刷新当前页/全屏按钮、`vite.config.ts` `manualChunks` 分包（main 1,103→37.52 kB，element-plus 945.75 kB / gzip 304.49 kB 独立缓存，echarts 537.60 kB 仅随工作台/报表懒加载；`chunkSizeWarningLimit: 1200`）；未新增依赖 |
 | 2026-12-17 | v0.6 | 浏览器实测验收 AC-09~AC-13、AC-18、AC-19、AC-22（结果已回填第 5 节）；实测修复 `MenuSearch.vue` 子页面被同模块功能词误命中问题（功能词仅挂模块入口）；本地验证库 `bxb_v2_verify` 缺失 0014/0016 等表导致资金/版权 500，已执行 `php think db:migrate` 补齐 4 个迁移后复测通过；AC-10 受限账号运行态因无凭据未测；验收留痕报告见 `docs/06-测试&验证标准文档/管理后台UI改版验收报告-20261217.md` |
+| 2026-12-20 | v0.7 | 按 2026-12-20 盘点校正菜单/视图计数：`admin/src/router/modules.ts` 9 个一级菜单，`admin/src/views/**/*.vue` 58 个（含 2 个面板组件），`router/index.ts` 直接引用 47 个 `.vue`，未被路由直接引用 11 个（面板组件 2 个、页面级 9 个）；历史 4 分组 / 31 视图标注为 2026-12-17 改版基线 |
