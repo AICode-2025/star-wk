@@ -246,3 +246,26 @@
 ## 十一、给 AI 的一句话指令（可直接粘贴）
 
 > 在本项目（星辰微库，工作目录即仓库根）开发时：品牌只用「星辰微库」；新后端在 `server/`（PHP 8.2 + ThinkPHP 8.1.x，POC 不通过回退 6.1.x；旧 `xcwk-server/` 只读不改），管理后台在 `admin/`（Vue 3 + Element Plus），C 端 `ZWXC-Star/`（uni-app x 蒸汽模式 + uni-ui-x + TS + Pinia）；契约优先，C 端 `openapi.yaml`、管理端 `contracts/admin.yaml`，统一响应 `{code,message,data,request_id}`、分页 `page/page_size`、接口金额整数分、库表 `decimal(10,2)`；新表不带 `app_id`，单应用单租户，初始核心 12 张表已冻结（`server/database/migrations/` 为结构唯一真源，`core-12.sql` 为只读的结构设计说明），单 `resource`+ 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`，订单显式 `biz_type`，`membership_unlocks_all` 默认关且只影响新授予；支付微信 API v3 + 支付宝分期（1B 小程序微信 JSAPI；阶段 2 H5 微信 + 支付宝 WAP；阶段 3 App 微信 + 支付宝），退款先人工，iOS 小程序隐藏购买入口、Android 首发正常；登录只用微信、不做独立注册；COS 私有桶 + CDN、应用机只存 key、签名 URL 下载；搜索先用 MySQL 全文；信息差不设过期；源码支持压缩包 + 仓库链接；得到大脑只读导入；迁移放 `server/database/migrations/`、种子走 `php think db:seed`，均幂等并登记 `schema_migrations`、新库空库 + 种子、无历史迁移；临时产物一律进 `.tmp/<任务名>/`，不碰只读区；不擅自部署、不推送生产；复杂改动先计划、先列影响面、先验证一个再批量；工程秩序按 D-044（远端核对前置、报告三段式、复核门、不写死 SHA 与数字）；业务数值一律配置化、默认留空、未配置返回 `null` 且不生成积分/资金流水、缺参数返回 `422/42218`（D-047）；收尾分列「本次清理」与「本次保留」路径。
+
+---
+
+## 十二、踩坑清单（强制）
+
+> 摘要（每条一行；触发条件、现象、根因 `文件:行号`、正确做法与出处详见 `docs/02-进度&过程管理文档/踩坑记录.md`）：
+
+- **K-01** `.env` 注释一律用 `;`，`#` 行会致 ThinkPHP `parse_ini_file(INI_SCANNER_RAW)` 整份配置失效。
+- **K-02** COS PUT 预签名 `$putArgs` 必须补 `'Body' => ''`，否则 `cos-sdk-v5` 抛 `InvalidArgumentException`。
+- **K-03** 捕获 `\Throwable` 对外可统一文案，但日志必须带底层异常类型与消息。
+- **K-04** 契约「非法值静默忽略」的请求字段不得加 `pattern`，格式约束只放响应 schema。
+- **K-05** 大小写敏感的不透明 token 列必须显式 `ascii_bin`（或 `utf8mb4_bin`），禁用默认 `_ci`。
+- **K-06** 契约/路由对账 CI 必须断言具体基线数字（当前 220/215/38/5/0），不能看退出码。
+- **K-07** 交付前先把当前 `origin/main` 合入分支并解冲突，避免 PR 冲突导致 `pull_request` 工作流不触发。
+- **K-08** 浅克隆下取 bundle / 判断祖先前必须先执行 `git fetch --unshallow origin`。
+- **K-09** 越界检查需用 `git -c core.quotepath=false`（或 `-z`），避免中文路径转义被误判越界。
+- **K-10** PR 已被自动合并后先查 `gh pr view <n> --json state,mergeCommit`，`MERGED` 改补评论，不重试 `gh pr close`。
+- **K-11** 迁移幂等第二次执行必须无 `[apply]`、无 `[fail]` 且输出 `applied=0`，只跑一次不算验证。
+- **K-12** 单测脚本不存在时不许造，CI 只接仓库真实用例，缺失项写明「未覆盖」。
+
+1. **新坑当天登记（元规则）**：**任何任务遇到新的坑（含配置、构建、CI、契约、迁移、Git 流程），必须在当次任务内追加一条 K 编号记录到 `docs/02-进度&过程管理文档/踩坑记录.md`，附触发条件与 `文件:行号` 依据；只修不记视为未完成。**
+2. **只增不删**：K 编号连续递增；已不成立的坑不删除，标注「已修复，保留供追溯」并给出依据。
+3. **摘要同步**：新增或修订 K 条目时同批更新本节摘要，保持与台账一致。
