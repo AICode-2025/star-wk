@@ -595,9 +595,14 @@ class UploadService
             throw new BusinessException(500, 50000, '对象存储配置不完整');
         }
 
-        $signedHeaders = [];
+        $putArgs = [
+            'Bucket'      => $bucket,
+            'Key'         => $storageKey,
+            'ContentType' => $contentType,
+        ];
         if ($checksum !== null && $checksum !== '') {
-            $signedHeaders['x-cos-meta-sha256'] = $checksum;
+            // SDK v2.6.17 的 getPresignedUrl 仅 3 个参数；Metadata 由 SDK 转成 x-cos-meta-sha256 并纳入签名
+            $putArgs['Metadata'] = ['sha256' => $checksum];
         }
 
         try {
@@ -610,11 +615,11 @@ class UploadService
                 'timeout'     => 10,
                 'timezone'    => 'Asia/Shanghai',
             ]);
-            $uri = $client->getPresignedUrl('PutObject', [
-                'Bucket'      => $bucket,
-                'Key'         => $storageKey,
-                'ContentType' => $contentType,
-            ], '+' . max(1, $expireSeconds) . ' seconds', $signedHeaders);
+            $uri = $client->getPresignedUrl(
+                'PutObject',
+                $putArgs,
+                '+' . max(1, $expireSeconds) . ' seconds'
+            );
 
             return (string) $uri;
         } catch (BusinessException $e) {
