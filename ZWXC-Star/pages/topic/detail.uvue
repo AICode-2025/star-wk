@@ -140,13 +140,14 @@
 	import WaterfallList from '../../components/waterfall-list/waterfall-list.uvue'
 	import DocList from '../../components/doc-list/doc-list.uvue'
 
-	import { findTopic, findTopicSucaiList } from '../../api/sucaiTopic'
+	import { getTopic, listTopicItems } from '../../api/sucaiTopic'
 	import { getTopicOrderStatus, wechatPayTopic, createTopicScoreOrder } from '../../api/topicOrder'
 	import { addViewLog } from '../../api/viewLog'
 	import { useUserStore } from '../../stores/user'
 	import { useThemeStore, assetUrl } from '../../stores/theme'
 	import { pay, toPayParams } from '../../platform/pay'
-	import type { TopicItem, SucaiItem } from '../../types/models'
+	import type { SucaiItem } from '../../types/models'
+	import type { TopicDetail, TopicItem as TopicApiItem } from '../../types/topic'
 
 	const userStore = useUserStore()
 	const theme = useThemeStore()
@@ -154,7 +155,7 @@
 
 	const LIMIT = 8
 
-	const topic = ref<TopicItem | null>(null)
+	const topic = ref<TopicDetail | null>(null)
 	const topicSucaiList = ref<SucaiItem[]>([])
 	const page = ref<number>(1)
 	const total = ref<number>(0)
@@ -180,34 +181,27 @@
 
 	/* ------------------------------ 专题信息 ------------------------------ */
 	const background = computed<string>(() => {
-		const t = topic.value as Record<string, unknown> | null
+		const t = topic.value
 		if (!t) return ''
-		return assetUrl(String(t.sucai_topic_cover || t.cover || ''))
+		return assetUrl(String(t.cover_url || ''))
 	})
 	const topicTitle = computed<string>(() => {
-		const t = topic.value as Record<string, unknown> | null
+		const t = topic.value
 		if (!t) return ''
-		return String(t.sucai_topic_title || t.title || '')
+		return String(t.title || '')
 	})
 	const topicDesc = computed<string>(() => {
-		const t = topic.value as Record<string, unknown> | null
+		const t = topic.value
 		if (!t) return ''
-		return String(t.sucai_topic_desc || t.desc || '')
+		return String(t.summary || t.subtitle || '')
 	})
-	const topicPrice = computed<number>(() => {
-		const t = topic.value as Record<string, unknown> | null
-		if (!t) return 0
-		return Number(t.sucai_topic_price || 0) || 0
-	})
-	const topicScore = computed<number>(() => {
-		const t = topic.value as Record<string, unknown> | null
-		if (!t) return 0
-		return Number(t.sucai_topic_score || 0) || 0
-	})
+	/** 公开专题接口首版免费聚合，不返回付费/订单/权益字段，付费区按无价格隐藏 */
+	const topicPrice = computed<number>(() => 0)
+	const topicScore = computed<number>(() => 0)
 	const orderCount = computed<number>(() => {
-		const t = topic.value as Record<string, unknown> | null
+		const t = topic.value
 		if (!t) return 0
-		return Number(t.topicorder_count || t.sucai_count || 0) || 0
+		return Number(t.item_count || 0) || 0
 	})
 	/** topic-avatar 整行只在「有价格」时渲染（规格 §5.2） */
 	const hasPrice = computed<boolean>(() => topicPrice.value !== 0 || topicScore.value > 0)
@@ -222,20 +216,70 @@
 
 	/* ------------------------------ 加载 ------------------------------ */
 	function loadTopic(): void {
-		findTopic(topicId.value).then((res) => {
+		getTopic(topicId.value, { toastError: false }).then((res) => {
 			topic.value = res
-		}).catch(() => {})
+		}).catch(() => {
+			topic.value = null
+		})
+	}
+
+	/** 把开放接口 TopicItem 适配为现有列表模板消费的 SucaiItem 视图模型 */
+	function mapTopicItem(raw: TopicApiItem): SucaiItem | null {
+		if (raw.content_type === 'resource') {
+			const res = raw.resource
+			if (!res) return null
+			const typeId = res.type === 'audio' ? 3 : (res.type === 'document' ? 4 : 1)
+			return {
+				sucai_id: Number(res.resource_id || 0),
+				user_id: 0,
+				title: String(res.title || ''),
+				sucai_content: String(res.summary || res.subtitle || res.title || ''),
+				sucai_images: res.cover_url ? [{ url: String(res.cover_url), name: '' }] : [],
+				sucai_cover: String(res.cover_url || ''),
+				sucai_type_id: typeId,
+				sucai_type_name: String(res.type || ''),
+				sucai_price: res.is_paid && res.price_cents ? Number(res.price_cents) / 100 : 0,
+				sucai_score: 0,
+				is_top: 0,
+				detail_url: '/pages/sucai/detail?id=' + encodeURIComponent(String(res.resource_id))
+			}
+		}
+		if (raw.content_type === 'article' || raw.content_type === 'weekly') {
+			const art = raw.article
+			if (!art) return null
+			const isWeekly = raw.content_type === 'weekly'
+			return {
+				sucai_id: Number(art.article_id || 0),
+				user_id: 0,
+				title: String(art.title || ''),
+				sucai_content: String(art.summary || art.title || ''),
+				sucai_images: art.cover_url ? [{ url: String(art.cover_url), name: '' }] : [],
+				sucai_cover: String(art.cover_url || ''),
+				sucai_type_id: 1,
+				sucai_type_name: isWeekly ? '周报' : '资讯',
+				sucai_price: 0,
+				sucai_score: 0,
+				is_top: 0,
+				detail_url: '/pages/article/detail?id=' + encodeURIComponent(String(art.article_id)) + (isWeekly ? '&type=weekly' : '')
+			}
+		}
+		return null
 	}
 
 	function loadList(): void {
 		if (loadStatus.value !== 'loadmore' && page.value !== 1) return
 		loadStatus.value = 'loading'
-		findTopicSucaiList({ sucai_topic_id: topicId.value, page: page.value, limit: LIMIT }).then((r) => {
-			const rows = r.data || []
+		listTopicItems(topicId.value, { page: page.value, page_size: LIMIT }, { toastError: false }).then((r) => {
+			const rows: SucaiItem[] = []
+			const list = r.list || []
+			for (let i = 0; i < list.length; i++) {
+				const mapped = mapTopicItem(list[i])
+				if (mapped !== null) rows.push(mapped)
+			}
 			total.value = Number(r.total || 0)
 			if (page.value === 1) topicSucaiList.value = rows
 			else topicSucaiList.value = topicSucaiList.value.concat(rows)
-			if (topicSucaiList.value.length >= total.value) {
+			if (list.length < LIMIT || topicSucaiList.value.length >= total.value) {
 				loadStatus.value = 'nomore'
 			} else {
 				loadStatus.value = 'loadmore'

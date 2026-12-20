@@ -3,7 +3,7 @@
 	     结构：u-form（labelPosition=left / labelWidth=120）内 7 个 form-item
 	           （登录名 / 登录密码 / 重复密码 / 昵称 / 头像 / 个人主页顶图 / 个性签名，前 6 行有底边线）
 	           → 保存个人资料按钮（#1a7f62 直角）→ 3 个删除确认弹窗 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="个人资料">
 <view :class="{ 'is-pc': isPc }" class="profile-page">
 		<view class="form">
 			<!-- ① 登录名（下方灰色提示，参考源 u--input 后 view） -->

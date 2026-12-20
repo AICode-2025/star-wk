@@ -104,6 +104,8 @@ export interface SucaiItem {
 	createtime?: number
 	/** 会员折扣价（参考源按 pay_rate 现算 vip_price） */
 	vip_price?: string | number
+	/** 列表卡片跳转目标（专题关联内容混排资源/资讯时由页面适配层给出；缺省仍走素材详情） */
+	detail_url?: string
 }
 
 /** 社群：字段以 SocialGroup.php:58-69 的 mapGroup 为准；

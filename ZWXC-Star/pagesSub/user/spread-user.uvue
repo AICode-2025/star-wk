@@ -1,7 +1,7 @@
 <template>
 	<!-- 我的推广用户：1:1 复刻参考源 pages/my/spreadUser.wxml(58) + spreadUser.wxss(69) + spreadUser.js
 	     结构：u-alert 说明条 → u-subsection 直推/被动 → 空态 300px 或列表(头像 50 + 昵称 16px + 时间 12px) → u-loadmore -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="我的用户">
 <view :class="{ 'is-pc': isPc }" class="page-spread-user uni-app-x-tokens">
 		<view v-if="alertVisible" class="alert">
 			<view class="alert__content">

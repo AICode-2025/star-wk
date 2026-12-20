@@ -2,7 +2,7 @@
 	<!-- 推广收入：1:1 复刻参考源 pages/my/spreadMoney.wxml(64) + spreadMoney.wxss + spreadMoney.js
 	     结构：u-alert 说明条 → u-subsection 直推/被动（文案带累计收入）→ 空态 300px 或列表
 	           （头像 50 + 昵称 16px + 分润项 14px + 金额 20px #ffab23 + 时间 12px）→ u-loadmore -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="推广收入">
 <view :class="{ 'is-pc': isPc }" class="page-spread-money uni-app-x-tokens">
 		<view v-if="alertVisible" class="alert">
 			<view class="alert__content">

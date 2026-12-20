@@ -2,7 +2,7 @@
 	<!-- 创作中心：等价参考源 pages/author/authorCenter.wxml（101 行）+ authorCenter.wxss（108 行）
 	     结构：120px 主题背景（头像/昵称/认证胶囊）→ 数据看板卡（付费订单·创作收入·两枚按钮）
 	           → 创作收入卡（累计笔数 + 明细行 + 空态/加载更多）→ 收入说明弹窗 → 创作类型底部面板 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="创作中心">
 <view :class="{ 'is-pc': isPc }" class="page-author uni-app-x-tokens">
 		<view class="top-block" :style="topBlockStyle">
 			<view class="avatar">

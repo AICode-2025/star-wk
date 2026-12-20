@@ -2,7 +2,7 @@
 
 		
 
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" :nav-title="navTitle">
 <view :class="{ 'is-pc': isPc }" class="page webview uni-app-x-tokens">
 		<web-view :src="url"></web-view>
 
@@ -15,12 +15,16 @@
 
 	import { ref } from 'vue'
 	const url = ref<string>('')
+	const navTitle = ref<string>('网页')
 	onLoad((opts) => {
 		// 参考源 pages/common/webview.js：decodeURIComponent(url)，无 http 前缀则补 http://，并 setNavigationBarTitle(title)
 		const o = (opts || {}) as Record<string, string>
 		const raw = decodeURIComponent(String(o.url || ''))
 		url.value = raw.indexOf('http') < 0 ? ('http://' + raw) : raw
-		if (o.title) uni.setNavigationBarTitle({ title: o.title })
+		if (o.title) {
+			navTitle.value = o.title
+			uni.setNavigationBarTitle({ title: o.title })
+		}
 	})
 </script>
 <style>

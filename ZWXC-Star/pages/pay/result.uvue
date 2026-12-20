@@ -2,7 +2,7 @@
 	<!-- 支付结果页：参考源无独立结果页，按整体设计语言自建
 	     数据口径：GET /orders/{order_id}/status 轻量轮询 + GET /orders/{order_id} 订单详情
 	     （openapi.yaml；状态按 OrderStatus 枚举，金额 amount_cents 整数分） -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="支付结果">
 <view :class="{ 'is-pc': isPc }" class="page pay-page uni-app-x-tokens">
 		<view class="result">
 			<text class="icon" :class="iconClass">{{ iconText }}</text>

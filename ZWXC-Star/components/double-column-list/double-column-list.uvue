@@ -4,7 +4,7 @@
 	<view class="double-column-list">
 		<view
 			v-for="item in rows"
-			:key="item.sucai_id"
+			:key="item.detail_url || item.sucai_id"
 			class="item"
 			:style="item._price.showPrice ? '' : 'height:205px;'"
 			@click="goSucai(item)"
@@ -116,7 +116,7 @@
 
 	/** 参照 goSucai：detail_template=1 去 detail-simple，否则 detail-doc；H5 两者合并为详情页 */
 	function goSucai(item: SucaiItem): void {
-		uni.navigateTo({ url: '/pages/sucai/detail?id=' + item.sucai_id })
+		uni.navigateTo({ url: item.detail_url || ('/pages/sucai/detail?id=' + item.sucai_id) })
 	}
 	/** 参照 gotoUserpage：/pages/resource/userpage?user_id= → H5 作者主页 */
 	function gotoUserpage(item: SucaiItem): void {

@@ -1,7 +1,7 @@
 <template>
 	<!-- 用户协议（平台通用条款模板，【】内为运营主体待填占位）
 	     结构：模板提示条 → 协议白卡 → 各章节（标题 + 段落） -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="用户协议">
 <view :class="{ 'is-pc': isPc }" class="agreement uni-app-x-tokens">
 		<view class="notice">
 			<text class="notice__txt">本页为平台通用条款模板，文中【】标注内容（运营主体、联系方式、备案号、管辖地等）需由运营主体在正式上线前补充完整。</text>

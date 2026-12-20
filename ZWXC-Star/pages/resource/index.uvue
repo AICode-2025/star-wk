@@ -2,7 +2,7 @@
 	<!-- 资源页（我解锁的）：等价参考源 pages/resource/index.wxml（29 行）+ index.wxss（72 行）
 	     结构：顶部白底搜索块 → 排序条（内容排序 / 最新·热门）→ timeline-list 全量卡片
 	           → u-loadmore → 空态 → 下载进度弹窗 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="我解锁的">
 <view :class="{ 'is-pc': isPc }" class="index-page res-page uni-app-x-tokens">
 		<view class="top-block">
 			<view class="search">
