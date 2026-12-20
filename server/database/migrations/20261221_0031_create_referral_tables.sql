@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS `promoter_application` (
 
 -- 2. 推广员不透明分享 ref 映射（ref -> user_id；服务端随机生成固定 32 字符 base64url，192 位熵，非 user_id、不可枚举）
 CREATE TABLE IF NOT EXISTS `promoter_ref` (
-  `ref` VARCHAR(64) NOT NULL COMMENT '不透明分享 ref（服务端随机生成固定 32 字符 base64url；响应格式 ^[A-Za-z0-9_-]{22,64}$）',
+  `ref` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '不透明分享 ref（服务端随机生成固定 32 字符 base64url，大小写敏感；ascii_bin 按字节比较，响应格式 ^[A-Za-z0-9_-]{22,64}$）',
   `user_id` BIGINT NOT NULL COMMENT '推广员 user.user_id（已通过 promoter_application 审核；一个用户一个当前 ref）',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
