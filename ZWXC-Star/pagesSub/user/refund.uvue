@@ -1,7 +1,7 @@
 <template>
 	<!-- 退款说明（平台通用条款模板，【】内为运营主体待填占位）
 	     结构：模板提示条 → 说明白卡 → 章节（退款边界 / 未消费部分处理 / 申请入口与时限） -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="退款说明">
 <view :class="{ 'is-pc': isPc }" class="refund uni-app-x-tokens">
 		<view class="notice">
 			<text class="notice__txt">本页为平台通用条款模板，文中【】标注内容（运营主体、申请入口、各类时限等）需由运营主体在正式上线前补充完整。</text>

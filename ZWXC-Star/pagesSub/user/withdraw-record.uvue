@@ -1,7 +1,7 @@
 <template>
 	<!-- 提现记录列表：规格文档未覆盖，按参考源同一视觉语言自建
 	     结构：顶部一行汇总（已提现总额）→ 白卡列表（金额 / 状态 / 申请时间 / 到账方式）→ 空态 → 分页 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="提现记录">
 <view :class="{ 'is-pc': isPc }" class="page-record uni-app-x-tokens">
 		<view class="summary">
 			<view class="summary__item">

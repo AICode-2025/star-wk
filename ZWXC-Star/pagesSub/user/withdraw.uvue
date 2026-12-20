@@ -2,7 +2,7 @@
 	<!-- 申请提现：1:1 复刻参考源 pages/my/withdrawRecord.wxml(70) + withdrawRecord.wxss(109) + withdrawRecord.js
 	     结构：主题卡头（可提现金额 / 已提现 tag / 立即提现）→ 提现说明 → 提现记录白卡列表
 	           → u-loadmore → u-modal 提现弹窗（唯一弹窗，规格 §4.5） -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="申请提现">
 <view :class="{ 'is-pc': isPc }" class="page-withdraw uni-app-x-tokens">
 		<view class="card-block" :style="cardStyle">
 			<view class="card-block__left">

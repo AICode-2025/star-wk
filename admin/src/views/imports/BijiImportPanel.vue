@@ -239,7 +239,7 @@ onMounted(() => {
             <span class="mono muted">{{ formatDateTime(row.created_at) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="88" align="right">
+        <el-table-column label="操作" width="88" align="right" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="goDetail(row)">详情</el-button>
           </template>

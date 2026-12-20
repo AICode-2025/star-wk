@@ -1,7 +1,7 @@
 <template>
 	<!-- 扫码绑定：1:1 复刻参考源 pages/common/bind（bind.wxml 20 行 / bind.wxss）
 	     场景：web 端生成绑定小程序码，携带 scene=username&password，扫码进入本页确认绑定。 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="账号绑定">
 <view :class="{ 'is-pc': isPc }" class="common-login-main uni-app-x-tokens">
 		<view class="mytop-box">
 			<image v-if="headimg !== ''" class="mytop-avatar" :src="headimg" mode="aspectFill"></image>

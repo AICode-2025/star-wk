@@ -1,7 +1,7 @@
 <template>
 	<!-- 申请成为推广员：等价参考源 pages/my/profile.wxml:2-26 的表单范式
 	     结构：状态提示卡（审核中/已通过/已拒绝）→ 三项白卡输入行 → 280px 黄色药丸提交按钮 -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="推广申请">
 <view :class="{ 'is-pc': isPc }" class="apply-page uni-app-x-tokens">
 		<view v-if="status > 0" class="notice">
 			<text class="notice__title">{{ statusText }}</text>

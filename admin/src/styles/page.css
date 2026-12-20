@@ -184,6 +184,20 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/*
+ * 宽表横向滚动条：仅在实际横向溢出（Element Plus 自动挂 el-table--scrollable-x）时常显，
+ * 无溢出的表格保持默认样式，不占用末行边框。
+ * 操作列固定由各宽表操作列的 fixed="right" 负责，不使用全局末列 sticky。
+ */
+.el-table.el-table--scrollable-x .el-scrollbar__bar.is-horizontal {
+  display: block !important;
+  opacity: 1;
+}
+
+.el-table.el-table--scrollable-x .el-scrollbar__thumb {
+  opacity: 0.45;
+}
+
 .el-form-item__label {
   color: var(--text-2);
   font-size: var(--font-size-xs);

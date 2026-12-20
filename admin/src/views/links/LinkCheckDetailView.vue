@@ -330,7 +330,7 @@ onMounted(() => {
               <span class="mono muted">{{ formatDateTime(row.updated_at) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="86" align="right">
+          <el-table-column label="操作" width="86" align="right" fixed="right">
             <template #default="{ row }">
               <span v-if="row.status === 'failed' && !canRetryItem(row)" class="retry-limit">上限</span>
               <el-button

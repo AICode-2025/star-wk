@@ -4,7 +4,7 @@
 	     结构：订单白卡列表（左标题两行截断 / 右金额，下方时间 + 状态）→ loadmore → 空态
 	     数据口径：GET /orders（openapi.yaml），金额 amount_cents 整数分，状态按 OrderStatus 枚举 -->
 	
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="我的订单">
 <view :class="{ 'is-pc': isPc }" class="order-list uni-app-x-tokens">
 		<view class="order-block">
 			<view v-for="item in orders" :key="item.order_id" class="order-item">

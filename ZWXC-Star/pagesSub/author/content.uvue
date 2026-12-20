@@ -4,7 +4,7 @@
 	     结构：分类 tab 条（白底横向滚动）→ 排序筛选条（发布时间/下载次数/分享次数）
 	           → 素材白卡列表（作者行 + 标题 + 多图/视频/音频/文档/网盘 + 操作条）→ loadmore / 空态 -->
 	
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="我的内容">
 <view :class="{ 'is-pc': isPc }" class="index-page uni-app-x-tokens">
 		<view class="tab-bar">
 			<scroll-view class="tab-scroll" scroll-x>

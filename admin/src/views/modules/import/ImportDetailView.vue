@@ -541,7 +541,7 @@ onMounted(() => {
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="88" align="right">
+          <el-table-column label="操作" width="88" align="right" fixed="right">
             <template #default="{ row }">
               <span
                 v-if="row.status === 'failed' && !canRetryItem(row)"

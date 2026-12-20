@@ -2,7 +2,7 @@
 	<!-- 专题页（保留，不再作为资讯 tab；资讯 tab 为 pages/article/index）：等价参考源 pages/index/topic.wxml（27 行）+ topic.wxss（62 行）
 	     结构：内容流卡列表（封面 widthFix + 白底内容区，圆角 10px 上/下拼接）→ loadmore → 空态
 	           → 客服浮标 → 登录弹窗 → tabBar -->
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="专题">
 <view :class="{ 'is-pc': isPc }" class="page-topic uni-app-x-tokens">
 		<view class="topic-list">
 			<view v-for="(item, index) in topicList" :key="index" class="topic-item" @click="gotoSucaiList(item)">
@@ -44,11 +44,12 @@
 	import Userlogin from '../../components/userlogin/userlogin.uvue'
 	import { useThemeStore, assetUrl } from '../../stores/theme'
 	import { useUserStore } from '../../stores/user'
-	import { findTopicList } from '../../api/sucaiTopic'
+	import { listTopics } from '../../api/sucaiTopic'
 	import { addViewLog } from '../../api/viewLog'
-	import type { TopicItem } from '../../types/models'
+	import type { TopicListItem } from '../../types/topic'
 
-	interface TopicRow extends TopicItem {
+	interface TopicRow {
+		topic_id: number
 		_cover: string
 		_title: string
 		_desc: string
@@ -64,22 +65,22 @@
 	const status = ref<'loadmore' | 'loading' | 'nomore'>('loadmore')
 	const showLoginModal = ref<boolean>(false)
 
-	function mapRow(raw: TopicItem): TopicRow {
+	function mapRow(raw: TopicListItem): TopicRow {
 		return {
-			...raw,
-			_cover: assetUrl(String(raw.sucai_topic_cover || raw.cover || '')),
-			_title: String(raw.sucai_topic_title || raw.title || ''),
-			_desc: String(raw.sucai_topic_desc || raw.desc || '')
+			topic_id: Number(raw.topic_id || 0),
+			_cover: assetUrl(String(raw.cover_url || '')),
+			_title: String(raw.title || ''),
+			_desc: String(raw.summary || raw.subtitle || '')
 		}
 	}
 
 	function getTopicList(): void {
 		status.value = 'loading'
-		findTopicList({ limit: LIMIT, page: page.value, sucai_topic_status: 1 }).then((r) => {
+		listTopics({ page: page.value, page_size: LIMIT }, { toastError: false }).then((r) => {
 			total.value = Number(r.total || 0)
-			const rows = r.data || []
+			const rows = (r.list || []).map(mapRow)
 			if (rows.length > 0) {
-				rows.forEach((raw) => topicList.value.push(mapRow(raw)))
+				rows.forEach((raw) => topicList.value.push(raw))
 				if (topicList.value.length >= total.value) {
 					status.value = 'nomore'
 				} else {
@@ -95,7 +96,7 @@
 	}
 
 	function gotoSucaiList(item: TopicRow): void {
-		uni.navigateTo({ url: '/pages/topic/detail?id=' + item.sucai_topic_id })
+		uni.navigateTo({ url: '/pages/topic/detail?id=' + item.topic_id })
 	}
 
 	onLoad(() => {

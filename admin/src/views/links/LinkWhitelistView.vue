@@ -269,7 +269,7 @@ onMounted(() => {
               <span v-else class="state-new">新增</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="90" align="right">
+          <el-table-column label="操作" width="90" align="right" fixed="right">
             <template #default="{ $index }">
               <el-button link type="danger" size="small" :disabled="saving" @click="handleRemove($index)">
                 删除

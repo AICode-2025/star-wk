@@ -9,7 +9,7 @@
 	     findRebateRecordList({rebate_type:3}) 作为成交流水口径，字段取原表行
 	     （order_no / rebate_money / sucai_id / rebate_item / create_time，RebateRecord.php:28-39）。 -->
 	
-<pc-shell :nav-back="true">
+<pc-shell :nav-back="true" nav-title="作者订单">
 <view :class="{ 'is-pc': isPc }" class="order-page uni-app-x-tokens">
 		<view class="overview">
 			<view class="overview__col">
