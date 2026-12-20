@@ -123,29 +123,29 @@
 	const indexTemplate = computed<number>(() => theme.mpNum('index_template', 1))
 
 	/* ------------------------------ 加载 ------------------------------ */
-	function loadTopic(): void {
-		getTopic(topicId.value, { toastError: false }).then((res) => {
+	function loadTopic(): Promise<void> {
+		return getTopic(topicId.value, { toastError: false }).then((res) => {
 			topic.value = res
 		}).catch(() => {
 			topic.value = null
 		})
 	}
 
-	/** 新资源类型 → 旧列表模板类型 ID（1 图文 2 视频 3 音频 4 文档 5 网盘） */
+	/** 新资源类型 → 旧列表模板类型 ID（1 图文 3 音频 4 文档）；
+	 *  公开接口不返回播放/网盘字段，video、course、pan、link 回退 1 图文普通卡片，避免空播放器与假网盘入口 */
 	function resourceTypeId(type: string): number {
-		if (type === 'video' || type === 'course') return 2
 		if (type === 'audio') return 3
-		if (type === 'pan' || type === 'link') return 5
 		if (type === 'document' || type === 'book' || type === 'software' || type === 'archive' || type === 'dataset' || type === 'template') return 4
 		return 1
 	}
 
-	/** 公开专题条目不含作者字段：用专题标题/封面作为合集作者位兜底，user_id=0 不触发作者主页跳转 */
+	/** 公开专题条目不含作者字段：用专题标题/封面作为合集作者位兜底，user_id=0 不触发作者主页跳转；
+	 *  仅 cover_url 走 assetUrl，本地静态路径原样返回避免被列表组件二次拼接 */
 	function topicAuthorFallback(): { user_id: number; nickname: string; headimg: string } {
 		const t = topic.value
 		const nickname = String(t && t.title ? t.title : '专题精选')
-		const cover = t && t.cover_url ? String(t.cover_url) : '/static/logo.png'
-		return { user_id: 0, nickname, headimg: assetUrl(cover) }
+		const cover = t && t.cover_url ? assetUrl(String(t.cover_url)) : '/static/logo.png'
+		return { user_id: 0, nickname, headimg: cover }
 	}
 
 	/** 把开放接口 TopicItem 适配为现有列表模板消费的 SucaiItem 视图模型 */
@@ -228,8 +228,8 @@
 		userStore.hydrate()
 		theme.load()
 		if (!topicId.value) { listLoading.value = false; return }
-		loadTopic()
-		loadList()
+		// 先取专题信息再拉列表，保证条目作者位兜底能拿到专题标题/封面
+		loadTopic().then(() => { loadList() })
 		// 专题详情无参考源埋点，按页面访问记一条（不再把 topic_id 当 sucai_id 上报）
 		addViewLog({ view_page: '专题详情页' }).catch(() => {})
 	})
