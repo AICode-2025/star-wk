@@ -140,6 +140,162 @@ class FavoriteService
         return ['deleted_count' => $deleted];
     }
 
+    /**
+     * 管理端用户收藏只读查询（GET /adminapi/favorites；脱敏，不返回用户敏感身份信息/正文/下载地址）。
+     *
+     * @param array<string, mixed> $filters
+     * @return array<string, mixed>
+     */
+    public function adminList(array $filters, int $page, int $pageSize): array
+    {
+        $query = Db::table('favorite');
+
+        $userId = $this->optionalPositiveInt($filters, 'user_id');
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        $contentType = $this->parseContentTypeFilter($filters['content_type'] ?? null);
+        if ($contentType !== null) {
+            $query->where('content_type', $contentType);
+        }
+
+        $contentId = $this->optionalPositiveInt($filters, 'content_id');
+        if ($contentId !== null) {
+            if ($contentType === null) {
+                InputValidator::failField('content_id', 'content_id 需与 content_type 同用');
+            }
+            $query->where('content_id', $contentId);
+        }
+
+        foreach (['created_from' => '>=', 'created_to' => '<='] as $field => $op) {
+            $raw = $filters[$field] ?? '';
+            if ($raw !== null && $raw !== '') {
+                $dt = InputValidator::dateTime($field, $raw);
+                if ($dt !== null) {
+                    $query->where('created_at', $op, $dt);
+                }
+            }
+        }
+
+        $total = (int) $query->count();
+        $rows = $query->order('created_at', 'desc')
+            ->order('favorite_id', 'desc')
+            ->page($page, $pageSize)
+            ->select()
+            ->toArray();
+
+        return [
+            'list'      => $this->formatAdminFavorites($rows),
+            'total'     => $total,
+            'page'      => $page,
+            'page_size' => $pageSize,
+        ];
+    }
+
+    private function optionalPositiveInt(array $filters, string $field): ?int
+    {
+        if (!array_key_exists($field, $filters) || $filters[$field] === null || $filters[$field] === '') {
+            return null;
+        }
+        if (is_array($filters[$field])) {
+            InputValidator::failField($field, "{$field} 必须为大于等于 1 的整数");
+        }
+
+        return InputValidator::intValue($field, $filters[$field], 1);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function formatAdminFavorites(array $rows): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+        $resourceIds = [];
+        $articleIds = [];
+        $weeklyIds = [];
+        foreach ($rows as $row) {
+            $type = (string) $row['content_type'];
+            $id = (int) $row['content_id'];
+            if ($type === 'resource') {
+                $resourceIds[] = $id;
+            } elseif ($type === 'article') {
+                $articleIds[] = $id;
+            } elseif ($type === 'weekly') {
+                $weeklyIds[] = $id;
+            }
+        }
+
+        $viewer = ['platform' => 'h5', 'channel' => 'h5', 'os' => 'other', 'user_id' => null];
+        $resourceMap = $resourceIds !== []
+            ? (new PublicResourceService())->publicItemsByIds($resourceIds, $viewer)
+            : [];
+        $articleMap = $articleIds !== []
+            ? (new ArticleService())->publicItemsByIds($articleIds, 'article', null)
+            : [];
+        $weeklyMap = $weeklyIds !== []
+            ? (new ArticleService())->publicItemsByIds($weeklyIds, 'weekly', null)
+            : [];
+
+        $resourceTitles = [];
+        if ($resourceIds !== []) {
+            foreach (Db::table('resource')
+                ->whereIn('resource_id', array_values(array_unique($resourceIds)))
+                ->field('resource_id,title')
+                ->select()
+                ->toArray() as $target) {
+                $resourceTitles[(int) $target['resource_id']] = (string) $target['title'];
+            }
+        }
+        $articleTitles = ['article' => [], 'weekly' => []];
+        if ($articleIds !== [] || $weeklyIds !== []) {
+            $allArticleIds = array_values(array_unique(array_merge($articleIds, $weeklyIds)));
+            foreach (Db::table('article')
+                ->whereIn('article_id', $allArticleIds)
+                ->field('article_id,type,title')
+                ->select()
+                ->toArray() as $target) {
+                $type = (string) ($target['type'] ?? '');
+                if (isset($articleTitles[$type])) {
+                    $articleTitles[$type][(int) $target['article_id']] = (string) $target['title'];
+                }
+            }
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            $type = (string) $row['content_type'];
+            $id = (int) $row['content_id'];
+            $title = null;
+            $available = false;
+            if ($type === 'resource') {
+                $title = $resourceTitles[$id] ?? null;
+                $available = isset($resourceMap[$id]);
+            } elseif ($type === 'article') {
+                $title = $articleTitles['article'][$id] ?? null;
+                $available = isset($articleMap[$id]);
+            } elseif ($type === 'weekly') {
+                $title = $articleTitles['weekly'][$id] ?? null;
+                $available = isset($weeklyMap[$id]);
+            }
+            $out[] = [
+                'favorite_id'    => (int) $row['favorite_id'],
+                'user_id'        => (int) $row['user_id'],
+                'content_type'   => $type,
+                'content_id'     => $id,
+                'title_snapshot' => (string) ($row['title_snapshot'] ?? ''),
+                'content_title'  => $title,
+                'available'      => $available,
+                'created_at'     => TimeFormat::rfc3339((string) $row['created_at']),
+            ];
+        }
+
+        return $out;
+    }
+
     private function parseContentTypeFilter(mixed $raw): ?string
     {
         if ($raw === null) {

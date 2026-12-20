@@ -59,6 +59,122 @@ class DownloadRecordService
     }
 
     /**
+     * 管理端用户下载/外链跳转记录只读查询（GET /adminapi/download-records；脱敏）。
+     *
+     * @param array<string, mixed> $filters
+     * @return array<string, mixed>
+     */
+    public function adminList(array $filters, int $page, int $pageSize): array
+    {
+        $query = Db::table('download_record');
+
+        $userId = $this->optionalPositiveInt($filters, 'user_id');
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+        $resourceId = $this->optionalPositiveInt($filters, 'resource_id');
+        if ($resourceId !== null) {
+            $query->where('resource_id', $resourceId);
+        }
+
+        $recordTypeRaw = $filters['record_type'] ?? null;
+        if ($recordTypeRaw !== null && $recordTypeRaw !== '') {
+            $query->where('record_type', InputValidator::enumValue('record_type', $recordTypeRaw, self::RECORD_TYPE_ENUM));
+        }
+
+        $channelRaw = $filters['channel'] ?? null;
+        if ($channelRaw !== null && $channelRaw !== '') {
+            $query->where('channel', InputValidator::enumValue(
+                'channel',
+                $channelRaw,
+                ['pc', 'h5', 'mp', 'app', 'web']
+            ));
+        }
+
+        foreach (['created_from' => '>=', 'created_to' => '<='] as $field => $op) {
+            $raw = $filters[$field] ?? '';
+            if ($raw !== null && $raw !== '') {
+                $dt = InputValidator::dateTime($field, $raw);
+                if ($dt !== null) {
+                    $query->where('created_at', $op, $dt);
+                }
+            }
+        }
+
+        $total = (int) $query->count();
+        $rows = $query->order('created_at', 'desc')
+            ->order('record_id', 'desc')
+            ->page($page, $pageSize)
+            ->select()
+            ->toArray();
+
+        return [
+            'list'      => $this->formatAdminRecords($rows),
+            'total'     => $total,
+            'page'      => $page,
+            'page_size' => $pageSize,
+        ];
+    }
+
+    private function optionalPositiveInt(array $filters, string $field): ?int
+    {
+        if (!array_key_exists($field, $filters) || $filters[$field] === null || $filters[$field] === '') {
+            return null;
+        }
+        if (is_array($filters[$field])) {
+            InputValidator::failField($field, "{$field} 必须为大于等于 1 的整数");
+        }
+
+        return InputValidator::intValue($field, $filters[$field], 1);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function formatAdminRecords(array $rows): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+        $resourceIds = [];
+        foreach ($rows as $row) {
+            $resourceIds[] = (int) $row['resource_id'];
+        }
+        $uniqueIds = array_values(array_unique($resourceIds));
+        $viewer = ['platform' => 'h5', 'channel' => 'h5', 'os' => 'other', 'user_id' => null];
+        $visibleMap = (new PublicResourceService())->publicItemsByIds($uniqueIds, $viewer);
+        $titleMap = [];
+        foreach (Db::table('resource')
+            ->whereIn('resource_id', $uniqueIds)
+            ->field('resource_id,title')
+            ->select()
+            ->toArray() as $target) {
+            $titleMap[(int) $target['resource_id']] = (string) $target['title'];
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            $resourceId = (int) $row['resource_id'];
+            $out[] = [
+                'record_id'      => (int) $row['record_id'],
+                'user_id'        => (int) $row['user_id'],
+                'resource_id'    => $resourceId,
+                'record_type'    => (string) $row['record_type'],
+                'asset_id'       => (int) ($row['asset_id'] ?? 0),
+                'channel'        => (string) ($row['channel'] ?? ''),
+                'visit_id'       => (string) ($row['visit_id'] ?? ''),
+                'title_snapshot' => (string) ($row['title_snapshot'] ?? ''),
+                'resource_title' => $titleMap[$resourceId] ?? null,
+                'available'      => isset($visibleMap[$resourceId]),
+                'created_at'     => TimeFormat::rfc3339((string) $row['created_at']),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * @return array{deleted_count: int}
      */
     public function removeForUser(int $userId, int $recordId): array

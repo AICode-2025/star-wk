@@ -208,6 +208,143 @@ class RebateService
     }
 
     /**
+     * 分润汇总与可提现余额（GET /adminapi/rebates/summary；HTTP 端点沿用本服务口径）。
+     *
+     * @param array<string, mixed> $filters
+     * @return array<string, mixed>
+     */
+    public function summary(array $filters): array
+    {
+        $beneficiaryUserId = null;
+        $rawUserId = $filters['beneficiary_user_id'] ?? null;
+        if ($rawUserId !== null && $rawUserId !== '') {
+            if (is_array($rawUserId)) {
+                InputValidator::failField('beneficiary_user_id', 'beneficiary_user_id 必须为大于等于 0 的整数');
+            }
+            $beneficiaryUserId = InputValidator::intValue('beneficiary_user_id', $rawUserId, 0);
+        }
+
+        $beneficiaryType = null;
+        $rawType = $filters['beneficiary_type'] ?? null;
+        if ($rawType !== null && $rawType !== '') {
+            $beneficiaryType = InputValidator::enumValue('beneficiary_type', $rawType, self::BENEFICIARY_TYPES);
+        }
+
+        $dateFrom = $this->parseOptionalDate($filters['date_from'] ?? null, 'date_from');
+        $dateTo = $this->parseOptionalDate($filters['date_to'] ?? null, 'date_to');
+        if ($dateFrom !== null && $dateTo !== null && $dateFrom > $dateTo) {
+            InputValidator::failField('date_from', 'date_from 不能晚于 date_to');
+        }
+
+        $conditions = [];
+        $bindings = [];
+        if ($beneficiaryUserId !== null) {
+            $conditions[] = '`beneficiary_user_id` = ?';
+            $bindings[] = $beneficiaryUserId;
+        }
+        if ($beneficiaryType !== null) {
+            $conditions[] = '`beneficiary_type` = ?';
+            $bindings[] = $beneficiaryType;
+        }
+        if ($dateFrom !== null) {
+            $conditions[] = '`created_at` >= ?';
+            $bindings[] = $dateFrom . ' 00:00:00';
+        }
+        if ($dateTo !== null) {
+            $conditions[] = '`created_at` <= ?';
+            $bindings[] = $dateTo . ' 23:59:59';
+        }
+        $whereSql = $conditions === [] ? '1 = 1' : implode(' AND ', $conditions);
+
+        $rows = Db::query(
+            'SELECT COUNT(*) AS record_count, '
+            . "COALESCE(SUM(CASE WHEN `direction` = 'settle' AND `status` = 'active' THEN `rebate_amount` ELSE 0 END), 0) AS settle_amount, "
+            . "COALESCE(SUM(CASE WHEN `direction` = 'reversal' AND `status` = 'active' THEN `rebate_amount` ELSE 0 END), 0) AS reversal_amount "
+            . 'FROM `rebate_record` WHERE ' . $whereSql,
+            $bindings
+        );
+        $stat = $rows[0] ?? [];
+        $recordCount = (int) ($stat['record_count'] ?? 0);
+        $settleCents = $this->decimalToCents($stat['settle_amount'] ?? '0');
+        $reversalCents = $this->decimalToCents($stat['reversal_amount'] ?? '0');
+        $netCents = $settleCents - $reversalCents;
+
+        $reserved = null;
+        $available = null;
+        if ($beneficiaryUserId !== null) {
+            $withdrawRows = Db::table('withdraw_apply')
+                ->where('user_id', $beneficiaryUserId)
+                ->whereIn('status', WithdrawService::RESERVE_STATUSES)
+                ->field('amount')
+                ->select()
+                ->toArray();
+            $reserved = 0;
+            foreach ($withdrawRows as $withdrawRow) {
+                $reserved += $this->decimalToCents($withdrawRow['amount'] ?? '0');
+            }
+            $available = max(0, $netCents - $reserved);
+        }
+
+        return [
+            'beneficiary_user_id'            => $beneficiaryUserId,
+            'beneficiary_type'               => $beneficiaryType,
+            'date_from'                      => $dateFrom,
+            'date_to'                        => $dateTo,
+            'record_count'                   => $recordCount,
+            'settle_amount_cents'            => $settleCents,
+            'reversal_amount_cents'          => $reversalCents,
+            'net_amount_cents'               => $netCents,
+            'reserved_withdraw_amount_cents' => $reserved,
+            'available_withdraw_cents'       => $available,
+            'generated_at'                   => TimeFormat::rfc3339(date('Y-m-d H:i:s')),
+        ];
+    }
+
+    private function parseOptionalDate(mixed $value, string $field): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (!is_string($value)) {
+            InputValidator::failField($field, "{$field} 必须为 YYYY-MM-DD 合法日期");
+        }
+        $value = trim($value);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+            InputValidator::failField($field, "{$field} 必须为 YYYY-MM-DD 合法日期");
+        }
+        $dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('Asia/Shanghai'));
+        if ($dt === false || $dt->format('Y-m-d') !== $value) {
+            InputValidator::failField($field, "{$field} 必须为 YYYY-MM-DD 合法日期");
+        }
+
+        return $value;
+    }
+
+    private function decimalToCents(mixed $value): int
+    {
+        if ($value === null || $value === '') {
+            return 0;
+        }
+        if (is_int($value)) {
+            return $value * 100;
+        }
+        if (is_float($value)) {
+            return (int) round($value * 100);
+        }
+        $text = trim((string) $value);
+        if (preg_match('/^-?\d+(\.\d+)?$/', $text) !== 1) {
+            return 0;
+        }
+        $negative = str_starts_with($text, '-');
+        if ($negative) {
+            $text = substr($text, 1);
+        }
+        $cents = InputValidator::centsFromDecimal($text);
+
+        return $negative ? -$cents : $cents;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function detail(int $rebateId): array

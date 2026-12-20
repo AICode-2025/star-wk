@@ -56,6 +56,10 @@ class AdminPermission
         ['POST',   '#^adminapi/orders/\d+/close$#',               'order.manage'],
         ['POST',   '#^adminapi/orders/\d+/refund$#',              'refund.approve'],
         ['POST',   '#^adminapi/refund-records/\d+/complete$#',    'refund.approve'],
+        // 日对账任务（reconcile.manage）
+        ['GET',    '#^adminapi/reconcile-tasks$#',                'reconcile.manage'],
+        ['POST',   '#^adminapi/reconcile-tasks$#',                'reconcile.manage'],
+        ['GET',    '#^adminapi/reconcile-tasks/\d+$#',            'reconcile.manage'],
         // 每日对账差异
         ['GET',    '#^adminapi/reconcile-diffs$#',                'reconcile.manage'],
         ['GET',    '#^adminapi/reconcile-diffs/\d+$#',            'reconcile.manage'],
@@ -68,6 +72,7 @@ class AdminPermission
         ['POST',   '#^adminapi/withdrawals/\d+/approve$#',        'withdraw.approve'],
         ['POST',   '#^adminapi/withdrawals/\d+/reject$#',         'withdraw.approve'],
         ['POST',   '#^adminapi/withdrawals/\d+/pay$#',            'withdraw.approve'],
+        ['GET',    '#^adminapi/rebates/summary$#',                'withdraw.approve'],
         ['GET',    '#^adminapi/rebates$#',                        'withdraw.approve'],
         ['GET',    '#^adminapi/rebates/\d+$#',                    'withdraw.approve'],
         // 版权投诉工单（复用 resource.takedown，未新增权限码）
@@ -103,6 +108,14 @@ class AdminPermission
         ['GET',    '#^adminapi/reports/attribution/summary$#',    'report.view'],
         ['GET',    '#^adminapi/reports/attribution/sources$#',    'report.view'],
         ['GET',    '#^adminapi/reports/attribution/orders$#',     'report.view'],
+        // 广告事件报表（汇总/明细/CSV 导出，均需 report.view）
+        ['GET',    '#^adminapi/reports/ads/summary$#',            'report.view'],
+        ['GET',    '#^adminapi/reports/ads/events$#',             'report.view'],
+        ['GET',    '#^adminapi/reports/ads/events/export$#',      'report.view'],
+        // 用户行为只读查询（收藏/浏览历史/下载记录，沿用 report.view）
+        ['GET',    '#^adminapi/favorites$#',                      'report.view'],
+        ['GET',    '#^adminapi/view-histories$#',                 'report.view'],
+        ['GET',    '#^adminapi/download-records$#',               'report.view'],
         // 得到大脑只读导入（只读导入与素材查询，均需 integration.manage；无写回端点）
         ['GET',    '#^adminapi/biji/imports$#',                   'integration.manage'],
         ['POST',   '#^adminapi/biji/imports$#',                   'integration.manage'],
