@@ -133,8 +133,9 @@ p1b2Assert(
     && !str_contains($payment, 'getMembershipUnlocksAll')
     && !str_contains($payment, "insertEntitlement(\$userId, 0, 'membership'")
     && str_contains($payment, "VipPlanDuration")
-    && str_contains($payment, "'access_mode', ['membership', 'both']"),
-    '权益发放幂等，会员仅按会员专区逐资源授予并走 P0-10 周期模型'
+    && str_contains($payment, "SELECT ?, `resource_id`, 'membership'")
+    && str_contains($payment, "`status` = 'published' AND `access_mode` IN ('membership', 'both')"),
+    '权益发放幂等，会员按会员专区单条 INSERT IGNORE SELECT 授予并走 P0-10 周期模型'
 );
 p1b2Assert(
     str_contains($payment, 'payment.notify')

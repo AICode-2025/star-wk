@@ -1041,16 +1041,20 @@ class PaymentService
             $expireAt = $hasLifetime ? null : VipPlanDuration::expiryFrom($base, $plan);
         }
 
-        $count = 0;
-        $resourceIds = Db::table('resource')
-            ->where('status', 'published')
-            ->whereIn('access_mode', ['membership', 'both'])
-            ->column('resource_id');
-        foreach ($resourceIds as $resourceId) {
-            $count += $this->insertEntitlement($userId, (int) $resourceId, 'membership', $orderId, $paidAt, $expireAt);
-        }
+        // 单条 INSERT IGNORE ... SELECT 批量发放会员专区权益，避免按资源逐条查询/插入的 N+1；
+        // 依赖 uk_entitlement(user_id, resource_id, source_type, source_id) 保持重复发放幂等（重复行忽略，返回新增行数）。
+        $sql = "INSERT IGNORE INTO `entitlement` "
+            . "(`user_id`, `resource_id`, `source_type`, `source_id`, `granted_at`, `expire_at`, `status`, `version`, `updated_at`) "
+            . "SELECT ?, `resource_id`, 'membership', ?, ?, ?, 'active', 1, ? FROM `resource` "
+            . "WHERE `status` = 'published' AND `access_mode` IN ('membership', 'both')";
 
-        return $count;
+        return (int) Db::execute($sql, [
+            $userId,
+            $orderId,
+            $paidAt,
+            $expireAt,
+            $paidAt,
+        ]);
     }
 
     /**

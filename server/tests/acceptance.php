@@ -122,27 +122,24 @@ try {
         && !str_contains($r['body'], '/workspace'));
     check('404 request_id 头体一致', ($r['headers']['x-request-id'] ?? '') === ($r['json']['request_id'] ?? null));
 
-    // 6. 验证器（HTTP）成功
+    // 6. 公开调试端点已下线：demo 路由不可达（404 + 统一响应脱敏）
     $r = httpRequest('POST', $base . '/api/demo/validate', ['name' => '星辰微库', 'age' => 18]);
-    check('验证器合法入参 200', $r['status'] === 200 && isUnified($r['json'])
-        && $r['json']['code'] === 0
-        && ($r['json']['data']['name'] ?? null) === '星辰微库');
+    check('demo/validate 已下线 HTTP 404', $r['status'] === 404 && isUnified($r['json'])
+        && $r['json']['code'] === 40401 && $r['json']['data'] === null);
 
-    // 7. 验证器（HTTP）失败 -> 422 + code 40001
-    $r = httpRequest('POST', $base . '/api/demo/validate', ['name' => 'x', 'age' => 0]);
-    check('验证器非法入参 422', $r['status'] === 422, 'status=' . $r['status']);
-    check('验证器错误码 40001', isUnified($r['json']) && $r['json']['code'] === 40001 && $r['json']['data'] === null);
-
-    // 8. 未捕获异常脱敏 -> 500 + code 50000
+    // 7. demo 异常端点已下线：GET 不可达
     $r = httpRequest('GET', $base . '/api/demo/boom');
-    check('异常 HTTP 500', $r['status'] === 500, 'status=' . $r['status']);
-    check('异常统一响应且脱敏', isUnified($r['json'])
-        && $r['json']['code'] === 50000
-        && $r['json']['data'] === null
-        && !str_contains($r['body'], 'RuntimeException')
-        && !str_contains($r['body'], 'Stack trace')
-        && !str_contains($r['body'], '/workspace'));
-    check('异常 request_id 头体一致', ($r['headers']['x-request-id'] ?? '') === ($r['json']['request_id'] ?? null));
+    check('demo/boom 已下线 HTTP 404', $r['status'] === 404 && isUnified($r['json'])
+        && $r['json']['code'] === 40401 && $r['json']['data'] === null
+        && !str_contains($r['body'], 'poc-boom-sensitive-detail'));
+
+    // 8. 健康检查不暴露内部信息
+    $r = httpRequest('GET', $base . '/health');
+    check('health 仅返回 status/service/version', $r['status'] === 200 && isUnified($r['json'])
+        && array_keys((array) ($r['json']['data'] ?? [])) === ['status', 'service', 'version']
+        && !str_contains($r['body'], 'php_version')
+        && !str_contains($r['body'], 'environment')
+        && ($r['json']['data']['service'] ?? null) === 'star-wk-server');
 
     // 9. CORS 预检
     $r = httpRequest('OPTIONS', $base . '/api/ping', null, [

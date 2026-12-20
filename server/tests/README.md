@@ -53,4 +53,4 @@ JSON 顶层字段：
 - 只对账「HTTP 方法 + 路径是否存在」，不校验参数、请求/响应 schema、权限码、鉴权/中间件、契约版本语义。
 - 路由解析覆盖当前 `server/route/app.php` 的写法：`Route::get/post/put/patch/delete/options/head/any/rule('字面量路径', 'Controller@method', ...)` 与 `Route::group('前缀', function () { ... })`；不支持闭包 handler、数组 handler、resource 路由或动态拼接路径。
 - 控制器方法检查为静态正则：只看 handler 对应控制器文件内是否声明同名方法，不解析 trait/父类继承与运行时绑定；当前主干无缺失，如后续使用 trait 继承需人工复核。
-- 当前主干 `route_only` 含 5 条未写入契约的内部/演示路由（`/health`、`/api/ping`、`/adminapi/ping`、`/api/demo/validate`、`/api/demo/boom`），因此退出码当前为 `1`；如验收流程要求全绿，需要先在契约中收录或另行确认这类路由的归属。
+- 当前主干 `route_only` 含 3 条未写入契约的内部路由（`/health`、`/api/ping`、`/adminapi/ping`；原 `/api/demo/validate`、`/api/demo/boom` 已按 G-3 下线），因此退出码当前为 `1`；如验收流程要求全绿，需要先在契约中收录或另行确认这类路由的归属。
