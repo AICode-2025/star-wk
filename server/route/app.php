@@ -132,6 +132,14 @@ Route::delete('api/download-records/<record_id>', '\app\api\controller\DownloadR
     ->pattern(['record_id' => '[^/]+'])
     ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
 
+// C 端积分签到（JWT，仅本人；openapi.yaml 2.0.0，/score 3 path / 3 op）
+Route::get('api/score/summary', '\app\api\controller\Score@summary')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::post('api/score/sign', '\app\api\controller\Score@sign')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+Route::get('api/score/records', '\app\api\controller\Score@records')
+    ->middleware([\app\middleware\ApiRateLimit::class, \app\middleware\ApiAuth::class]);
+
 // 微信支付 API v3 回调（公开路由，外部协议，不走 JWT / 统一 Envelope）
 Route::post('api/payments/wechat/notify', '\app\api\controller\Payment@wechatNotify');
 // 支付宝异步通知（公开路由，application/x-www-form-urlencoded，纯文本 success/fail）
