@@ -494,10 +494,12 @@ class UploadService
                 'timeout'     => 10,
                 'timezone'    => 'Asia/Shanghai',
             ]);
+            // cos-sdk-v5 的 PutObject 定义中 Body 为必填（仅预签名不发送请求体，传空串占位）
             $uri = $client->getPresignedUrl('PutObject', [
                 'Bucket'      => $bucket,
                 'Key'         => $storageKey,
                 'ContentType' => $contentType,
+                'Body'        => '',
             ], '+' . max(1, $expireSeconds) . ' seconds');
 
             return (string) $uri;
