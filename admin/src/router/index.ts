@@ -208,6 +208,39 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '专题合集编辑', permission: 'topic.view', module: '/articles' },
       },
       {
+        path: 'content/documents',
+        name: 'content-documents',
+        component: () => import('@/views/content/ContentDocumentsView.vue'),
+        meta: {
+          title: '内容文档',
+          features: ['内容文档', '得到大脑导入', 'PDF/Word 上传', '触发切片', '批量切片', '切片状态'],
+          permission: 'content.documents.view',
+          module: '/articles',
+        },
+      },
+      {
+        path: 'content/slices',
+        name: 'content-slices',
+        component: () => import('@/views/content/ContentSlicesView.vue'),
+        meta: {
+          title: '切片检索',
+          features: ['切片检索', '关键词', '文档过滤', '切片详情', '转资讯草稿'],
+          permission: 'content.slices.view',
+          module: '/articles',
+        },
+      },
+      {
+        path: 'content/generations',
+        name: 'content-generations',
+        component: () => import('@/views/content/ContentGenerationsView.vue'),
+        meta: {
+          title: '生成任务',
+          features: ['发起生成', '生成结果', '引用出处', '审核通过/驳回', '分发记录'],
+          permission: ['content.generations.view', 'content.distributions.view'],
+          module: '/articles',
+        },
+      },
+      {
         path: 'members',
         component: () => import('@/views/modules/MembersView.vue'),
         meta: {

@@ -16,6 +16,16 @@ import type {
   ComplianceSeverity,
   ComplianceStatus,
   ComplianceTargetType,
+  ContentAuditStatus,
+  ContentDistributionChannel,
+  ContentDistributionStatus,
+  ContentDocumentStatus,
+  ContentGenerationProvider,
+  ContentGenerationStatus,
+  ContentImportBijiScope,
+  ContentMediaType,
+  ContentSliceMergeStrategy,
+  ContentSourceType,
   ContentType,
   LicenseStatus,
   LicenseType,
@@ -482,6 +492,17 @@ export const PERMISSION_OPTIONS: { value: import('@/types').PermissionCode; labe
   // 推广 / 作者审核（D-046：默认归属由业务参数配置，未配置时仅超管持有）
   { value: 'promotion.manage', label: '推广员申请审核' },
   { value: 'author.manage', label: '作者入驻/发布审核' },
+  // 内容中台（contracts/admin.yaml v2.1.0 /content/* x-permission）
+  { value: 'content.documents.view', label: '内容文档查看' },
+  { value: 'content.documents.manage', label: '内容文档管理' },
+  { value: 'content.documents.import', label: '内容文档导入' },
+  { value: 'content.slices.view', label: '切片检索查看' },
+  { value: 'content.slices.manage', label: '切片切块/转草稿' },
+  { value: 'content.generations.view', label: '生成任务查看' },
+  { value: 'content.generations.manage', label: '生成任务管理' },
+  { value: 'content.generations.audit', label: '生成内容审核' },
+  { value: 'content.distributions.view', label: '分发记录查看' },
+  { value: 'content.distributions.manage', label: '分发管理' },
 ]
 
 /* ===== 小程序可见性（分类/标签/内容继承） ===== */
@@ -883,3 +904,117 @@ export const TOPIC_CONTENT_STATUS_OPTIONS: SelectOption<string>[] = [
   { value: 'published', label: '已发布' },
   { value: 'offline', label: '已下线' },
 ]
+
+/* ===== 内容中台（/content/*） ===== */
+
+export const CONTENT_SOURCE_TYPE_OPTIONS: SelectOption<ContentSourceType>[] = [
+  { value: 'biji', label: '得到大脑' },
+  { value: 'feishu', label: '飞书云文档' },
+  { value: 'local_upload', label: '本地上传' },
+  { value: 'manual', label: '后台手工' },
+]
+
+export const CONTENT_DOCUMENT_STATUS_OPTIONS: SelectOption<ContentDocumentStatus>[] = [
+  { value: 'draft', label: '草稿' },
+  { value: 'slicing', label: '切块中' },
+  { value: 'sliced', label: '已切块' },
+  { value: 'generating', label: '生成中' },
+  { value: 'generated', label: '已生成' },
+  { value: 'archived', label: '已归档' },
+]
+
+export const CONTENT_DOCUMENT_STATUS_TAG: Record<
+  ContentDocumentStatus,
+  'info' | 'primary' | 'success' | 'warning' | 'danger'
+> = {
+  draft: 'info',
+  slicing: 'primary',
+  sliced: 'success',
+  generating: 'warning',
+  generated: 'success',
+  archived: 'info',
+}
+
+export const CONTENT_MEDIA_TYPE_OPTIONS: SelectOption<ContentMediaType>[] = [
+  { value: 'text', label: '纯文本' },
+  { value: 'image', label: '图文' },
+  { value: 'pdf', label: 'PDF' },
+  { value: 'word', label: 'Word' },
+]
+
+export const CONTENT_IMPORT_BIJI_SCOPE_OPTIONS: SelectOption<ContentImportBijiScope>[] = [
+  { value: 'knowledge_base', label: '整个知识库' },
+  { value: 'directory', label: '指定目录' },
+  { value: 'note_ids', label: '指定笔记 ID' },
+]
+
+export const CONTENT_SLICE_MERGE_STRATEGY_OPTIONS: SelectOption<ContentSliceMergeStrategy>[] = [
+  { value: 'as_is', label: '直接拼接' },
+  { value: 'strip_duplicate_whitespace', label: '去重空白' },
+  { value: 'paragraph_only', label: '仅段落' },
+]
+
+export const CONTENT_GENERATION_PROVIDER_OPTIONS: SelectOption<ContentGenerationProvider>[] = [
+  { value: 'bailian', label: '阿里百炼' },
+  { value: 'deepseek', label: '深度求索' },
+  { value: 'doubao', label: '豆包' },
+]
+
+export const CONTENT_GENERATION_STATUS_OPTIONS: SelectOption<ContentGenerationStatus>[] = [
+  { value: 'pending', label: '待运行' },
+  { value: 'running', label: '运行中' },
+  { value: 'succeeded', label: '成功' },
+  { value: 'failed', label: '失败' },
+]
+
+export const CONTENT_GENERATION_STATUS_TAG: Record<
+  ContentGenerationStatus,
+  'info' | 'primary' | 'success' | 'warning' | 'danger'
+> = {
+  pending: 'info',
+  running: 'primary',
+  succeeded: 'success',
+  failed: 'danger',
+}
+
+export const CONTENT_AUDIT_STATUS_OPTIONS: SelectOption<ContentAuditStatus>[] = [
+  { value: 'pending', label: '待审核' },
+  { value: 'approved', label: '已通过' },
+  { value: 'rejected', label: '已拒绝' },
+  { value: 'withdrawn', label: '已撤回' },
+]
+
+export const CONTENT_AUDIT_STATUS_TAG: Record<
+  ContentAuditStatus,
+  'info' | 'primary' | 'success' | 'warning' | 'danger'
+> = {
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'danger',
+  withdrawn: 'info',
+}
+
+export const CONTENT_DISTRIBUTION_CHANNEL_OPTIONS: SelectOption<ContentDistributionChannel>[] = [
+  { value: 'h5', label: 'H5' },
+  { value: 'wechat_miniapp', label: '微信小程序' },
+  { value: 'app', label: 'App' },
+  { value: 'weibo', label: '微博' },
+  { value: 'third_party_gateway', label: '第三方分发网关' },
+]
+
+export const CONTENT_DISTRIBUTION_STATUS_OPTIONS: SelectOption<ContentDistributionStatus>[] = [
+  { value: 'pending', label: '待分发' },
+  { value: 'published', label: '已发布' },
+  { value: 'failed', label: '失败' },
+  { value: 'revoked', label: '已撤回' },
+]
+
+export const CONTENT_DISTRIBUTION_STATUS_TAG: Record<
+  ContentDistributionStatus,
+  'info' | 'primary' | 'success' | 'warning' | 'danger'
+> = {
+  pending: 'info',
+  published: 'success',
+  failed: 'danger',
+  revoked: 'warning',
+}
