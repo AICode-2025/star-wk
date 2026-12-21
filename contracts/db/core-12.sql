@@ -5,7 +5,7 @@
 --       docs/04-架构&技术设计文档/总体架构与数据模型.md §4
 --       docs/05-开发文档/开发规范与接口约定.md §2.4、§2.5、§9
 -- 约束：MySQL 8 / InnoDB / utf8mb4；金额 decimal(10,2)；时间 datetime；不含多应用/租户列；不含种子数据。
--- 说明：表间关系见 docs/04-架构&技术设计文档/ERD-核心12表.md；字段级说明见 数据字典-核心12表.md。
+-- 说明：表间关系见 docs/04-架构&技术设计文档/ERD.md；字段级说明见 docs/04-架构&技术设计文档/数据字典.md。
 -- 增量结构概览（不保证与迁移文件逐条对应，实际以 `server/database/migrations/` 为准）：
 --   - 独立资讯建模：`article`（资讯文章与周报）；
 --   - 渠道可见性：`article_category`/`article_tag` 与 `article.category_id`，`resource_category`/`resource_tag` 的 `mp_visible` 列；

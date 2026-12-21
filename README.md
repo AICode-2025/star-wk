@@ -87,7 +87,7 @@ npm run build              # 服务端/混合构建（按需）
 
 - C 端契约：[`openapi.yaml`](openapi.yaml)（`/api`，JWT，`Authorization: <token>`）。
 - 管理端契约：[`contracts/admin.yaml`](contracts/admin.yaml)（`/adminapi`，Session + CSRF）；说明见 [`contracts/README.md`](contracts/README.md)。
-- 数据库 DDL 汇总真源：[`contracts/db/core-12.sql`](contracts/db/core-12.sql)（文件名沿用）；实际执行以 `server/database/migrations/` 为准。
+- 数据库结构：以 `server/database/migrations/` 为唯一真源；[`contracts/db/core-12.sql`](contracts/db/core-12.sql)（文件名沿用）仅为只读结构设计参考，不参与建库。
 - 统一响应：`{ "code": 0, "message": "ok", "data": {}, "request_id": "req_..." }`；分页 `page`/ `page_size`；接口金额整数分、库表 `decimal(10,2)`。
 - 开发规范与接口约定：[`docs/05-开发文档/开发规范与接口约定.md`](docs/05-开发文档/开发规范与接口约定.md)。
 
@@ -96,11 +96,11 @@ npm run build              # 服务端/混合构建（按需）
 - **开发规则（必读）**：[`AGENTS.md`](AGENTS.md)（目录边界、技术栈、数据与契约纪律、前端硬规则、协作流程、分支模型）。
 - **文档导航**：[`docs/README.md`](docs/README.md)（按 10 类目录区分「现行口径」与「历史记录」）。
 - 决策与待决：[`决策台账.md`](docs/02-进度&过程管理文档/决策台账.md)、[`待决事项.md`](docs/02-进度&过程管理文档/待决事项.md)。
-- 新接手总览：[`新TRAE账号交接总览-20261218.md`](docs/05-开发文档/新TRAE账号交接总览-20261218.md) 与 [`本地与云端衔接手册.md`](docs/05-开发文档/本地与云端衔接手册.md)。
+- 新接手总览：[`交接总览.md`](docs/05-开发文档/交接总览.md) 与 [`本地与云端衔接手册.md`](docs/05-开发文档/本地与云端衔接手册.md)。
 
 ## 分支与发布
 
 - `main` 是唯一长驻分支，同时是主干与发布分支；分支口径以 D-045 为准：短期分支 + `--no-ff` 合入，禁止 `--ff-only`、squash、rebase 合入；从 `main` 开短期 `feature/*`、`fix/*`、`docs/*`、`test/*` 分支，完成后由运维合入并删除。
 - 仍禁止 force push/改写已推送历史、禁止把工作分支推成第二条主干或并行集成分支。
 - 发布在 `main` 上打 `vX.Y.Z` 附注 tag 标记。
-- 本地发布前检查：`scripts/publish.sh --mode check`（只检查 / 构建，不部署、不上传、不推送）；发布步骤见 [`deploy/RELEASE_CHECKLIST.md`](deploy/RELEASE_CHECKLIST.md)、[`docs/07-运维&上线交付文档/发布与运维手册.md`](docs/07-运维&上线交付文档/发布与运维手册.md) 与 [`发布清单与运行手册.md`](docs/07-运维&上线交付文档/发布清单与运行手册.md)。
+- 本地发布前检查：`scripts/publish.sh --mode check`（只检查 / 构建，不部署、不上传、不推送）；发布步骤见 [`deploy/RELEASE_CHECKLIST.md`](deploy/RELEASE_CHECKLIST.md) 与 [`发布清单与运行手册.md`](docs/07-运维&上线交付文档/发布清单与运行手册.md)。

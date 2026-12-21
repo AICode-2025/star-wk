@@ -71,7 +71,7 @@
 ## 四、数据、资源与权益规则
 
 1. **资源模型**：单 `resource` 主表 + 可选 `resource_asset`+ `resource_channel`+ 显式 `entitlement`；差异字段写 `extra JSON`；不建子类型扩展表。`storage_kind=hosted/link_only`，未授权资源强制 `link_only`。（`resource_channel` 去留见待决 CF-01；迁移 `0005` 已按 D-016 暂建该表，通道可见性按 `resource.extra.channels`+ `publish_task` 落地，待拍板后统一。）
-2. **核心表**：初始 12 张核心表已冻结（D-018 P0-01 A）；`server/database/migrations/` 为数据库结构唯一真源（表清单与数量以迁移文件为准，不含 `schema_migrations` 系统表），`contracts/db/core-12.sql` 为只读的结构设计说明（文件名沿用，不参与建库、不承诺与迁移逐字一致），ERD 见 `docs/04-架构&技术设计文档/ERD-核心12表.md`；其余表按阶段增量评审。所有 schema 变更走 `server/database/migrations/` 并登记 `schema_migrations`。
+2. **核心表**：初始 12 张核心表已冻结（D-018 P0-01 A）；`server/database/migrations/` 为数据库结构唯一真源（表清单与数量以迁移文件为准，不含 `schema_migrations` 系统表），`contracts/db/core-12.sql` 为只读的结构设计说明（文件名沿用，不参与建库、不承诺与迁移逐字一致），ERD 见 `docs/04-架构&技术设计文档/ERD.md`；其余表按阶段增量评审。所有 schema 变更走 `server/database/migrations/` 并登记 `schema_migrations`。
 3. **订单**：显式 `biz_type`（`resource/vip/score/topic`）；`order_no` 唯一，仅作展示，业务分派不得解析单号前缀。
 4. **权益**：订单、会员、后台补发都显式写 `entitlement`；唯一键 `(user_id,resource_id,source_type,source_id)`；访问判定为「免费 → 有效权益 → 拒绝」，不临时按会员等级现算；退款/下架写 `revoked` 保留记录，不物理删除。
 5. **开关**：`membership_unlocks_all` 默认关；开启只影响新授予，不回收已购；变更写 `setting_version` 与审计。
