@@ -103,4 +103,4 @@ npm run build              # 服务端/混合构建（按需）
 - `main` 是唯一长驻分支，同时是主干与发布分支；分支口径以 D-045 为准：短期分支 + `--no-ff` 合入，禁止 `--ff-only`、squash、rebase 合入；从 `main` 开短期 `feature/*`、`fix/*`、`docs/*`、`test/*` 分支，完成后由运维合入并删除。
 - 仍禁止 force push/改写已推送历史、禁止把工作分支推成第二条主干或并行集成分支。
 - 发布在 `main` 上打 `vX.Y.Z` 附注 tag 标记。
-- 本地发布前检查：`scripts/publish.sh --mode check`（只检查 / 构建，不部署、不上传、不推送）；发布步骤见 [`deploy/RELEASE_CHECKLIST.md`](deploy/RELEASE_CHECKLIST.md)、[`docs/07-运维&上线交付文档/发布与运维手册.md`](docs/07-运维&上线交付文档/发布与运维手册.md) 与 [`发布清单与运行手册.md`](docs/07-运维&上线交付文档/发布清单与运行手册.md)。
+- 本地发布前检查：`scripts/publish.sh --mode check`（只检查 / 构建，不部署、不上传、不推送）；发布步骤见 [`deploy/RELEASE_CHECKLIST.md`](deploy/RELEASE_CHECKLIST.md) 与 [`发布清单与运行手册.md`](docs/07-运维&上线交付文档/发布清单与运行手册.md)。
