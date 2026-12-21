@@ -477,7 +477,8 @@ paths:
         - Auth
       summary: 退出登录
       description: |-
-        使用无状态 JWT：服务端确认当前 token 有效后返回成功（`data: null`），由客户端清除本地 token；服务端不维护 token 黑名单（有效期最长 30 天，过期自动失效）。
+        使用无状态 JWT：服务端确认当前 token 有效后返回成功（`data: null`），登出仅清除客户端凭据（客户端删除本地存储的 token）。
+        服务端不维护已签发 token 的黑名单，也不在服务端使已签发 token 失效；已签发的 access token 在自身有效期内仍可继续访问受保护接口，token 到期即失效（有效期最长 30 天）。
         未携带/无效 token 返回 `401/40101`。如后续启用黑名单/Redis 另走 ADR。
       operationId: logout
       security:
@@ -784,11 +785,12 @@ paths:
     post:
       tags:
         - Payment
-      summary: 微信小程序 JSAPI 预支付（兼容别名）
+      summary: 微信小程序 JSAPI 预支付（兼容别名，预留未实现）
       description: |-
-        **兼容别名**：与 `POST /payments/jsapi/prepay` 行为、鉴权与响应完全一致，仅入参方式不同（`order_id` 取自路径，不接受请求体 `order_id`）。
-        - 推荐新代码统一使用规范路径 `POST /payments/jsapi/prepay`（C 端 `ZWXC-Star/api/payment.ts` 已使用该路径）；本别名标记 `deprecated: true`，仅用于兼容既有调用方/测试，待确认无调用后移除（P1B-29）。
-        - 同样仅本人订单（否则 `404/40401`）、订单非 `created` 返回 `409/40902`、iOS 微信小程序或非 `mp-weixin` 返回 `422/42207`、支付配置缺失/未启用返回 `422/42209`、上游失败 `500/50002`。
+        **预留未实现（兼容别名）**：本端点仅作契约预留，基线 `server/route/app.php` 未注册本路由，当前调用会返回 404；不删除端点、暂不启用（P1B-29）。
+        - 实现状态（P1B-29）：`server/route/app.php` 未注册 `POST /api/orders/{order_id}/jsapi`，无对应控制器方法；调用该路径返回 404，不进入下方业务校验与错误码流程。
+        - 原兼容别名设计：若后续启用，与 `POST /payments/jsapi/prepay` 行为、鉴权与响应一致，仅入参方式不同（`order_id` 取自路径，不接受请求体 `order_id`）；推荐统一使用规范路径 `POST /payments/jsapi/prepay`（C 端 `ZWXC-Star/api/payment.ts` 已使用该路径）。本别名保留 `deprecated: true` 与 `x-alias-of: /payments/jsapi/prepay` 仅作占位，待后续评估是否启用或移除（P1B-29）。
+        - 以下为启用后的行为口径（当前不可用）：仅本人订单（否则 `404/40401`）、订单非 `created` 返回 `409/40902`、iOS 微信小程序或非 `mp-weixin` 返回 `422/42207`、支付配置缺失/未启用返回 `422/42209`、上游失败 `500/50002`。
         - 响应 `jsapi_params` 与 `mock` 口径同 `POST /payments/jsapi/prepay`；服务端私钥/API v3 Key/证书永不下发。
       operationId: jsapiPrepayAlias
       deprecated: true
