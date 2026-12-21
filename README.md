@@ -105,7 +105,7 @@ npm run generate              # SSG 静态生成
 npm run build                 # 混合 / 服务端构建（按需）
 ```
 
-方案与页面口径见 [`ADR-D-028-WEB-SEO-GEO发布出口.md`](docs/02-进度&过程管理文档/ADR-D-028-WEB-SEO-GEO发布出口.md)。
+方案与页面口径见 [决策理由归档.md（D-028）](docs/02-进度&过程管理文档/决策理由归档.md#d-028--web-seogeo-发布出口)。
 
 ## 质量与验证
 

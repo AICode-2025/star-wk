@@ -39,7 +39,7 @@
 
 ## 4. GEO 覆盖说明（仅文档，不改契约）
 
-- `docs/02-进度&过程管理文档/ADR-D-031-国内大模型GEO覆盖矩阵.md` 将 15 家国内大模型纳入 GEO 范围，属于文档/设计口径扩展；**不改 `contracts/admin.yaml`、`openapi.yaml` 的路径、字段或错误码**。
+- `docs/02-进度&过程管理文档/决策理由归档.md#d-031--国内大模型-geo-覆盖矩阵` 将 15 家国内大模型纳入 GEO 范围，属于文档/设计口径扩展；**不改 `contracts/admin.yaml`、`openapi.yaml` 的路径、字段或错误码**。
 - 现有 `SeoMeta`（`openapi.yaml`）与 `SeoProfile`（`contracts/admin.yaml`）字段已覆盖矩阵所需结构化数据（`seo_title`/`seo_description`/`summary`/`key_points`/`related_links`/`author_name`/`source_name`/`source_url`/`canonical_path`/`og_image_url`/`noindex`/`content_updated_at`）；`web/` 的 `robots.txt`/`sitemap.xml`/`llms.txt`/JSON-LD 直接消费现有契约与 `NUXT_PUBLIC_*` 配置，不需要新增契约字段。
 - 待决 `GEO-01`~`GEO-04` 见 `docs/02-进度&过程管理文档/待决事项.md` §27；其中涉及外部账号/预算的动作不改变契约。
 

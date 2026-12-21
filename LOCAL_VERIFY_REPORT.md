@@ -25,7 +25,7 @@
 ?? server/config/route.php
 ```
 
-> 说明：`docs/06-测试&验证标准文档/本地验证/20261217-stage2-integration.md` 是本次验证的过程版报告，保留在工作区未提交；本文件（根目录 `LOCAL_VERIFY_REPORT.md`）为交付版。
+> 说明：`docs/06-测试&验证标准文档/历史验收归档.md#本地验证20261217-stage2-integrationmd` 是本次验证的过程版报告，保留在工作区未提交；本文件（根目录 `LOCAL_VERIFY_REPORT.md`）为交付版。
 
 ## 1. 环境与数据
 
