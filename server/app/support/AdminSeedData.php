@@ -4,9 +4,9 @@ declare(strict_types=1);
 namespace app\support;
 
 /**
- * 管理端 RBAC 种子定义（共 32 个权限码与内置角色；取消内容审核，角色收敛为超管/运营，
+ * 管理端 RBAC 种子定义（共 42 个权限码与内置角色；取消内容审核，角色收敛为超管/运营，
  * 移除 resource.review 权限码；新增 article.view/edit/publish；新增 compliance.view/manage/override；
- * 新增 topic.view/edit/publish）。
+ * 新增 topic.view/edit/publish；新增内容中台 content.* 10 个权限码，对应 contracts/admin.yaml 2.1.0）。
  */
 final class AdminSeedData
 {
@@ -51,6 +51,16 @@ final class AdminSeedData
             ['perm_code' => 'topic.view', 'name' => '查看专题合集', 'module' => 'topic', 'description' => '查看专题/合集与关联内容（只读）'],
             ['perm_code' => 'topic.edit', 'name' => '创建/编辑专题合集', 'module' => 'topic', 'description' => '创建、编辑专题/合集与关联内容'],
             ['perm_code' => 'topic.publish', 'name' => '发布/下线专题合集', 'module' => 'topic', 'description' => '发布、下线专题/合集（敏感操作）'],
+            ['perm_code' => 'content.documents.view', 'name' => '查看内容文档', 'module' => 'content', 'description' => '查看内容中台文档列表与详情（只读）'],
+            ['perm_code' => 'content.documents.manage', 'name' => '归档内容文档', 'module' => 'content', 'description' => '归档删除内容文档（敏感操作）'],
+            ['perm_code' => 'content.documents.import', 'name' => '导入内容文档', 'module' => 'content', 'description' => '得到大脑导入与本地上传 PDF/Word'],
+            ['perm_code' => 'content.slices.view', 'name' => '检索内容切片', 'module' => 'content', 'description' => '关键词检索内容切片（只读）'],
+            ['perm_code' => 'content.slices.manage', 'name' => '切块与转草稿', 'module' => 'content', 'description' => '手动触发切块、切片转资讯草稿'],
+            ['perm_code' => 'content.generations.view', 'name' => '查看生成任务', 'module' => 'content', 'description' => '查看 AI 生成任务列表与详情（只读）'],
+            ['perm_code' => 'content.generations.manage', 'name' => '发起/重试生成任务', 'module' => 'content', 'description' => '创建与重试 AI 生成任务'],
+            ['perm_code' => 'content.generations.audit', 'name' => '审核生成内容', 'module' => 'content', 'description' => '人工审核 AI 生成内容（通过/拒绝/撤回，敏感操作）'],
+            ['perm_code' => 'content.distributions.view', 'name' => '查看渠道分发', 'module' => 'content', 'description' => '查看分发记录与飞书配置占位（只读）'],
+            ['perm_code' => 'content.distributions.manage', 'name' => '执行渠道分发/撤回', 'module' => 'content', 'description' => '触发渠道分发与撤回（敏感操作）'],
         ];
     }
 
@@ -92,6 +102,16 @@ final class AdminSeedData
                     'topic.view',
                     'topic.edit',
                     'topic.publish',
+                    'content.documents.view',
+                    'content.documents.manage',
+                    'content.documents.import',
+                    'content.slices.view',
+                    'content.slices.manage',
+                    'content.generations.view',
+                    'content.generations.manage',
+                    'content.generations.audit',
+                    'content.distributions.view',
+                    'content.distributions.manage',
                 ],
             ],
         ];
