@@ -87,7 +87,7 @@ npm run build              # 服务端/混合构建（按需）
 
 - C 端契约：[`openapi.yaml`](openapi.yaml)（`/api`，JWT，`Authorization: <token>`）。
 - 管理端契约：[`contracts/admin.yaml`](contracts/admin.yaml)（`/adminapi`，Session + CSRF）；说明见 [`contracts/README.md`](contracts/README.md)。
-- 数据库 DDL 汇总真源：[`contracts/db/core-12.sql`](contracts/db/core-12.sql)（文件名沿用）；实际执行以 `server/database/migrations/` 为准。
+- 数据库结构：以 `server/database/migrations/` 为唯一真源；[`contracts/db/core-12.sql`](contracts/db/core-12.sql)（文件名沿用）仅为只读结构设计参考，不参与建库。
 - 统一响应：`{ "code": 0, "message": "ok", "data": {}, "request_id": "req_..." }`；分页 `page`/ `page_size`；接口金额整数分、库表 `decimal(10,2)`。
 - 开发规范与接口约定：[`docs/05-开发文档/开发规范与接口约定.md`](docs/05-开发文档/开发规范与接口约定.md)。
 
