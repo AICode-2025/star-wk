@@ -1,20 +1,27 @@
-# C 端五域字段缺口清单（2026-12-20）
+# C 端五域字段缺口清单
 
-> 对应契约：`openapi.yaml` 1.1.0、`contracts/admin.yaml` 1.1.0；决策依据见 `docs/02-进度&过程管理文档/决策台账.md` D-046。
+> 对应契约：`openapi.yaml` 2.0.0、`contracts/admin.yaml` 2.0.0；决策依据见 `docs/02-进度&过程管理文档/决策台账.md` D-046、D-047。
 > 范围：积分签到、推广返佣（含提现关联）、举报、作者入驻、作者发布。
 > 处置口径仅三种：**补进契约**（契约已提供对应字段，前端改字段名/类型/单位）、**前端改展示**（契约不提供，前端调整展示或改调既有契约）、**删字段**（不再使用，前端移除）。
 > 本清单每条均已给出明确处置（补进契约 / 前端改展示 / 删字段）。
 
+## 0. D-047 后的现行口径（2.0.0）
+
+- **分享链接与 `referral_ref`**：系统不使用邀请码；`invite_code` 已从登录/授权回调请求中删除。`GET /api/referral/summary` 返回发放侧 `referral_ref`（不透明 token，格式 `^[A-Za-z0-9_-]{22,64}$`，非 `user_id`、不可枚举）与 `share_url`（H5 分享链接 `https://wk.zwxc.cc/?ref=<referral_ref>`；小程序分享路径参数名同为 `ref`）。C 端从启动/分享链接 `?ref=` 读取后随 `/auth/wechat-login` 或 `/auth/h5/callback` 请求体 `referral_ref` 自动携带，用户无需输入；请求侧不限格式，非法/绑定失败静默忽略、登录照常成功；重复绑定幂等。
+- **业务数值为 `null` 的展示**：签到积分、解锁上限、激励视频开关、推广佣金比例、作者分成比例等业务数值来自 `BusinessParams`（D-047），默认留空；C 端对应字段为 `null` 时前端显示「暂未开放」，不得显示 0 或写死兜底值；`POST /api/score/sign` 等缺参数路径返回 `422/42218`，不生成积分或资金流水。账务统计字段（如 `total_rebate_cents`、`withdrawable_cents`）无记录为 0，与业务数值 `null` 区分。
+- **上传签名与校验和（2.0.0 破坏性变更）**：`UploadSignatureRequest.checksum_sha256` 为必填（缺失/格式非法 `422/40001`）；COS 直传请求头需携带 `x-cos-meta-sha256`（值同 `checksum_sha256`），`UploadSignatureData.headers` 已点名；上传回调校验 `storage_key`、大小与 SHA-256 后写 `upload_record(status=ready)`，资源 `assets[]` 只能引用 ready 记录（否则 `422/42204`）。C 端/管理端上传调用方必须补传。
+- **`checksum_sha256` 与前端**：本清单五域页面若涉及上传/资源提交，必须按 2.0.0 传 `checksum_sha256`；`x-cos-meta-sha256` 由上传请求头携带，不在业务 JSON 中重复。
+
 ## 1. 积分签到
 
-| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 1.1.0） | 处置 | 说明 / 前端动作 |
+| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 2.0.0） | 处置 | 说明 / 前端动作 |
 |---|---|---|---|---|
 | `ZWXC-Star/api/scoreRecord.ts:6-16` | `TodayScoreResult.todayScore` / `today_score` | `ScoreSummary.today_score` | 补进契约 | 统一读 `GET /api/score/summary` 的 `data.today_score`，删除双字段兜底 |
 | `ZWXC-Star/api/scoreRecord.ts:8` | `todayUnlockSucaiRecord` | `ScoreSummary.today_unlock_count` | 补进契约 | 前端改字段名 |
 | `ZWXC-Star/api/scoreRecord.ts:9,12` | `todaySign` / `is_sign`（0/1） | `ScoreSummary.today_signed`（boolean） | 补进契约 | 前端改为布尔判断 |
 | `ZWXC-Star/api/scoreRecord.ts:10,15` | `userScore` / `user_score` | `ScoreSummary.user_score`、`UserProfile.integral` | 补进契约 | 前端改字段名；`UserProfile.integral` 与 `user_score` 同源 |
-| `ZWXC-Star/api/scoreRecord.ts:13` | `sign_score` | `ScoreSummary.sign_score` | 补进契约 | 前端改读概览接口，不再依赖 `theme.mpNum('sign_score')` |
-| `ZWXC-Star/api/scoreRecord.ts:14` | `is_sign_video`（0/1） | `ScoreSummary.sign_video_required`（boolean） | 补进契约 | 前端 1/0 改布尔 |
+| `ZWXC-Star/api/scoreRecord.ts:13` | `sign_score` | `ScoreSummary.sign_score`（可空） | 补进契约 | 前端改读概览接口，不再依赖 `theme.mpNum('sign_score')`；为 `null` 时显示「暂未开放」，不显示 0 |
+| `ZWXC-Star/api/scoreRecord.ts:14` | `is_sign_video`（0/1） | `ScoreSummary.sign_video_required`（可空 boolean） | 补进契约 | 前端 1/0 改布尔；为 `null` 时按「暂未开放」处理签到入口，签到返回 `422/42218` |
 | `ZWXC-Star/pages/sign/index.uvue:56,302-307` | `todayScore`、`r.todayScore ?? r.today_score`、`r.todayUnlockSucaiRecord`、`r.todaySign ?? r.is_sign`、`r.sign_score`、`r.is_sign_video` | `ScoreSummary` 对应字段 | 补进契约 | 页面改调 `GET /api/score/summary`，按契约字段直读 |
 | `ZWXC-Star/pages/sign/index.uvue:67,69` | `userScore.signScore` | `ScoreSummary.sign_score` | 补进契约 | 前端改读契约字段 |
 | `ZWXC-Star/pages/sign/index.uvue:81` | `userScore.vipScore`（`theme.mpNum('vip_score')`，行 287） | 无 | 前端改展示 | 会员奖励任务行不显示分值，仅保留「开通会员」入口；奖励分值不纳入五域契约 |
@@ -31,7 +38,7 @@
 
 ## 2. 推广返佣（含提现关联）
 
-| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 1.1.0） | 处置 | 说明 / 前端动作 |
+| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 2.0.0） | 处置 | 说明 / 前端动作 |
 |---|---|---|---|---|
 | `ZWXC-Star/api/spreadApply.ts:11-12`、`pagesSub/user/spread-apply.uvue` | `findSpreadApply()` 返回申请行本身或 `null`（不套 `data`） | `GET /api/referral/application`，`data` 为 `ReferralApplication` 或 `null` | 补进契约 | 前端改读统一响应 `data` |
 | `ZWXC-Star/types/models.ts:136-143` | `ApplyRow.status` 0/1/2 | `ReferralApplication.status`（`pending/approved/rejected`） | 补进契约 | 前端映射枚举（旧 0 待审 → `pending`，1 通过 → `approved`，2 驳回 → `rejected`） |
@@ -53,10 +60,13 @@
 | `ZWXC-Star/api/withdrawApply.ts:5-10`、`types/models.ts:284-289` | `WithdrawApply/findList` 响应 `{data, total}`；`WithdrawItem.withdraw_apply_id/money/status/create_time` | 既有 `GET /api/withdrawals`：`WithdrawApply.withdraw_id/amount_cents/status/created_at` | 前端改展示 | 改调既有 `/withdrawals`；字段改名（`withdraw_apply_id`→`withdraw_id`、`money`→`amount_cents`、`create_time`→`created_at`），状态枚举按既有 `WithdrawStatus` |
 | `ZWXC-Star/api/withdrawApply.ts:13-21` | `withdraw({apply_money, pay_type, wx_realname, alipay_account, ali_realname})` | 既有 `POST /api/withdrawals`（`amount_cents`、`account_type`、`account_no`、`account_name`） | 前端改展示 | 改调既有 `/withdrawals`；`apply_money`（元）→ `amount_cents`（分）、`pay_type` → `account_type`、`wx_realname/ali_realname` → `account_name`、`alipay_account` → `account_no` |
 | `ZWXC-Star/api/withdrawApply.ts:23-26` | `getAlreadyWithdraw()` 标量（元） | `ReferralSummary.withdrawn_cents`、`pending_withdraw_cents`、`withdrawable_cents` | 补进契约 | 前端改用 `GET /api/referral/summary` 汇总字段，按分转元 |
+| `ZWXC-Star/pagesSub/user/spread-*.uvue`、登录/授权流程 | 旧邀请码输入或 `invite_code` 字段 | `ReferralSummary.referral_ref`、`share_url`；`WechatLoginRequest` / `H5OauthCallbackRequest` 可选 `referral_ref` | 补进契约 | 系统不使用邀请码，`invite_code` 已删除（2.0.0）；推广页展示/复制 `share_url` 与 `referral_ref`（小程序分享路径参数 `ref`）；登录流程从 `?ref=` 读取后随请求体自动携带 `referral_ref`，不提供输入框、不判断格式、不因绑定失败报错 |
+| 推广/作者/签到业务数值展示 | `commission_rate_bps`、`revenue_share_bps`、签到/解锁奖励分值等 | 对应字段类型为 `[integer, 'null']` 或 `[boolean, 'null']`（D-047） | 前端改展示 | 为 `null` 时显示「暂未开放」，不得显示 0 或本地写死；未配置时不生成对应积分/佣金/分成流水 |
+| 上传/资源提交（五域页面涉及上传时） | 上传签名参数与校验和 | `UploadSignatureRequest.checksum_sha256`（必填）、`UploadSignatureData.headers`（含 `x-cos-meta-sha256`） | 补进契约 | 上传前必传 `checksum_sha256`；COS 直传请求头携带 `x-cos-meta-sha256`；缺失/格式非法返回 `422/40001` |
 
 ## 3. 举报
 
-| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 1.1.0） | 处置 | 说明 / 前端动作 |
+| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 2.0.0） | 处置 | 说明 / 前端动作 |
 |---|---|---|---|---|
 | `ZWXC-Star/api/sucaiReportType.ts:4-8,12-13`、`pagesSub/user/report.uvue:12-14` | `sucai_report_type_id`、`sucai_report_type_name`、`name`；响应 `data` 直接是数组 | `ReportType.report_type_id`、`name`、`sort`；响应 `data.list` | 补进契约 | 前端改读 `data.list`；`sucai_report_type_id` → `report_type_id`；删除 `sucai_report_type_name` 兜底 |
 | `ZWXC-Star/api/sucaiReport.ts:5`、`pagesSub/user/report.uvue:78-80` | `sucai_id`、`sucai_report_type_id`、`reason` | `ReportCreateRequest.resource_id`、`report_type_id`、`reason`（≤200） | 补进契约 | 前端改字段名；`reason` 长度上限一致（200） |
@@ -66,7 +76,7 @@
 
 ## 4. 作者入驻
 
-| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 1.1.0） | 处置 | 说明 / 前端动作 |
+| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 2.0.0） | 处置 | 说明 / 前端动作 |
 |---|---|---|---|---|
 | `ZWXC-Star/api/authorApply.ts:11-12`、`pagesSub/user/author-apply.uvue` | `findAuthorApply()` 返回申请行本身或 `null`（不套 `data`） | `GET /api/author/application`，`data` 为 `AuthorApplication` 或 `null` | 补进契约 | 前端改读统一响应 `data` |
 | `ZWXC-Star/types/models.ts:137` | `ApplyRow.status` 0/1/2 | `AuthorApplication.status`（`pending/approved/rejected`） | 补进契约 | 前端映射枚举 |
@@ -80,7 +90,7 @@
 
 ## 5. 作者发布
 
-| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 1.1.0） | 处置 | 说明 / 前端动作 |
+| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 2.0.0） | 处置 | 说明 / 前端动作 |
 |---|---|---|---|---|
 | `ZWXC-Star/api/sucai.ts:7-20`、`pagesSub/author/content.uvue:392-393` | `limit`、`sucai_cat_id`、`sucai_type_id`、`sucai_content`、`order`、`user_id` | `GET /api/author/resources` 查询：`page/page_size/category_id/type/keyword/sort` | 补进契约 | 前端改参数名；`limit` → `page_size`；`order` → `sort`（白名单 `created_at:desc|asc`、`updated_at:desc|asc`）；`user_id` 删字段（仅本人） |
 | `ZWXC-Star/api/sucai.ts:22-28` | 响应 `{data, list, total, page, limit}` | `AuthorResourcePage`：`list/total/page/page_size` | 补进契约 | 前端统一读 `list` 与 `page_size` |
@@ -121,7 +131,7 @@
 
 ## 6. 公共用户资料（五域页面共用）
 
-| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 1.1.0） | 处置 | 说明 / 前端动作 |
+| 前端位置（文件:行号） | 前端字段 / 用法 | 契约字段（openapi 2.0.0） | 处置 | 说明 / 前端动作 |
 |---|---|---|---|---|
 | `ZWXC-Star/pages/mine/index.uvue:440`、`pages/sign/index.uvue:386` | `integral`（用户资料积分） | `UserProfile.integral` | 补进契约 | 前端直接读 `UserProfile.integral` |
 | `ZWXC-Star/pages/mine/index.uvue:465`、`pagesSub/author/center.uvue:233`、`pagesSub/author/write.uvue:759` | `is_author`（0/1） | `UserProfile.is_author`（boolean） | 补进契约 | 前端改布尔判断 |
@@ -132,8 +142,8 @@
 
 ## 7. 汇总
 
-- 表内共 95 行（2026-12-20 按表内「处置」列逐行统计，不统计「说明」列关键词）：
-  - 含「补进契约」处置 **73 行**：积分签到 17、推广返佣 16、举报 3、作者入驻 6、作者发布 28、公共资料 3；均由 `openapi.yaml` 1.1.0 对应 schema 承载。
-  - 含「前端改展示」处置 **17 行**：会员/邀请/解锁奖励分值、`author_income_intro`、`author_write_type`、`author_protocol` 文案、提现页改调既有 `/withdrawals`、分类树改调既有 `/categories/tree`、文档图标映射、作者内容页作者信息、`getSucaiStatus` 解锁状态、旧下单改走 `/orders`、会员/签名资料字段。
+- 表内共 98 行（2026-12-21 按表内「处置」列逐行统计，不统计「说明」列关键词；含 2.0.0/D-047 新增行）：
+  - 含「补进契约」处置 **75 行**：积分签到 17、推广返佣 18、举报 3、作者入驻 6、作者发布 28、公共资料 3；均由 `openapi.yaml` 2.0.0 对应 schema 承载。
+  - 含「前端改展示」处置 **18 行**：积分签到 3、推广返佣 3、举报 1、作者入驻 3、作者发布 6、公共资料 2；包括会员/邀请/解锁奖励分值、业务数值 `null` 显示「暂未开放」、`author_income_intro`、`author_write_type`、`author_protocol` 文案、提现页改调既有 `/withdrawals`、分类树改调既有 `/categories/tree`、文档图标映射、作者内容页作者信息、`getSucaiStatus` 解锁状态、旧下单改走 `/orders`、会员/签名资料字段。
   - 含「删字段」处置 **8 行**：多级分销 `user_type`/`rebate_type=2` 及「下级/被动」tab、`is_author_verify`、`share_count` 与分享次数排序、`docTitle`/`sucai_doc_title`、`user_id` 列表入参、举报奖励字段。
-  - 组合行 **3 行**（同一行处置列同时含两种处置），因此分项合计 98 = 95 + 3（73 + 17 + 8 = 98，组合行被重复计入一次）。
+  - 组合行 **3 行**（同一行处置列同时含两种处置），因此分项合计 101 = 98 + 3（75 + 18 + 8 = 101，组合行被重复计入一次）。
