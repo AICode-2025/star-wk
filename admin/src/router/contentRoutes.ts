@@ -1,3 +1,4 @@
+import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import type { PermissionCode } from '@/types/common'
 
@@ -33,8 +34,20 @@ export interface ContentPageItem {
   permission: PermissionCode
   /** 施工图中的 API 摘要（仅展示，不含示例数据） */
   apiSummary: string
-  status: '待迁移'
+  status: '待迁移' | '已迁移'
 }
+
+/** 已完成迁移的页面键（S 类 8 页） */
+const IMPLEMENTED_PAGE_KEYS = new Set<string>([
+  'knowledge-companies',
+  'review-content',
+  'review-channels',
+  'workspace-dashboard',
+  'workspace-billing-details',
+  'workspace-legal',
+  'workspace-404',
+  'workspace-403',
+])
 
 export interface ContentGroupDef {
   key: ContentGroupKey
@@ -69,7 +82,7 @@ function item(
     routeName: `content-${key}`,
     permission,
     apiSummary,
-    status: '待迁移',
+    status: IMPLEMENTED_PAGE_KEYS.has(key) ? '已迁移' : '待迁移',
   }
 }
 
@@ -183,13 +196,27 @@ export const contentGroups: ContentGroupDef[] = [
 
 export const contentPages: ContentPageItem[] = contentGroups.flatMap((group) => group.pages)
 
+type ContentPageLoader = () => Promise<{ default: Component }>
+
 const ContentPagePlaceholder = () => import('@/views/content/ContentPagePlaceholder.vue')
 
-/** 41 条内容创作页面路由（一页一路由；全部先指向统一占位组件） */
+/** 已迁移页面对应的 Vue 组件（未列出的页面继续指向统一占位组件） */
+const pageComponentLoaders: Record<string, ContentPageLoader> = {
+  'knowledge-companies': () => import('@/views/content/CompanyPage.vue'),
+  'review-content': () => import('@/views/content/ReviewContentPage.vue'),
+  'review-channels': () => import('@/views/content/ReviewChannelsPage.vue'),
+  'workspace-dashboard': () => import('@/views/content/ContentDashboardPage.vue'),
+  'workspace-billing-details': () => import('@/views/content/BillingDetailsPage.vue'),
+  'workspace-legal': () => import('@/views/content/LegalPage.vue'),
+  'workspace-404': () => import('@/views/content/NotFoundPage.vue'),
+  'workspace-403': () => import('@/views/content/ForbiddenPage.vue'),
+}
+
+/** 41 条内容创作页面路由（一页一路由；已迁移页指向真实组件，其余指向统一占位组件） */
 export const contentCreationRoutes: RouteRecordRaw[] = contentPages.map((page) => ({
   path: page.routePath.slice(1),
   name: page.routeName,
-  component: ContentPagePlaceholder,
+  component: pageComponentLoaders[page.key] ?? ContentPagePlaceholder,
   meta: {
     title: page.title,
     permission: page.permission,

@@ -168,12 +168,21 @@ export const adminModules: AdminModule[] = [
       '国内分发',
       '数据复盘',
     ],
-    children: contentGroups.map((group) => ({
-      path: group.pages[0]?.routePath ?? '/content-creation',
-      title: `${group.label}（${group.batchLabel} · 待迁移）`,
-      permission: group.permission,
-      features: [group.key, ...group.pages.map((page) => page.title)],
-    })),
+    children: contentGroups.map((group) => {
+      const done = group.pages.filter((page) => page.status === '已迁移').length
+      const statusLabel =
+        done === 0
+          ? '待迁移'
+          : done === group.pages.length
+            ? '已迁移'
+            : `已迁移 ${done}/${group.pages.length}`
+      return {
+        path: group.pages[0]?.routePath ?? '/content-creation',
+        title: `${group.label}（${group.batchLabel} · ${statusLabel}）`,
+        permission: group.permission,
+        features: [group.key, ...group.pages.map((page) => page.title)],
+      }
+    }),
   },
   {
     path: '/members',

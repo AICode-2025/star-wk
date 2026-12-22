@@ -91,7 +91,7 @@ const groupPages = computed(() => currentGroup.value?.pages ?? [])
           :class="{ active: page.key === pageKey }"
         >
           <span class="link-title">{{ page.title }}</span>
-          <span class="link-meta">{{ page.complexity }} · 批次 {{ page.batch }} · 待迁移</span>
+          <span class="link-meta">{{ page.complexity }} · 批次 {{ page.batch }} · {{ page.status }}</span>
         </router-link>
       </div>
     </div>
