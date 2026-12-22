@@ -61,3 +61,13 @@ desktop.ini
 
 # ===== 其他 =====
 /vendor_old/
+
+# ===== content/ Python 后端（BullFlow）=====
+content/backend/venv/
+content/backend/.venv/
+content/backend/data/
+content/backend/.env
+content/data/
+**/__pycache__/
+*.pyc
+.pytest_cache/
