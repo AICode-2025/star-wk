@@ -1,8 +1,0 @@
-{
-  "schemaVersion": 1,
-  "command": "deliver",
-  "status": "pending",
-  "receiptId": "2d8fd917-99c0-40f7-955f-1ec6e6729dc4",
-  "input": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/candidate.json",
-  "output": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.html"
-}

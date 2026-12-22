@@ -2,71 +2,44 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "BullFlow 4C4G VPS 部署方案对比",
+    "title": "BullFlow 4C4G 部署方案对比",
     "output": ".archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.html",
     "visual_preset": "blueprint",
     "animation": "trace",
     "quality_profile": "showcase"
   },
   "components": [
-    { "id": "host_official", "type": "cloud", "label": "官方部署 ≥16G", "sublabel": "milvus standalone + es 8 + minio + etcd", "pos": [20, 40], "size": [220, 760] },
-    { "id": "host_a", "type": "cloud", "label": "A 案", "sublabel": "保留 Milvus+ES · 内存严重超标", "pos": [270, 40], "size": [220, 760] },
-    { "id": "host_b", "type": "cloud", "label": "B 案", "sublabel": "Milvus Lite + 外部模型 · 可行", "pos": [520, 40], "size": [220, 760] },
-
-    { "id": "official_es", "type": "backend", "label": "ES 8 + IK", "sublabel": "heap ~2G", "pos": [300, 80], "size": [170, 60] },
-    { "id": "official_milvus", "type": "database", "label": "Milvus Standalone", "sublabel": "+ etcd + MinIO ~4G", "pos": [300, 160], "size": [170, 60] },
-    { "id": "official_python", "type": "backend", "label": "Python backend", "sublabel": "BGE-M3 2.3G + CLIP 1.7G", "pos": [300, 240], "size": [170, 60] },
-    { "id": "official_models", "type": "backend", "label": "可选模型", "sublabel": "Reranker · OCR · Whisper", "pos": [300, 320], "size": [170, 60] },
-    { "id": "official_running", "type": "cloud", "label": "wk.zwxc.cc", "sublabel": "PHP+MySQL+Redis", "pos": [300, 400], "size": [170, 60] },
-    { "id": "official_total", "type": "database", "label": "≥ 12G", "sublabel": "官方推荐 ≥16G", "pos": [300, 480], "size": [170, 60] },
-
-    { "id": "a_es", "type": "backend", "label": "ES 8 + IK", "sublabel": "heap 强压 768M", "pos": [550, 80], "size": [170, 60] },
-    { "id": "a_milvus", "type": "database", "label": "Milvus Standalone", "sublabel": "--memory=4g 仍 >2G", "pos": [550, 160], "size": [170, 60] },
-    { "id": "a_python", "type": "backend", "label": "Python backend", "sublabel": "BGE-M3 2.3G + wtpsplit 0.8G", "pos": [550, 240], "size": [170, 60] },
-    { "id": "a_off", "type": "backend", "label": "关掉的", "sublabel": "Reranker CLIP OCR Whisper TLF", "pos": [550, 320], "size": [170, 60] },
-    { "id": "a_running", "type": "cloud", "label": "wk.zwxc.cc", "sublabel": "PHP+MySQL+Redis", "pos": [550, 400], "size": [170, 60] },
-    { "id": "a_total", "type": "database", "label": "≈ 9G", "sublabel": "远超 3.6G · 不可行", "pos": [550, 480], "size": [170, 60] },
-
-    { "id": "b_emb_api", "type": "external", "label": "外部 Embedding", "sublabel": "阿里百炼 / SiliconFlow", "pos": [860, 160], "size": [170, 60] },
-    { "id": "b_llm_api", "type": "external", "label": "外部 LLM/生图", "sublabel": "OpenAI 兼容接口", "pos": [860, 240], "size": [170, 60] },
-    { "id": "b_es_drop", "type": "backend", "label": "ES 去掉", "sublabel": "main.py 不再 init_es", "pos": [550, 600], "size": [170, 60] },
-    { "id": "b_milvus_lite", "type": "database", "label": "Milvus Lite", "sublabel": "嵌入式 · ~200M", "pos": [550, 80], "size": [170, 60] },
-    { "id": "b_python_thin", "type": "backend", "label": "Python backend", "sublabel": "torch + 框架 + wtpsplit ≈ 1.4G", "pos": [550, 160], "size": [170, 60] },
-    { "id": "b_wtpsplit", "type": "backend", "label": "wtpsplit", "sublabel": "懒加载 · 可降级", "pos": [550, 240], "size": [170, 60] },
-    { "id": "b_off", "type": "backend", "label": "关掉的", "sublabel": "Reranker CLIP OCR Whisper TLF MinIO ES", "pos": [550, 320], "size": [170, 60] },
-    { "id": "b_running", "type": "cloud", "label": "wk.zwxc.cc", "sublabel": "PHP+MySQL+Redis", "pos": [550, 400], "size": [170, 60] },
-    { "id": "b_total", "type": "database", "label": "≈ 2.6G", "sublabel": "余量 ~1G · 可行", "pos": [550, 480], "size": [170, 60] }
+    { "id": "milvus_lite", "type": "database", "label": "Milvus Lite", "sublabel": "~200M", "pos": [60, 80], "size": [130, 50] },
+    { "id": "py_thin", "type": "backend", "label": "Python backend", "sublabel": "~500M torch+框架", "pos": [240, 80], "size": [130, 50] },
+    { "id": "emb_api", "type": "external", "label": "外部 Embedding", "sublabel": "阿里百炼", "pos": [480, 80], "size": [130, 50] },
+    { "id": "wtp_b", "type": "backend", "label": "wtpsplit", "sublabel": "懒加载 ~800M", "pos": [240, 180], "size": [130, 50] },
+    { "id": "running", "type": "cloud", "label": "wk.zwxc.cc", "sublabel": "PHP+MySQL+Redis ~1.5G", "pos": [240, 280], "size": [130, 50] },
+    { "id": "total_b", "type": "database", "label": "合计 ≈ 2.5G", "sublabel": "余量 1.1G · 可行", "pos": [240, 380], "size": [130, 50] }
   ],
   "connections": [
-    { "from": "official_python", "to": "official_es", "label": "并行召回" },
-    { "from": "official_python", "to": "official_milvus", "label": "并行召回" },
-
-    { "from": "a_python", "to": "a_es", "label": "并行召回" },
-    { "from": "a_python", "to": "a_milvus", "label": "并行召回" },
-
-    { "from": "b_python_thin", "to": "b_milvus_lite", "label": "唯一向量检索", "variant": "emphasis" },
-    { "from": "b_python_thin", "to": "b_emb_api", "label": "HTTP embedding", "variant": "emphasis" },
-    { "from": "b_python_thin", "to": "b_llm_api", "label": "LLM/生图/生视频", "variant": "emphasis" },
-    { "from": "b_python_thin", "to": "b_wtpsplit", "label": "语义分句", "variant": "dashed" }
+    { "from": "milvus_lite", "to": "py_thin", "label": "唯一向量检索", "variant": "emphasis" },
+    { "from": "py_thin", "to": "emb_api", "label": "encode_texts", "variant": "emphasis" },
+    { "from": "py_thin", "to": "wtp_b", "label": "语义分句", "variant": "dashed" }
   ],
   "cards": [
-    { "dot": "emerald", "title": "B 案可行核心", "items": [
-      "Milvus Standalone → Milvus Lite：2G → ~200M",
-      "本地 BGE-M3 + CLIP + Reranker (~6.3G) 砍掉",
-      "ES 8 (heap 768M+) 干掉",
-      "Python backend 剩余 torch + 框架 + wtpsplit ≈ 1.4G"
+    { "dot": "emerald", "title": "B 案可行核心（Milvus Lite 硬前提）", "items": [
+      "Milvus Standalone+etcd+MinIO → Milvus Lite：省 4-8G",
+      "本地 BGE-M3+CLIP+Reranker (~6.3G) 砍掉，Embedding 改外部 HTTP",
+      "ES 8 (heap 2G+) 干掉：main.py 不再 init_es",
+      "Python backend 剩余 torch + 框架 + wtpsplit ≈ 1.6G"
     ] },
-    { "dot": "amber", "title": "必须改的代码", "items": [
-      "app/main.py：启动不再 init_elasticsearch",
-      "app/core/milvus.py：URI 改成 './milvus.db'",
-      "app/core/minio_client.py：本地文件系统替代",
-      "app/services/embedding_service.py：encode_texts 走外部 API",
-      "app/services/knowledge_service.py：hybrid_search 去掉 ES 路"
+    { "dot": "amber", "title": "必须改的代码点", "items": [
+      "app/main.py:108-111 去掉 init_elasticsearch + close",
+      "app/core/milvus.py:26 URI 改 './milvus.db'",
+      "app/services/embedding_service.py encode_texts 加 HTTP 分支",
+      "app/services/knowledge_service.py 去掉 _parallel_recall 中的 ES 路",
+      "app/core/minio_client.py S3 改本地文件系统"
     ] },
-    { "dot": "rose", "title": "A 案不可行原因", "items": [
-      "Milvus + ES + BGE-M3 + wtpsplit 四项合计 ≈ 9G",
-      "强压 ES heap 768M + Milvus --memory=4g 后 Milvus OOM",
-      "4C4G VPS 无 swap，超出即 OOM Killer"
+    { "dot": "rose", "title": "功能影响（不隐瞒）", "items": [
+      "全文检索（ES ik_max_word + highlight）完全消失",
+      "混合检索退化为纯向量 RRF 融合，召回率略降",
+      "CLIP 以文搜图关掉（1.7G放不下）",
+      "Reranker 关掉（官方也默认 RERANKER_ENABLED=false）"
     ] }
   ]
 }

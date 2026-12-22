@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "4bfdcdd7-eb31-4a1d-879e-312253187373",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/candidate.json",
+  "output": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.html",
+  "specification": {
+    "sha256": "ac30f2e2adc154e7265eb9be67394f9ed856763bcf20c021268a6d37d4a490c7",
+    "bytes": 2576
+  },
+  "artifact": {
+    "sha256": "3a78339d06aeb8bc8ed27a8c29cee96005d652572eaf5e4b062a8e7fcc3e910b",
+    "bytes": 814839
+  }
+}

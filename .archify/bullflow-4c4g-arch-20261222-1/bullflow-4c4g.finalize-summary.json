@@ -7,306 +7,51 @@
   "quality": "showcase",
   "specification": {
     "path": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/candidate.json",
-    "sha256": "90562dca372e5cbc7df52933dbb938e8b1b18c4db5212455da409f2020fc9e72",
-    "bytes": 7284
+    "sha256": "ac30f2e2adc154e7265eb9be67394f9ed856763bcf20c021268a6d37d4a490c7",
+    "bytes": 2576
   },
   "artifact": {
-    "path": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.html"
+    "path": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.html",
+    "sha256": "3a78339d06aeb8bc8ed27a8c29cee96005d652572eaf5e4b062a8e7fcc3e910b",
+    "bytes": 814839
   },
   "gates": {
-    "validate": "fail",
-    "deliver": "not-run",
-    "check": "not-run",
-    "browser-check": "not-run"
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "fail"
   },
-  "failedStage": "validate",
+  "failedStage": "browser-check",
   "diagnostics": [
     {
-      "code": "clean-flow/endpoint-side-direction",
+      "code": "viewer/browser-check-runtime",
       "severity": "error",
-      "message": "[clean-flow/endpoint-side-direction] architecture connections[6] \"b_python_thin\" -> \"b_emb_api\" first segment 0 [1160, 302] -> [1090, 302] does not honor inferred fromSide \"right\" — it must run horizontal rightward; keep automatic routing so the renderer can use a side-aware bridge, or set truthful fromSide/toSide with perpendicular via segments.",
+      "message": "browser-check could not complete its Chrome inspection.",
       "subject": {
-        "diagramType": "architecture",
-        "collection": "connections",
-        "index": 6,
-        "from": "b_python_thin",
-        "to": "b_emb_api"
+        "artifact": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.html"
       },
       "evidence": {
-        "endpoint": "source",
-        "authoredField": "fromSide",
-        "sideOrigin": "inferred",
-        "side": "right",
-        "segmentIndex": 0,
-        "from": [
-          1160,
-          302
-        ],
-        "to": [
-          1090,
-          302
-        ],
-        "expectedAxis": "horizontal",
-        "expectedDirection": "rightward"
+        "reason": "Chrome DevTools read pipe failed: stream ended\nChrome process: still running.\nChrome stderr:\nCannot open managed browser: Browser entrypoint accepts URLs/files, not Chrome launch flags\nChrome transport: Node v22.23.4, libuv 1.51.0, linux; pid=10243, exitCode=null, signalCode=null.\nChrome read pipe: readable=false, ended=true, destroyed=false, receivedBytes=0, messages=0, bufferedBytes=0.\nChrome write pipe: writable=true, ended=false, destroyed=false, completedWrites=1, writtenBytes=50, bufferedBytes=0."
       },
       "supportedFixes": [
-        "keep automatic routing so the renderer can use a side-aware bridge, or set truthful fromSide/toSide with perpendicular via segments"
-      ]
-    },
-    {
-      "code": "clean-flow/edge-through-node",
-      "severity": "error",
-      "message": "[clean-flow/edge-through-node] architecture connections[0] \"official_python\" -> \"official_es\" crosses component \"host_official\" (unrelated to this relationship) on segment 0 [203, 260] -> [203, 205] (2px clearance) — adjust fromSide/toSide, set route/via, or move the component.",
-      "subject": {
-        "diagramType": "architecture",
-        "collection": "connections",
-        "index": 0,
-        "from": "official_python",
-        "to": "official_es"
-      },
-      "evidence": {
-        "obstacleKind": "component",
-        "obstacleId": "host_official",
-        "segmentIndex": 0,
-        "from": [
-          203,
-          260
-        ],
-        "to": [
-          203,
-          205
-        ],
-        "clearancePx": 2
-      },
-      "supportedFixes": [
-        "adjust fromSide/toSide, set route/via, or move the component"
-      ]
-    },
-    {
-      "code": "composition/micro-segment",
-      "severity": "error",
-      "message": "[composition/micro-segment] showcase architecture connections[0] \"official_python\" -> \"official_es\" has a 7px interior segment 1 [203, 205] -> [210, 205] that is below the 8px micro-segment floor — move route/via points into a wider corridor or move the component so every turn has room to read.",
-      "subject": {
-        "diagramType": "architecture",
-        "collection": "connections",
-        "index": 0,
-        "from": "official_python",
-        "to": "official_es"
-      },
-      "evidence": {
-        "segmentIndex": 1,
-        "position": "interior",
-        "lengthPx": 7,
-        "minimumPx": 8,
-        "from": [
-          203,
-          205
-        ],
-        "to": [
-          210,
-          205
-        ]
-      },
-      "supportedFixes": [
-        "move route/via points into a wider corridor or move the component so every turn has room to read"
-      ]
-    },
-    {
-      "code": "composition/short-interior-segment",
-      "severity": "error",
-      "message": "[composition/short-interior-segment] showcase architecture connections[1] \"official_python\" -> \"official_milvus\" has a 9.1px interior segment 1 [219.1, 250] -> [210, 250] that is below the 16px interior-segment floor — move route/via points into a wider corridor or move the component so every turn has room to read.",
-      "subject": {
-        "diagramType": "architecture",
-        "collection": "connections",
-        "index": 1,
-        "from": "official_python",
-        "to": "official_milvus"
-      },
-      "evidence": {
-        "segmentIndex": 1,
-        "position": "interior",
-        "lengthPx": 9.1,
-        "minimumPx": 16,
-        "from": [
-          219.1,
-          250
-        ],
-        "to": [
-          210,
-          250
-        ]
-      },
-      "supportedFixes": [
-        "move route/via points into a wider corridor or move the component so every turn has room to read"
-      ]
-    },
-    {
-      "code": "composition/label-route-clearance",
-      "severity": "error",
-      "message": "[composition/label-route-clearance] showcase architecture label \"并行召回\" on connections[1] \"official_python\" -> \"official_milvus\" label \"并行召回\" is 0px from connections[0] \"official_python\" -> \"official_es\" label \"并行召回\" segment 0 [203, 260] -> [203, 205] (label rect [190, 230, 48, 14]; minimum 4px) — adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel.",
-      "subject": {
-        "diagramType": "architecture",
-        "collection": "connections",
-        "index": 1,
-        "from": "official_python",
-        "to": "official_milvus"
-      },
-      "evidence": {
-        "label": "并行召回",
-        "otherRelationship": {
-          "diagramType": "architecture",
-          "collection": "connections",
-          "index": 0,
-          "from": "official_python",
-          "to": "official_es"
-        },
-        "segmentIndex": 0,
-        "clearancePx": 0,
-        "minimumPx": 4,
-        "labelRect": {
-          "relation": {
-            "from": "official_python",
-            "to": "official_milvus",
-            "label": "并行召回",
-            "variant": "emphasis"
-          },
-          "relationIndex": 1,
-          "label": "并行召回",
-          "x": 190.35000000000002,
-          "y": 230,
-          "width": 48.4,
-          "height": 14,
-          "lx": 214.55,
-          "ly": 240
-        },
-        "from": [
-          203,
-          260
-        ],
-        "to": [
-          203,
-          205
-        ]
-      },
-      "supportedFixes": [
-        "adjust labelAt, labelDx, labelDy, or labelSegment; otherwise adjust the other relationship route/via/channel"
-      ]
-    },
-    {
-      "code": "layout/component-overlap",
-      "severity": "error",
-      "message": "Components \"host_official\" and \"official_es\" are less than 8px apart — move one or shrink its size.\n  \"host_official\" [20, 40, 360, 760]; \"official_es\" [60, 80, 300, 70]\n  Suggested fix: move \"official_es\" pos to [388, 80] (right of \"host_official\") or [60, 808] (below)",
-      "subject": {
-        "diagramType": "architecture",
-        "nodeId": "host_official"
-      },
-      "evidence": {
-        "otherId": "official_es",
-        "minimumGapPx": 8,
-        "boxes": [
-          {
-            "id": "host_official",
-            "type": "cloud",
-            "label": "官方部署 ≥16G 内存",
-            "x": 20,
-            "y": 40,
-            "width": 360,
-            "height": 760,
-            "pos": [
-              20,
-              40
-            ]
-          },
-          {
-            "id": "official_es",
-            "type": "backend",
-            "label": "Elasticsearch 8 + IK",
-            "x": 60,
-            "y": 80,
-            "width": 300,
-            "height": 70,
-            "pos": [
-              60,
-              80
-            ]
-          }
-        ]
-      },
-      "supportedFixes": [
-        "move component \"official_es\" pos to [388, 80] (right of \"host_official\")",
-        "or move component \"official_es\" pos to [60, 808] (below)",
-        "or shrink \"host_official\" or \"official_es\" while keeping every label and sublabel readable"
-      ]
-    },
-    {
-      "code": "layout/constraint",
-      "severity": "error",
-      "message": "Connection \"并行召回\" is too short (22px; minimum 24px) — place its components farther apart.",
-      "subject": {
-        "diagramType": "architecture"
-      }
-    },
-    {
-      "code": "clean-flow/endpoint-side-direction",
-      "severity": "error",
-      "message": "[clean-flow/endpoint-side-direction] architecture connections[8] \"b_offload\" -> \"b_python_thin\" first segment 0 [1020, 255] -> [1090, 255] does not honor inferred fromSide \"left\" — it must run horizontal leftward; keep automatic routing so the renderer can use a side-aware bridge, or set truthful fromSide/toSide with perpendicular via segments.",
-      "subject": {
-        "diagramType": "architecture",
-        "collection": "connections",
-        "index": 8,
-        "from": "b_offload",
-        "to": "b_python_thin"
-      },
-      "evidence": {
-        "endpoint": "source",
-        "authoredField": "fromSide",
-        "sideOrigin": "inferred",
-        "side": "left",
-        "segmentIndex": 0,
-        "from": [
-          1020,
-          255
-        ],
-        "to": [
-          1090,
-          255
-        ],
-        "expectedAxis": "horizontal",
-        "expectedDirection": "leftward"
-      },
-      "supportedFixes": [
-        "keep automatic routing so the renderer can use a side-aware bridge, or set truthful fromSide/toSide with perpendicular via segments"
+        "resolve the reported Chrome inspection error, then rerun browser-check"
       ]
     }
   ],
   "diagnosticSummary": {
-    "total": 76,
-    "shown": 8,
-    "truncated": true,
-    "omittedByCode": {
-      "clean-flow/endpoint-side-direction": 2,
-      "clean-flow/edge-through-node": 10,
-      "composition/micro-segment": 1,
-      "composition/short-interior-segment": 1,
-      "composition/label-route-clearance": 2,
-      "layout/component-overlap": 28,
-      "layout/constraint": 24
-    }
+    "total": 1,
+    "shown": 1,
+    "truncated": false
   },
   "evidence": {
     "receipt": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.finalize.json",
-    "summaryReceipt": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.finalize-summary.json"
+    "summaryReceipt": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.finalize-summary.json",
+    "browserCheckReceipt": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/bullflow-4c4g.browser-check.json"
   },
   "visualReview": "not-requested",
-  "durationMs": 441,
+  "durationMs": 1162,
   "browserCheck": {
     "requested": true,
     "ran": false
-  },
-  "nextAction": {
-    "action": "edit-in-place",
-    "candidate": "/workspace/star-wk-4sx3ahc6/.archify/bullflow-4c4g-arch-20261222-1/candidate.json",
-    "constraint": "Preserve all semantics and user-fixed geometry. Use references/architecture-layout-repair.md to choose a local repair or connected-scene reflow; edit the existing candidate.",
-    "then": "finalize-once"
   }
 }
