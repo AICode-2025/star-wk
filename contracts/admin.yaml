@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: 星辰微库管理端 API（adminapi）
-  version: 2.0.0
+  version: 2.1.1
   description: |-
-    星辰微库管理端接口契约，描述 `/adminapi/*` 下认证与 RBAC、资源/分类/标签、上传、审计、支付配置与退款、权益、设置、会员计划、订单、对账、外链与网盘检测、得到大脑导入、资讯/周报、发布任务、报表、流量来源归因、广告、提现、分润、版权投诉、合规、专题合集、用户行为查询、举报处理、推广审核与作者入驻/发布审核等接口。
+    星辰微库管理端接口契约，描述 `/adminapi/*` 下认证与 RBAC、资源/分类/标签、上传、审计、支付配置与退款、权益、设置、会员计划、订单、对账、外链与网盘检测、得到大脑导入、资讯/周报、发布任务、报表、流量来源归因、广告、提现、分润、版权投诉、合规、专题合集、用户行为查询、举报处理、推广审核与作者入驻/发布审核、内容中台（文档导入/切片/AI 生成/渠道分发）等接口。
 
     ## 约定
     - 鉴权：管理端使用 Session Cookie + CSRF 请求头（`HttpOnly`/`Secure`/`SameSite`）；RBAC 权限码见 `PermissionCode`，接口通过 `x-permission` 标注所需权限，敏感操作需二次确认并写审计。
@@ -89,6 +89,16 @@ tags:
     description: 推广员申请审核（列表/详情/通过/驳回；返佣查询复用既有 Rebate 接口与 beneficiary_type=promoter）
   - name: Author
     description: 作者入驻审核与作者发布审核（列表/详情/通过/驳回；发布通过即发布资源，下线复用既有 POST /resources/{resource_id}/offline）
+  - name: ContentDocument
+    description: 内容中台 · 内容文档（来源接入后的原始/解析载体：得到大脑拉取触发、本地 PDF/Word 上传、列表、详情、归档删除；对应 content_document 表）
+  - name: ContentSlice
+    description: 内容中台 · 切片（切块触发、检索——一期仅关键词全文 TopN、向量检索留二期、转草稿；对应 content_slice 表；ngram 全文 + BLOB 向量列预留）
+  - name: ContentGeneration
+    description: 内容中台 · AI 生成（任务创建、列表、详情、重试、人工审核；对应 generation_task 表；审核状态机 pending→approved/rejected/withdrawn）
+  - name: ContentDistribution
+    description: 内容中台 · 渠道分发（分发、列表、撤回、状态查询；对应 distribution_record 表；渠道适配器接口：自有/H5/小程序/App、微博、第三方网关）
+  - name: ContentFeishu
+    description: 内容中台 · 飞书适配器空实现（本轮延后：不做任何真实飞书调用；只留配置项占位与占位接口，被调用返回"未配置"422/42218；N13 约束）
 security:
   - sessionCookie: []
 paths:
@@ -8590,6 +8600,832 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         '429':
           $ref: "#/components/responses/TooManyRequests"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  # ========================================================================
+  # 内容中台 · 阶段一契约增量（admin.yaml v2.0.0 → v2.1.1）
+  # 依据：docs/05-开发文档/内容中台开发交接-20261222.md
+  # 新增 4 组真实接口（ContentDocument / ContentSlice / ContentGeneration / ContentDistribution）
+  # + 1 组飞书空实现接口（ContentFeishu，被调用返回 422/42218）
+  # 后端控制器待实现：本轮不改路由，后续由后端同步新增；
+  # 对账基线：新增接口会计入 contract_only（路由不存在），
+  #          但 controller_missing 不得因此归零或增加（基线=0）。
+  # ========================================================================
+
+  # ---------- G1 内容文档 ----------
+
+  /content/documents:
+    get:
+      tags:
+        - ContentDocument
+      summary: 内容文档分页列表
+      description: |-
+        分页查询 `content_document`；支持 `source_type`（精确）、`status`（精确）、`keyword`（一期走 LIKE 模糊匹配，全文索引留二期；命中 `title`/`summary`/`content_text`）筛选；
+        返回 `total` 与当前页；按 `created_at` 倒序。
+      operationId: contentDocumentList
+      security:
+        - sessionCookie: []
+      x-permission: content.documents.view
+      x-sort-whitelist: [id, created_at, updated_at]
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/PageSizeParam"
+        - $ref: "#/components/parameters/SortParam"
+        - name: source_type
+          in: query
+          required: false
+          description: 来源类型精确筛选（`content_document.source_type`）
+          schema:
+            type: string
+            enum: [biji, feishu, local_upload, manual]
+        - name: status
+          in: query
+          required: false
+          description: 生命周期状态精确筛选
+          schema:
+            type: string
+            enum: [draft, slicing, sliced, generating, generated, archived]
+        - name: keyword
+          in: query
+          required: false
+          description: 关键词（一期走 LIKE 模糊匹配，全文索引留二期；命中 title/summary/content_text）
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 内容文档分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentDocumentPageResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '429':
+          $ref: "#/components/responses/TooManyRequests"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/documents/{document_id}:
+    get:
+      tags:
+        - ContentDocument
+      summary: 内容文档详情
+      description: |-
+        返回单条 `content_document` 完整内容；含 `content_text`（全文）。不存在返回 404/`40401`；
+        超出数据范围返回 403/`40301`。
+      operationId: contentDocumentDetail
+      security:
+        - sessionCookie: []
+      x-permission: content.documents.view
+      parameters:
+        - name: document_id
+          in: path
+          required: true
+          description: content_document.id
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 文档详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentDocumentResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '500':
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags:
+        - ContentDocument
+      summary: 归档删除内容文档
+      description: |-
+        将 `content_document.status` 置为 `archived`；同时软删除关联切片（置空 `content_text` 或标记 archived，由后端实现）。写审计 `content_document.archive`。
+        非 `draft/slicing/sliced` 状态的文档禁止删除（409/`40902`）。不存在 404/`40401`，超范围 403/`40301`。
+      operationId: contentDocumentArchive
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.documents.manage
+      parameters:
+        - name: document_id
+          in: path
+          required: true
+          description: content_document.id
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 已归档
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '429':
+          $ref: "#/components/responses/TooManyRequests"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/documents/import-biji:
+    post:
+      tags:
+        - ContentDocument
+      summary: 触发得到大脑导入
+      description: |-
+        拉取得到大脑指定知识节点/目录下的笔记，解析为 `content_document`（`source_type=biji`），
+        逐笔记去重幂等键 `(source_type, source_id)`，其中 `source_id` 取得到大脑笔记 `note_id`；
+        写审计 `content_document.import_biji`。
+        依赖得到大脑凭据；缺凭据返回 422/`42218`。
+        注意：代码里曾有 3 个已知 bug（B1 端点路径 / B2 上游字段兼容 / B3 引用类型笔记正文取错），
+        阶段一开发已修复；本契约按修复后行为定义。
+      operationId: contentDocumentImportBiji
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.documents.import
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentImportBijiRequest"
+      responses:
+        '202':
+          description: 已入队（同步/异步取决于队列配置；返回导入统计或 job_id）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentImportBijiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '429':
+          $ref: "#/components/responses/TooManyRequests"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/documents/upload:
+    post:
+      tags:
+        - ContentDocument
+      summary: 本地上传 PDF/Word 导入
+      description: |-
+        本地上传 PDF/Word → 服务端解析纯文本 → 写入 `content_document`（`source_type=local_upload`）。
+        支持两种调用方式：① `multipart/form-data` 直接传文件（服务端收后解析）；② 先调 `/uploads/signature` 拿 COS 预签名直传，
+        上传完带 `storage_key` 再调本接口触发解析。
+        `media_type` 由文件扩展名推断，非法类型 422/`40002`；超过大小上限 422/`40001`（阈值由后端配）。
+      operationId: contentDocumentUpload
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.documents.import
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ContentDocumentUploadMultipart"
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentDocumentUploadStorageKey"
+      responses:
+        '201':
+          description: 已接收并解析（或已入队异步解析；返回 `document_id`）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentDocumentUploadResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '429':
+          $ref: "#/components/responses/TooManyRequests"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  # ---------- G2 内容切片 ----------
+
+  /content/slices:
+    get:
+      tags:
+        - ContentSlice
+      summary: 切片检索（一期仅关键词全文）
+      description: |-
+        对 `content_slice.text` 做 MySQL ngram 全文召回；一期仅全文，向量检索留二期。
+        `keyword` 必填（纯关键词模式）；`vector` 可选（一期接收但不参与打分，向量检索留二期）。
+        返回切片正文前 500 字符（摘要）+ 归属文档 id + 偏移 + 分数（一期 `score_vector` 恒为 null）。
+      operationId: contentSliceSearch
+      security:
+        - sessionCookie: []
+      x-permission: content.slices.view
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          description: 关键词（MySQL ngram；必填，非空）
+          schema:
+            type: string
+            minLength: 1
+        - name: vector
+          in: query
+          required: false
+          description: 向量（base64 编码的 FLOAT32 数组；一期接收但不参与打分，向量检索留二期）
+          schema:
+            type: string
+        - name: document_id
+          in: query
+          required: false
+          description: 仅检索指定文档下的切片
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: top_n
+          in: query
+          required: false
+          description: 返回 TopN（默认 20，最大 100）
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 切片检索结果 TopN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentSliceSearchResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/slices/trigger-chunk/{document_id}:
+    post:
+      tags:
+        - ContentSlice
+      summary: 手动触发切块
+      description: |-
+        对 `content_document` 手动触发切块（段落级或 token 级）；幂等：已存在切片则删除旧切片后重新切块；状态机 `draft → slicing → sliced`。
+        返回新建切片数；异步执行（队列）时返回 202 + job_id。
+      operationId: contentSliceTriggerChunk
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.slices.manage
+      parameters:
+        - name: document_id
+          in: path
+          required: true
+          description: content_document.id
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentSliceTriggerChunkRequest"
+      responses:
+        '200':
+          description: 切块完成
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentSliceTriggerChunkResponse"
+        '202':
+          description: 已入队异步切块
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/slices/to-draft:
+    post:
+      tags:
+        - ContentSlice
+      summary: 切片转资讯草稿
+      description: |-
+        将选中切片（或全文）合成资讯草稿，写入独立 `article` 表（`type=article`，`source_type=content_hub`，`source_ref` 含 `content_document.id` 与切片 id 列表）。
+        草稿状态为 `draft`；返回新建 `article_id`。
+      operationId: contentSliceToDraft
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.slices.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentSliceToDraftRequest"
+      responses:
+        '201':
+          description: 草稿创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentSliceToDraftResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  # ---------- G3 AI 生成 ----------
+
+  /content/generations:
+    post:
+      tags:
+        - ContentGeneration
+      summary: 创建 AI 生成任务
+      description: |-
+        对指定 `generation_task.document_id` 创建 AI 生成任务；由后端根据切块策略自动选切片、拼装 prompt，写入 `generation_task`（`status=pending`）并推入队列。
+        AI Provider 凭据未配置返回 422/`42218`；已归档/未切块的文档不可用（409/`40902`）。
+        同一 document_id + provider + model 可多次创建（不同提示词版本可产出不同结果）。
+      operationId: contentGenerationCreate
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.generations.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentGenerationCreateRequest"
+      responses:
+        '201':
+          description: 已创建并入队
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentGenerationResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '429':
+          $ref: "#/components/responses/TooManyRequests"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/generations:
+    get:
+      tags:
+        - ContentGeneration
+      summary: AI 生成任务列表
+      description: |-
+        分页查询 `generation_task`；支持 `document_id`、`status`、`audit_status`、`provider`、`model` 筛选；按 `created_at` 倒序。
+      operationId: contentGenerationList
+      security:
+        - sessionCookie: []
+      x-permission: content.generations.view
+      x-sort-whitelist: [id, created_at, updated_at]
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/PageSizeParam"
+        - $ref: "#/components/parameters/SortParam"
+        - name: document_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          description: 生成状态
+          schema:
+            type: string
+            enum: [pending, running, succeeded, failed]
+        - name: audit_status
+          in: query
+          required: false
+          description: 审核状态
+          schema:
+            type: string
+            enum: [pending, approved, rejected, withdrawn]
+        - name: provider
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: model
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 生成任务分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentGenerationPageResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '429':
+          $ref: "#/components/responses/TooManyRequests"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/generations/{generation_id}:
+    get:
+      tags:
+        - ContentGeneration
+      summary: AI 生成任务详情
+      description: |-
+        返回单条 `generation_task` 完整内容；含 `result_text` 全文与 `reference_slices` 引用切片。
+        不存在 404/`40401`；超范围 403/`40301`。
+      operationId: contentGenerationDetail
+      security:
+        - sessionCookie: []
+      x-permission: content.generations.view
+      parameters:
+        - name: generation_id
+          in: path
+          required: true
+          description: generation_task.id
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 生成任务详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentGenerationResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/generations/{generation_id}/retry:
+    post:
+      tags:
+        - ContentGeneration
+      summary: 重试失败的 AI 生成任务
+      description: |-
+        重试 `generation_task.status=failed` 的任务：重置 `status=pending`、`error_code/error_message=NULL`、`retry_count+1`，重新入队。
+        `status != failed` 返回 409/`40902`；`retry_count` 达到后端上限（业务配置）时返回 409/`40902`。写审计 `content_generation.retry`。
+      operationId: contentGenerationRetry
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.generations.manage
+      parameters:
+        - name: generation_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '202':
+          description: 已入队重试
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentGenerationResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/generations/{generation_id}/audit:
+    post:
+      tags:
+        - ContentGeneration
+      summary: AI 生成内容人工审核
+      description: |-
+        对 `generation_task.audit_status=pending` 的任务执行审核：通过 `approved`、拒绝 `rejected`、撤回 `withdrawn`。
+        审核状态机：仅 `pending` 可审核；审核必须 `status=succeeded`（409/`40902`）。
+        通过后 `audit_status=approved`，结果可进入分发链路；拒绝后 `audit_status=rejected`；撤回后 `audit_status=withdrawn`。写审计 `content_generation.audit`。
+      operationId: contentGenerationAudit
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.generations.audit
+      parameters:
+        - name: generation_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentGenerationAuditRequest"
+      responses:
+        '200':
+          description: 已审核
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentGenerationResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  # ---------- G4 渠道分发 ----------
+
+  /content/distributions:
+    post:
+      tags:
+        - ContentDistribution
+      summary: 触发渠道分发
+      description: |-
+        对审核通过（`generation_task.audit_status=approved`）的 AI 生成内容，按所选 `channel` 写入 `distribution_record`（幂等键 `(generation_task_id, channel)`；冲突返回 409/`40902`）。
+        请求可传多个 `channels`，每个渠道各落一条记录，响应返回第一条记录。
+        分发由后端渠道适配器执行（自有渠道 → 自有资讯流；微博 → 官方开放平台；第三方网关 → 网关）。
+        渠道配置未到位时返回 422/`42218`（如微博权限未申、第三方网关凭据未填）。写审计 `content_distribution.dispatch`。
+      operationId: contentDistributionDispatch
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.distributions.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentDistributionDispatchRequest"
+      responses:
+        '201':
+          description: 已分发（或已入队异步分发）；多渠道时每个渠道各落一条记录，响应返回第一条
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentDistributionResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/distributions:
+    get:
+      tags:
+        - ContentDistribution
+      summary: 分发记录列表
+      description: |-
+        分页查询 `distribution_record`；支持 `generation_task_id`、`channel`、`status` 筛选；按 `created_at` 倒序。
+      operationId: contentDistributionList
+      security:
+        - sessionCookie: []
+      x-permission: content.distributions.view
+      x-sort-whitelist: [id, created_at, published_at, revoked_at]
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/PageSizeParam"
+        - $ref: "#/components/parameters/SortParam"
+        - name: generation_task_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: channel
+          in: query
+          required: false
+          description: 渠道精确筛选
+          schema:
+            type: string
+            enum: [h5, wechat_miniapp, app, weibo, third_party_gateway]
+        - name: status
+          in: query
+          required: false
+          description: 分发状态
+          schema:
+            type: string
+            enum: [pending, published, failed, revoked]
+      responses:
+        '200':
+          description: 分发记录分页列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentDistributionPageResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '429':
+          $ref: "#/components/responses/TooManyRequests"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/distributions/{distribution_id}:
+    get:
+      tags:
+        - ContentDistribution
+      summary: 分发记录详情
+      description: |-
+        返回单条 `distribution_record` 明细；含 `error_code/error_message` 与 `external_*` 外部发布信息。
+        不存在 404/`40401`；超范围 403/`40301`。
+      operationId: contentDistributionDetail
+      security:
+        - sessionCookie: []
+      x-permission: content.distributions.view
+      parameters:
+        - name: distribution_id
+          in: path
+          required: true
+          description: distribution_record.id
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 分发记录详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentDistributionResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  /content/distributions/{distribution_id}/revoke:
+    post:
+      tags:
+        - ContentDistribution
+      summary: 撤回已发布的分发
+      description: |-
+        撤回 `distribution_record.status=published` 的分发：调用渠道适配器撤回接口；写 `distribution_record.status=revoked` 与 `revoked_at`；写审计 `content_distribution.revoke`。
+        `status != published` 返回 409/`40902`（仅已发布可撤回）；撤回失败（第三方平台拒绝）置 `status=published`、`error_message` 记录失败原因。
+      operationId: contentDistributionRevoke
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      x-permission: content.distributions.manage
+      parameters:
+        - name: distribution_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 已撤回（或已入队异步撤回）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentDistributionResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+
+  # ---------- G5 飞书适配器空实现（本轮延后，N13 约束） ----------
+
+  /content/feishu/config:
+    get:
+      tags:
+        - ContentFeishu
+      summary: 飞书适配器配置占位（空实现）
+      description: |-
+        **本轮延后**（N13）：仅返回占位配置结构，所有 `configured=false`；不发 webhook、不建自建应用、不申请云文档权限。
+        任何触发真实飞书调用的接口都会返回 HTTP 422 / `42218`（业务参数未配置），message 固定「飞书适配器未配置」。
+        本接口仅用于前端展示"飞书渠道未启用"状态；不承担真实配置读取。
+      operationId: contentFeishuConfig
+      security:
+        - sessionCookie: []
+      x-permission: content.distributions.view
+      responses:
+        '200':
+          description: 占位配置返回（全部 configured=false）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentFeishuConfigResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
         '500':
           $ref: "#/components/responses/InternalError"
 
@@ -18804,3 +19640,696 @@ components:
           minLength: 1
           maxLength: 500
           description: 驳回原因（写入提交记录并回显给作者）
+
+    # ========================================================================
+    # 内容中台 · 阶段一契约增量 schema（admin.yaml v2.1.1）
+    # 对应 4 迁移 + 4 真实接口 + 1 飞书空实现接口
+    # ========================================================================
+
+    # ---------- G1 内容文档 ----------
+
+    ContentSourceType:
+      type: string
+      enum: [biji, feishu, local_upload, manual]
+      description: 内容文档来源：biji 得到大脑 / feishu 飞书云文档（本轮空壳）/ local_upload 本地上传 / manual 后台手工
+
+    ContentDocumentStatus:
+      type: string
+      enum: [draft, slicing, sliced, generating, generated, archived]
+      description: 生命周期：draft 草稿 / slicing 切块中 / sliced 已切块 / generating 生成中 / generated 已生成 / archived 已归档
+
+    ContentMediaType:
+      type: string
+      enum: [text, image, pdf, word]
+      description: 媒体类型：text 纯文本 / image 图文 / pdf PDF / word Word（音视频本轮不做，枚举预留）
+
+    ContentDocument:
+      type: object
+      description: 内容文档记录（content_document 表）
+      properties:
+        id:
+          type: integer
+          format: int64
+        source_type:
+          $ref: "#/components/schemas/ContentSourceType"
+        source_id:
+          type: string
+          description: 来源外部唯一标识（ascii 大小写敏感）
+        source_url:
+          type: string
+          nullable: true
+        title:
+          type: string
+        summary:
+          type: string
+        content_text:
+          type: string
+          description: 解析后的纯文本正文（LIST 接口默认截断，详情接口返回全文）
+        media_type:
+          $ref: "#/components/schemas/ContentMediaType"
+        word_count:
+          type: integer
+        extra:
+          type: object
+          nullable: true
+        status:
+          $ref: "#/components/schemas/ContentDocumentStatus"
+        created_at:
+          $ref: "#/components/schemas/RFC3339DateTime"
+        updated_at:
+          $ref: "#/components/schemas/RFC3339DateTime"
+
+    ContentDocumentList:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentDocument"
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+    ContentDocumentPage:
+      $ref: "#/components/schemas/ContentDocumentList"
+
+    ContentDocumentPageResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ContentDocumentPage"
+
+    ContentDocumentResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ContentDocument"
+
+    ContentImportBijiRequest:
+      type: object
+      required:
+        - scope
+      description: 触发得到大脑导入请求；逐笔记幂等键为 `(source_type, source_id)`，其中 `source_id` 取得到大脑笔记 `note_id`
+      properties:
+        scope:
+          type: string
+          enum: [knowledge_base, directory, note_ids]
+          description: 导入范围：knowledge_base 整个知识库 / directory 指定目录 / note_ids 指定笔记 ID 列表
+        scope_ref:
+          type: string
+          description: scope=knowledge_base 时为 kb_id；scope=directory 时为 directory_id；scope=note_ids 时忽略（用 note_ids 字段）
+        note_ids:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 500
+          description: scope=note_ids 时必填；最多 500 个笔记 ID
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 200
+          description: 单批次导入数量上限（避免一次拉太多超时）
+
+    ContentImportBijiResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              description: 导入统计（同步导入时直接返回；异步返回 job_id）
+              properties:
+                imported_count:
+                  type: integer
+                  description: 本次新建 `content_document` 条数
+                duplicated_count:
+                  type: integer
+                  description: 已存在而跳过的条数（幂等）
+                failed_count:
+                  type: integer
+                  description: 拉取失败/解析失败条数
+                job_id:
+                  type: string
+                  nullable: true
+                  description: 异步执行时返回的批量任务 id（复用 job/job_item）
+
+    ContentDocumentUploadMultipart:
+      type: object
+      description: multipart/form-data 直传文件方式
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+          description: 上传的 PDF/Word 文件；扩展名必须在允许列表内（`pdf/doc/docx`）
+        title:
+          type: string
+          description: 可选覆盖文件名的文档标题
+        media_type:
+          type: string
+          enum: [pdf, word]
+          description: 可省略，默认按扩展名推断
+
+    ContentDocumentUploadStorageKey:
+      type: object
+      description: 先调 `/uploads/signature` 拿预签名直传，上传完成后带 storage_key 触发解析
+      required:
+        - storage_key
+      properties:
+        storage_key:
+          type: string
+          description: 对象存储 key（COS 私有桶；由预签名返回，应用机不落地原件）
+        title:
+          type: string
+          description: 可选覆盖文件名的文档标题
+
+    ContentDocumentUploadResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                document_id:
+                  type: integer
+                  format: int64
+                  description: 新建 content_document.id（同步解析完成时）
+                media_type:
+                  $ref: "#/components/schemas/ContentMediaType"
+                word_count:
+                  type: integer
+
+    # ---------- G2 内容切片 ----------
+
+    ContentSlice:
+      type: object
+      description: 切片记录（content_slice 表）
+      properties:
+        id:
+          type: integer
+          format: int64
+        document_id:
+          type: integer
+          format: int64
+        chunk_seq:
+          type: integer
+          description: 同一 document 内的分片序号
+        chunk_strategy:
+          type: string
+          description: 切块规则版本（v1/v2...）
+        text:
+          type: string
+          description: 切片正文（LIST 接口默认截断前 500 字符）
+        content_hash:
+          type: string
+          description: 切片文本 sha256
+        offset_start:
+          type: integer
+          description: content_text 的 UTF-8 字节偏移起点
+        offset_end:
+          type: integer
+          description: content_text 的 UTF-8 字节偏移终点
+        tokens_count:
+          type: integer
+          description: token 数
+        has_embedding:
+          type: boolean
+          description: 是否有向量（embedding 列非 NULL）
+        created_at:
+          $ref: "#/components/schemas/RFC3339DateTime"
+
+    ContentSliceSearchResult:
+      type: object
+      description: 融合检索结果项
+      properties:
+        slice_id:
+          type: integer
+          format: int64
+        document_id:
+          type: integer
+          format: int64
+        chunk_seq:
+          type: integer
+        text_excerpt:
+          type: string
+          description: 切片正文前 500 字符（摘要）
+        offset_start:
+          type: integer
+        offset_end:
+          type: integer
+        score:
+          type: number
+          format: float
+          description: 排序分数（一期为全文分数；二期向量融合后为加权分；仅做相对比较，绝对数值无业务含义）
+        score_fulltext:
+          type: number
+          format: float
+          nullable: true
+          description: 全文单独分数（仅调试/审计用）
+        score_vector:
+          type: number
+          format: float
+          nullable: true
+          description: 向量单独分数（一期恒为 null，向量检索留二期）
+        document_title:
+          type: string
+          description: 归属文档 title（冗余字段便于列表展示）
+
+    ContentSliceSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                keyword:
+                  type: string
+                  description: 本次关键词
+                total:
+                  type: integer
+                  description: 实际召回（可≥top_n，因融合排序截断）
+                results:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ContentSliceSearchResult"
+
+    ContentSliceTriggerChunkRequest:
+      type: object
+      description: 手动切块请求（可选覆盖切块参数；省略按后端默认策略）
+      properties:
+        chunk_strategy:
+          type: string
+          default: v1
+          description: 切块规则版本（v1=段落级默认；v2/v3 预留）
+        max_chars:
+          type: integer
+          minimum: 100
+          maximum: 10000
+          default: 1500
+          description: 单切片最大字符数（超过则强制断块，保留最小语义边界）
+        overlap_chars:
+          type: integer
+          minimum: 0
+          maximum: 500
+          default: 0
+          description: 相邻切片重叠字符数（可选，用于避免语义断裂）
+
+    ContentSliceTriggerChunkResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                document_id:
+                  type: integer
+                  format: int64
+                slice_count:
+                  type: integer
+                  description: 新建切片数（幂等：删除旧切片后重新生成，返回总数）
+                chunk_strategy:
+                  type: string
+                  description: 实际使用的切块规则版本
+
+    ContentSliceToDraftRequest:
+      type: object
+      description: 选中切片合成资讯草稿（转 article 表）
+      required:
+        - document_id
+        - slice_ids
+      properties:
+        document_id:
+          type: integer
+          format: int64
+          description: 归属 content_document.id（校验 slice_ids 必须都属于此文档）
+        slice_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+          minItems: 1
+          maxItems: 200
+          description: 选中切片 id 列表；按 chunk_seq 升序合成
+        draft_title:
+          type: string
+          description: 可选草稿标题（省略则用文档 title + 自动编号）
+        merge_strategy:
+          type: string
+          enum: [as_is, strip_duplicate_whitespace, paragraph_only]
+          default: as_is
+          description: 切片正文合成策略；默认 as_is 直接拼接
+
+    ContentSliceToDraftResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                article_id:
+                  type: integer
+                  format: int64
+                  description: 新建 article.id（source_type=content_hub）
+                slice_count:
+                  type: integer
+                  description: 本次合成包含的切片数
+
+    # ---------- G3 AI 生成 ----------
+
+    ContentGenerationStatus:
+      type: string
+      enum: [pending, running, succeeded, failed]
+      description: 生成状态：pending 待运行 / running 运行中 / succeeded 成功 / failed 失败
+
+    ContentAuditStatus:
+      type: string
+      enum: [pending, approved, rejected, withdrawn]
+      description: 审核状态：pending 待审核 / approved 已通过 / rejected 已拒绝 / withdrawn 已撤回
+
+    ContentGenerationProvider:
+      type: string
+      enum: [bailian, deepseek, doubao]
+      description: AI Provider：bailian 阿里百炼 / deepseek 深度求索 / doubao 豆包（服务端适配层可切换）
+
+    ContentGenerationTask:
+      type: object
+      description: AI 生成任务记录（generation_task 表）
+      properties:
+        id:
+          type: integer
+          format: int64
+        document_id:
+          type: integer
+          format: int64
+        provider:
+          $ref: "#/components/schemas/ContentGenerationProvider"
+        model:
+          type: string
+          description: 模型 ID（由 Provider 侧配置）
+        prompt_version:
+          type: string
+          description: 提示词模板版本
+        prompt_text_preview:
+          type: string
+          description: prompt_text 前 500 字符（列表/详情默认只返回预览；全文详情可按需返回）
+        slice_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: 本次输入切片 id 数组
+        reference_slices:
+          type: array
+          items:
+            type: integer
+            format: int64
+            nullable: true
+          description: 生成正文明确引用的切片 id 数组
+        status:
+          $ref: "#/components/schemas/ContentGenerationStatus"
+        audit_status:
+          $ref: "#/components/schemas/ContentAuditStatus"
+        result_text:
+          type: string
+          nullable: true
+          description: 生成正文（LIST 接口默认截断前 2000 字符；详情接口返回全文）
+        result_meta:
+          type: object
+          nullable: true
+          description: token 数、finish_reason、Provider 返回原始 payload 摘要
+        duration_ms:
+          type: integer
+          nullable: true
+        retry_count:
+          type: integer
+        error_code:
+          type: string
+          nullable: true
+        error_message:
+          type: string
+          nullable: true
+        created_at:
+          $ref: "#/components/schemas/RFC3339DateTime"
+        updated_at:
+          $ref: "#/components/schemas/RFC3339DateTime"
+
+    ContentGenerationPage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentGenerationTask"
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+    ContentGenerationPageResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ContentGenerationPage"
+
+    ContentGenerationResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ContentGenerationTask"
+
+    ContentGenerationCreateRequest:
+      type: object
+      required:
+        - document_id
+        - provider
+        - model
+      description: 创建 AI 生成任务请求；后端自动按切块策略选切片并拼装 prompt
+      properties:
+        document_id:
+          type: integer
+          format: int64
+          description: content_document.id（必须已切块且非 archived）
+        provider:
+          $ref: "#/components/schemas/ContentGenerationProvider"
+        model:
+          type: string
+          description: Provider 下的模型 ID（由后端配置校验合法性，非法 422/40002）
+        prompt_version:
+          type: string
+          default: v1
+          description: 提示词模板版本（后端预设；可选覆盖以测试新版本）
+        slice_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: 可选：手动指定输入切片 id（省略则后端按切块策略自动选）；必须全部属于该 document_id
+        temperature:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 2
+          default: 0.7
+          description: 生成温度；默认由后端配置
+
+    ContentGenerationAuditRequest:
+      type: object
+      required:
+        - action
+      description: 人工审核请求；仅 audit_status=pending 可执行
+      properties:
+        action:
+          type: string
+          enum: [approve, reject, withdraw]
+          description: approve 通过 / reject 拒绝 / withdraw 撤回
+        reason:
+          type: string
+          maxLength: 500
+          description: 拒绝/撤回理由（可选；approve 通常无需填写）
+
+    # ---------- G4 渠道分发 ----------
+
+    ContentDistributionChannel:
+      type: string
+      enum: [h5, wechat_miniapp, app, weibo, third_party_gateway]
+      description: 分发渠道：h5 自有 H5 / wechat_miniapp 微信小程序 / app 自有 App / weibo 微博官方开放平台 / third_party_gateway 第三方分发网关
+
+    ContentDistributionStatus:
+      type: string
+      enum: [pending, published, failed, revoked]
+      description: 分发状态：pending 待分发 / published 已发布 / failed 失败 / revoked 已撤回
+
+    ContentDistributionRecord:
+      type: object
+      description: 分发记录（distribution_record 表）
+      properties:
+        id:
+          type: integer
+          format: int64
+        generation_task_id:
+          type: integer
+          format: int64
+        channel:
+          $ref: "#/components/schemas/ContentDistributionChannel"
+        external_platform:
+          type: string
+          description: 第三方平台标识（channel=third_party_gateway 时具体网关 ID；其余为空字符串）
+        external_id:
+          type: string
+          description: 第三方平台发布 ID（为空表示尚未成功发布到外部）
+        external_url:
+          type: string
+          description: 第三方平台可访问 URL（为空表示外部未返回）
+        status:
+          $ref: "#/components/schemas/ContentDistributionStatus"
+        error_code:
+          type: string
+          nullable: true
+        error_message:
+          type: string
+          nullable: true
+        retry_count:
+          type: integer
+        published_at:
+          $ref: "#/components/schemas/RFC3339DateTime"
+          nullable: true
+        revoked_at:
+          $ref: "#/components/schemas/RFC3339DateTime"
+          nullable: true
+        created_at:
+          $ref: "#/components/schemas/RFC3339DateTime"
+        updated_at:
+          $ref: "#/components/schemas/RFC3339DateTime"
+
+    ContentDistributionPage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentDistributionRecord"
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+    ContentDistributionPageResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ContentDistributionPage"
+
+    ContentDistributionResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ContentDistributionRecord"
+
+    ContentDistributionDispatchRequest:
+      type: object
+      required:
+        - generation_task_id
+        - channels
+      description: 触发渠道分发请求；审核通过（generation_task.audit_status=approved）才能分发；幂等键 (generation_task_id, channel)；可传多个 channels，每个渠道各落一条记录，响应返回第一条
+      properties:
+        generation_task_id:
+          type: integer
+          format: int64
+          description: generation_task.id（必须 audit_status=approved）
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentDistributionChannel"
+          minItems: 1
+          maxItems: 5
+          description: 要分发到的渠道；同一 generation_task_id + channel 重复请求返回 409/40902
+        external_platform:
+          type: string
+          description: 仅 channel=third_party_gateway 时必填；第三方网关标识（由后端配置校验合法性，非法 422/40002）
+        note:
+          type: string
+          maxLength: 255
+          description: 可选备注（写审计）
+
+    # ---------- G5 飞书适配器空实现 ----------
+
+    ContentFeishuConfigResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              description: |-
+                占位配置返回；全部 configured=false。
+                本轮延后（N13）：不做任何真实飞书调用；任何触发真实调用的接口都会返回 422/42218（业务参数未配置）。
+              properties:
+                app_id:
+                  type: object
+                  properties:
+                    configured:
+                      type: boolean
+                      default: false
+                    value_present:
+                      type: boolean
+                      default: false
+                app_secret:
+                  type: object
+                  properties:
+                    configured:
+                      type: boolean
+                      default: false
+                    value_present:
+                      type: boolean
+                      default: false
+                webhook:
+                  type: object
+                  properties:
+                    configured:
+                      type: boolean
+                      default: false
+                    value_present:
+                      type: boolean
+                      default: false
+                available:
+                  type: boolean
+                  default: false
+                  description: 飞书渠道本轮是否可用（固定 false；仅用于前端展示）
+                note:
+                  type: string
+                  default: "飞书适配器本轮延后，待后续真实接入时启用（N13）"
+                  description: 固定说明文本
+
+    # ---------- 通用时间/ID 引用 ----------
+
+    RFC3339DateTime:
+      type: string
+      description: RFC3339 时间字符串（Asia/Shanghai），如 2026-12-22T10:00:00+08:00
+      format: date-time
+

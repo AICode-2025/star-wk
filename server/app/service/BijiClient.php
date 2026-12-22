@@ -16,7 +16,7 @@ use think\facade\Log;
 class BijiClient
 {
     public const DEFAULT_BASE_URL = 'https://openapi.biji.com/open/api/v1';
-    public const NOTES_PATH = '/resource/knowledge/notes';
+    public const NOTES_PATH = '/resource/note/list';
     public const NOTE_DETAIL_PATH = '/resource/note/detail';
     public const QUOTA_PATH = '/resource/rate-limit/quota';
 
@@ -294,8 +294,8 @@ class BijiClient
         if ($limit < 1) {
             $limit = 100;
         }
-        if ($limit > 200) {
-            $limit = 200;
+        if ($limit > 1000) {
+            $limit = 1000;
         }
 
         $filtered = [];
@@ -305,14 +305,16 @@ class BijiClient
                 continue;
             }
             $kb = $this->scalarString($note['knowledge_base_id'] ?? ($note['knowledgeBaseId'] ?? ($note['kb_id'] ?? '')));
-            if ($scope === 'knowledge_base' && $filterKb !== '' && $kb !== $filterKb) {
+            // B2：上游不返回 knowledge_base_id 时降级为空字符串，不按空值过滤掉笔记
+            if ($scope === 'knowledge_base' && $filterKb !== '' && $kb !== '' && $kb !== $filterKb) {
                 continue;
             }
             if ($filterKb !== '' && $scope === 'notes' && $kb !== '' && $kb !== $filterKb) {
                 continue;
             }
             $dir = $this->scalarString($note['directory_id'] ?? ($note['directoryId'] ?? ($note['dir_id'] ?? '')));
-            if ($filterDir !== '' && $dir !== $filterDir) {
+            // B2：上游不返回 directory_id 时降级为空字符串，不按空值过滤掉笔记
+            if ($filterDir !== '' && $dir !== '' && $dir !== $filterDir) {
                 continue;
             }
             if ($mode === 'incremental' && $cursor !== '') {

@@ -770,11 +770,16 @@ class BijiImportService
         $kbId = $this->stringField($raw, ['knowledge_base_id', 'knowledgeBaseId', 'kb_id'], 128);
         $directoryId = $this->stringField($raw, ['directory_id', 'directoryId', 'dir_id'], 128);
         $title = $this->stringField($raw, ['title', 'name'], 255);
+        // B2：上游不返回 knowledge_base_id/directory_id/summary 时降级为空值，不报错
         $summary = $this->nullableTextField($raw, ['summary', 'abstract']);
         if ($summary !== null) {
             $summary = mb_substr($summary, 0, self::MAX_SUMMARY_CHARS);
         }
-        $content = $this->nullableTextField($raw, ['content_text', 'content', 'content_md', 'markdown', 'text']);
+        // B3：引用类型笔记正文优先取 ref_content，其余类型保持既有字段顺序
+        $contentKeys = $this->isReferenceNote($raw)
+            ? ['ref_content', 'content_text', 'content', 'content_md', 'markdown', 'text']
+            : ['content_text', 'content', 'content_md', 'markdown', 'text', 'ref_content'];
+        $content = $this->nullableTextField($raw, $contentKeys);
         if ($content !== null) {
             $content = mb_substr($content, 0, self::MAX_CONTENT_CHARS);
         }
@@ -1142,10 +1147,14 @@ class BijiImportService
             }
             $value = $raw[$key];
             if ($value === null) {
-                return null;
+                // B2：字段存在但为 null 时继续尝试后续候选字段，最终降级为 null
+                continue;
             }
             if (is_string($value)) {
-                return $value === '' ? null : $value;
+                if (trim($value) !== '') {
+                    return $value;
+                }
+                continue;
             }
             if (is_int($value) || is_float($value)) {
                 return (string) $value;
@@ -1153,6 +1162,42 @@ class BijiImportService
         }
 
         return null;
+    }
+
+    /**
+     * B3：判断笔记是否为引用类型（多字段兼容；缺失字段按非引用降级）。
+     *
+     * @param array<string, mixed> $raw
+     */
+    private function isReferenceNote(array $raw): bool
+    {
+        foreach (['is_reference', 'isReference', 'is_ref', 'isRef'] as $key) {
+            if (!array_key_exists($key, $raw)) {
+                continue;
+            }
+            $value = $raw[$key];
+            if ($value === true || $value === 1 || $value === '1' || $value === 'true') {
+                return true;
+            }
+        }
+        foreach (['note_type', 'noteType', 'type', 'category', 'kind', 'note_kind', 'source_type'] as $key) {
+            if (!array_key_exists($key, $raw) || !is_string($raw[$key])) {
+                continue;
+            }
+            $type = strtolower(trim($raw[$key]));
+            if (in_array($type, ['reference', 'ref', 'quote', 'quoted', 'citation', 'refer', '引用', '参考', '摘录'], true)) {
+                return true;
+            }
+        }
+
+        // 上游只返回 ref_content 而 content 为空时也按引用类型处理
+        $ref = $raw['ref_content'] ?? null;
+        $content = $raw['content'] ?? null;
+        if (is_string($ref) && trim($ref) !== '' && ($content === null || $content === '' || $content === [])) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
