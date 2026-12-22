@@ -377,6 +377,26 @@ Route::group('adminapi', function () {
     Route::rule('topics/<topic_id>/items', '\app\admin\controller\Topic@replaceItems', 'PUT');
     Route::post('topics/<topic_id>/publish', '\app\admin\controller\Topic@publish');
     Route::post('topics/<topic_id>/offline', '\app\admin\controller\Topic@offline');
+
+    // 内容中台（contracts/admin.yaml 2.1.0，/content/* 18 接口）
+    Route::get('content/documents', '\app\admin\controller\ContentDocument@index');
+    Route::post('content/documents/import-biji', '\app\admin\controller\ContentDocument@importBiji');
+    Route::post('content/documents/upload', '\app\admin\controller\ContentDocument@upload');
+    Route::get('content/documents/<document_id>', '\app\admin\controller\ContentDocument@show')->pattern(['document_id' => '\d+']);
+    Route::delete('content/documents/<document_id>', '\app\admin\controller\ContentDocument@archive')->pattern(['document_id' => '\d+']);
+    Route::get('content/slices', '\app\admin\controller\ContentSlice@search');
+    Route::post('content/slices/trigger-chunk/<document_id>', '\app\admin\controller\ContentSlice@triggerChunk')->pattern(['document_id' => '\d+']);
+    Route::post('content/slices/to-draft', '\app\admin\controller\ContentSlice@toDraft');
+    Route::get('content/generations', '\app\admin\controller\ContentGeneration@index');
+    Route::post('content/generations', '\app\admin\controller\ContentGeneration@create');
+    Route::get('content/generations/<generation_id>', '\app\admin\controller\ContentGeneration@show')->pattern(['generation_id' => '\d+']);
+    Route::post('content/generations/<generation_id>/retry', '\app\admin\controller\ContentGeneration@retry')->pattern(['generation_id' => '\d+']);
+    Route::post('content/generations/<generation_id>/audit', '\app\admin\controller\ContentGeneration@audit')->pattern(['generation_id' => '\d+']);
+    Route::get('content/distributions', '\app\admin\controller\ContentDistribution@index');
+    Route::post('content/distributions', '\app\admin\controller\ContentDistribution@dispatch');
+    Route::get('content/distributions/<distribution_id>', '\app\admin\controller\ContentDistribution@show')->pattern(['distribution_id' => '\d+']);
+    Route::post('content/distributions/<distribution_id>/revoke', '\app\admin\controller\ContentDistribution@revoke')->pattern(['distribution_id' => '\d+']);
+    Route::get('content/feishu/config', '\app\admin\controller\ContentFeishu@config');
 })->middleware([
     \app\middleware\AdminAuth::class,
     \app\middleware\AdminCsrf::class,
