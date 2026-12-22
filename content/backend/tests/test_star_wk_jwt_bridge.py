@@ -14,6 +14,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from jose import jwt
 
+from app.admin.dependencies import get_current_admin_user
 from app.core.config import settings
 from app.core.dependencies import get_current_user
 from app.core.exceptions import AppException, app_exception_handler
@@ -21,6 +22,7 @@ from app.core.security import (
     STAR_WK_USER_NAMESPACE,
     decode_star_wk_token,
     parse_star_wk_user_id,
+    resolve_star_wk_role,
     star_wk_user_uuid,
 )
 
@@ -41,9 +43,10 @@ def star_wk_token(
     alg: str = "HS256",
     exp_delta: int = 3600,
     issuer: str | None = "xcwk",
+    role: str | None = None,
     drop: tuple[str, ...] = (),
 ) -> str:
-    """按 star-wk JwtService::issue 的 payload 结构手工签 token。"""
+    """按 star-wk JwtService::issue 的 payload 结构手工签 token（role=None 模拟旧 token）。"""
     now = int(time.time())
     payload: dict = {
         "iss": issuer,
@@ -53,6 +56,8 @@ def star_wk_token(
         "exp": now + exp_delta,
         "jti": uuid.uuid4().hex,
     }
+    if role is not None:
+        payload["role"] = role
     if issuer is None:
         payload.pop("iss", None)
     for key in drop:
@@ -144,6 +149,55 @@ def test_http_tampered_expired_missing_and_garbage_return_401():
     assert client.get("/protected").status_code == 401
     assert client.get("/protected", headers={"Authorization": "Bearer not-a-jwt"}).status_code == 401
     assert client.get("/protected", headers={"Authorization": "Bearer "}).status_code == 401
+
+
+def _admin_client() -> TestClient:
+    app = FastAPI()
+    app.add_exception_handler(AppException, app_exception_handler)
+
+    @app.get("/admin/protected")
+    async def admin_protected(user=Depends(get_current_admin_user)):
+        return {"id": user.id, "role": user.role}
+
+    return TestClient(app)
+
+
+def test_role_claim_maps_to_bullflow_roles():
+    assert resolve_star_wk_role({"role": "super_admin"}) == "super_admin"
+    assert resolve_star_wk_role({"role": "operator"}) == "admin"
+    assert resolve_star_wk_role({"role": "admin"}) == "admin"
+    assert resolve_star_wk_role({"role": "user"}) == "user"
+    # 旧 token 缺 role / 非法值 / 非字符串一律兜底 user
+    assert resolve_star_wk_role({}) == "user"
+    assert resolve_star_wk_role({"role": None}) == "user"
+    assert resolve_star_wk_role({"role": "unknown"}) == "user"
+    assert resolve_star_wk_role({"role": ["super_admin"]}) == "user"
+
+    client = _client()
+    super_token = star_wk_token(user_id="7", role="super_admin")
+    operator_token = star_wk_token(user_id="8", role="operator")
+    assert client.get("/protected", headers={"Authorization": super_token}).json()["role"] == "super_admin"
+    assert client.get("/protected", headers={"Authorization": operator_token}).json()["role"] == "admin"
+
+
+def test_admin_endpoint_accepts_super_admin_and_operator_rejects_user_and_old_token():
+    client = _admin_client()
+
+    super_resp = client.get("/admin/protected", headers={"Authorization": star_wk_token(user_id="7", role="super_admin")})
+    assert super_resp.status_code == 200
+    assert super_resp.json()["role"] == "super_admin"
+
+    operator_resp = client.get("/admin/protected", headers={"Authorization": star_wk_token(user_id="8", role="operator")})
+    assert operator_resp.status_code == 200
+    assert operator_resp.json()["role"] == "admin"
+
+    user_resp = client.get("/admin/protected", headers={"Authorization": star_wk_token(user_id="9", role="user")})
+    assert user_resp.status_code == 403
+
+    # 旧格式 token（无 role）：不崩，按最低权限 user 兜底 → 管理端 403
+    old_resp = client.get("/admin/protected", headers={"Authorization": star_wk_token(user_id="10")})
+    assert old_resp.status_code == 403
+    assert old_resp.json()["code"] == 40300
 
 
 def test_startup_does_not_seed_local_admin_or_user_table():

@@ -13,10 +13,9 @@ from app.core.exceptions import AuthenticationError, ForbiddenError, TokenExpire
 from app.core.security import (
     decode_star_wk_token,
     parse_star_wk_user_id,
+    resolve_star_wk_role,
     star_wk_user_uuid,
 )
-
-_ALLOWED_ROLES = frozenset({"super_admin", "admin", "user", "sales", "finance"})
 
 
 @dataclass
@@ -24,8 +23,8 @@ class StarWkPrincipal:
     """由 star-wk（ThinkPHP）JWT 解析出的调用者。
 
     BullFlow 不再查询/维护自己的用户表：`id` 是 star-wk 数字 user_id 的确定性 UUIDv5 映射，
-    用于 BullFlow 既有 BINARY(16) user_id 列的数据隔离；`role` 默认 user，
-    仅当 star-wk 未来在 token 里显式签发合法 role 时才采用。
+    用于 BullFlow 既有 BINARY(16) user_id 列的数据隔离；`role` 由 star-wk token 的
+    role 声明映射而来（super_admin / operator→admin / user），缺失或非法时兜底 user。
     """
 
     id: str
@@ -78,14 +77,10 @@ def authenticate_star_wk(authorization: str | None) -> StarWkPrincipal:
     except ValueError:
         raise AuthenticationError("Token 无效")
 
-    role = payload.get("role")
-    if not isinstance(role, str) or role not in _ALLOWED_ROLES:
-        role = "user"
-
     return StarWkPrincipal(
         id=star_wk_user_uuid(star_user_id),
         star_wk_user_id=star_user_id,
-        role=role,
+        role=resolve_star_wk_role(payload),
         claims=payload,
     )
 
