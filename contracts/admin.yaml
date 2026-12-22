@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 星辰微库管理端 API（adminapi）
-  version: 2.1.0
+  version: 2.1.1
   description: |-
     星辰微库管理端接口契约，描述 `/adminapi/*` 下认证与 RBAC、资源/分类/标签、上传、审计、支付配置与退款、权益、设置、会员计划、订单、对账、外链与网盘检测、得到大脑导入、资讯/周报、发布任务、报表、流量来源归因、广告、提现、分润、版权投诉、合规、专题合集、用户行为查询、举报处理、推广审核与作者入驻/发布审核、内容中台（文档导入/切片/AI 生成/渠道分发）等接口。
 
@@ -92,7 +92,7 @@ tags:
   - name: ContentDocument
     description: 内容中台 · 内容文档（来源接入后的原始/解析载体：得到大脑拉取触发、本地 PDF/Word 上传、列表、详情、归档删除；对应 content_document 表）
   - name: ContentSlice
-    description: 内容中台 · 切片（切块触发、检索——关键词 + 向量融合 TopN、转草稿；对应 content_slice 表；ngram 全文 + BLOB 向量 + PHP 余弦）
+    description: 内容中台 · 切片（切块触发、检索——一期仅关键词全文 TopN、向量检索留二期、转草稿；对应 content_slice 表；ngram 全文 + BLOB 向量列预留）
   - name: ContentGeneration
     description: 内容中台 · AI 生成（任务创建、列表、详情、重试、人工审核；对应 generation_task 表；审核状态机 pending→approved/rejected/withdrawn）
   - name: ContentDistribution
@@ -8604,7 +8604,7 @@ paths:
           $ref: "#/components/responses/InternalError"
 
   # ========================================================================
-  # 内容中台 · 阶段一契约增量（admin.yaml v2.0.0 → v2.1.0）
+  # 内容中台 · 阶段一契约增量（admin.yaml v2.0.0 → v2.1.1）
   # 依据：docs/05-开发文档/内容中台开发交接-20261222.md
   # 新增 4 组真实接口（ContentDocument / ContentSlice / ContentGeneration / ContentDistribution）
   # + 1 组飞书空实现接口（ContentFeishu，被调用返回 422/42218）
@@ -8621,7 +8621,7 @@ paths:
         - ContentDocument
       summary: 内容文档分页列表
       description: |-
-        分页查询 `content_document`；支持 `source_type`（精确）、`status`（精确）、`keyword`（`title`/`summary`/`content_text` ngram 模糊）筛选；
+        分页查询 `content_document`；支持 `source_type`（精确）、`status`（精确）、`keyword`（一期走 LIKE 模糊匹配，全文索引留二期；命中 `title`/`summary`/`content_text`）筛选；
         返回 `total` 与当前页；按 `created_at` 倒序。
       operationId: contentDocumentList
       security:
@@ -8649,7 +8649,7 @@ paths:
         - name: keyword
           in: query
           required: false
-          description: 关键词（MySQL ngram 全文；命中 title/summary/content_text）
+          description: 关键词（一期走 LIKE 模糊匹配，全文索引留二期；命中 title/summary/content_text）
           schema:
             type: string
       responses:
@@ -8756,10 +8756,11 @@ paths:
       summary: 触发得到大脑导入
       description: |-
         拉取得到大脑指定知识节点/目录下的笔记，解析为 `content_document`（`source_type=biji`），
-        去重幂等键 `(source_type, source_id)`；写审计 `content_document.import_biji`。
-        依赖 AI Provider 凭据（B-047）；缺凭据返回 422/`42218`。
-        注意：代码里有 3 个已知 bug（B1 端点路径 / B2 上游字段兼容 / B3 引用类型笔记正文取错），
-        阶段一开发需先修复；本契约已按修复后行为定义。
+        逐笔记去重幂等键 `(source_type, source_id)`，其中 `source_id` 取得到大脑笔记 `note_id`；
+        写审计 `content_document.import_biji`。
+        依赖得到大脑凭据；缺凭据返回 422/`42218`。
+        注意：代码里曾有 3 个已知 bug（B1 端点路径 / B2 上游字段兼容 / B3 引用类型笔记正文取错），
+        阶段一开发已修复；本契约按修复后行为定义。
       operationId: contentDocumentImportBiji
       security:
         - sessionCookie: []
@@ -8841,11 +8842,11 @@ paths:
     get:
       tags:
         - ContentSlice
-      summary: 切片检索（关键词 + 向量融合）
+      summary: 切片检索（一期仅关键词全文）
       description: |-
-        对 `content_slice.text` 做 MySQL ngram 全文召回，叠加向量余弦（PHP 算），融合排序后取 TopN。
-        `keyword` 必填（纯关键词模式）；`vector` 可选（若传则做向量召回；否则只做全文）。
-        返回切片正文前 500 字符（摘要）+ 归属文档 id + 偏移 + 分数。
+        对 `content_slice.text` 做 MySQL ngram 全文召回；一期仅全文，向量检索留二期。
+        `keyword` 必填（纯关键词模式）；`vector` 可选（一期接收但不参与打分，向量检索留二期）。
+        返回切片正文前 500 字符（摘要）+ 归属文档 id + 偏移 + 分数（一期 `score_vector` 恒为 null）。
       operationId: contentSliceSearch
       security:
         - sessionCookie: []
@@ -8861,7 +8862,7 @@ paths:
         - name: vector
           in: query
           required: false
-          description: 向量（base64 编码的 FLOAT32 数组；由 AI Provider 前端/后端生成）
+          description: 向量（base64 编码的 FLOAT32 数组；一期接收但不参与打分，向量检索留二期）
           schema:
             type: string
         - name: document_id
@@ -9233,6 +9234,7 @@ paths:
       summary: 触发渠道分发
       description: |-
         对审核通过（`generation_task.audit_status=approved`）的 AI 生成内容，按所选 `channel` 写入 `distribution_record`（幂等键 `(generation_task_id, channel)`；冲突返回 409/`40902`）。
+        请求可传多个 `channels`，每个渠道各落一条记录，响应返回第一条记录。
         分发由后端渠道适配器执行（自有渠道 → 自有资讯流；微博 → 官方开放平台；第三方网关 → 网关）。
         渠道配置未到位时返回 422/`42218`（如微博权限未申、第三方网关凭据未填）。写审计 `content_distribution.dispatch`。
       operationId: contentDistributionDispatch
@@ -9248,7 +9250,7 @@ paths:
               $ref: "#/components/schemas/ContentDistributionDispatchRequest"
       responses:
         '201':
-          description: 已分发（或已入队异步分发）
+          description: 已分发（或已入队异步分发）；多渠道时每个渠道各落一条记录，响应返回第一条
           content:
             application/json:
               schema:
@@ -19640,7 +19642,7 @@ components:
           description: 驳回原因（写入提交记录并回显给作者）
 
     # ========================================================================
-    # 内容中台 · 阶段一契约增量 schema（admin.yaml v2.1.0）
+    # 内容中台 · 阶段一契约增量 schema（admin.yaml v2.1.1）
     # 对应 4 迁移 + 4 真实接口 + 1 飞书空实现接口
     # ========================================================================
 
@@ -19734,7 +19736,7 @@ components:
       type: object
       required:
         - scope
-      description: 触发得到大脑导入请求；幂等键为 `(biji_scope+ref)` 写入 `content_document.source_id`
+      description: 触发得到大脑导入请求；逐笔记幂等键为 `(source_type, source_id)`，其中 `source_id` 取得到大脑笔记 `note_id`
       properties:
         scope:
           type: string
@@ -19889,7 +19891,7 @@ components:
         score:
           type: number
           format: float
-          description: 融合排序分数（全文 + 向量加权；仅做相对比较，绝对数值无业务含义）
+          description: 排序分数（一期为全文分数；二期向量融合后为加权分；仅做相对比较，绝对数值无业务含义）
         score_fulltext:
           type: number
           format: float
@@ -19899,7 +19901,7 @@ components:
           type: number
           format: float
           nullable: true
-          description: 向量单独分数（仅调试/审计用）
+          description: 向量单独分数（一期恒为 null，向量检索留二期）
         document_title:
           type: string
           description: 归属文档 title（冗余字段便于列表展示）
@@ -20254,7 +20256,7 @@ components:
       required:
         - generation_task_id
         - channels
-      description: 触发渠道分发请求；审核通过（generation_task.audit_status=approved）才能分发；幂等键 (generation_task_id, channel)
+      description: 触发渠道分发请求；审核通过（generation_task.audit_status=approved）才能分发；幂等键 (generation_task_id, channel)；可传多个 channels，每个渠道各落一条记录，响应返回第一条
       properties:
         generation_task_id:
           type: integer
