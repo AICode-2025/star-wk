@@ -62,11 +62,15 @@ desktop.ini
 # ===== 其他 =====
 /vendor_old/
 
-# ===== content/ Python 后端（BullFlow）=====
+# ===== content/ Python 服务（BullFlow backend / tlf_backend）=====
 content/backend/venv/
 content/backend/.venv/
 content/backend/data/
 content/backend/.env
+content/tlf_backend/venv/
+content/tlf_backend/.venv/
+content/tlf_backend/data/
+content/tlf_backend/.env
 content/data/
 **/__pycache__/
 *.pyc
