@@ -1,3 +1,5 @@
+import { contentGroups, contentPages } from './contentRoutes'
+
 /** 二级菜单项（路径对应 router/index.ts 中已注册的真实页面） */
 export interface AdminSubMenu {
   path: string
@@ -26,9 +28,9 @@ export interface AdminModule {
 }
 
 /**
- * 9 个一级菜单（四字口径）：
- * 工作台 / 素材中心 / 资讯中心 / 会员中心 / 交易结算 / 发布渠道 / 合规巡检 / 数据报表 / 系统设置
- * 仅映射现有真实页面；未实现能力不挂可点击路由。
+ * 10 个一级菜单：
+ * 工作台 / 素材中心 / 资讯中心 / 内容创作 / 会员中心 / 交易结算 / 发布渠道 / 合规巡检 / 数据报表 / 系统设置
+ * 仅映射现有真实页面；内容创作为 BullFlow 迁移占位（各分组标注批次与待迁移状态）。
  */
 export const adminModules: AdminModule[] = [
   {
@@ -147,6 +149,31 @@ export const adminModules: AdminModule[] = [
         features: ['发起生成', '生成结果', '引用出处', '审核通过/驳回', '分发记录'],
       },
     ],
+  },
+  {
+    path: '/content-creation',
+    name: 'content-creation',
+    title: '内容创作',
+    icon: 'Grid',
+    permission: contentGroups.map((group) => group.permission),
+    features: [
+      ...contentGroups.map((group) => group.label),
+      ...contentPages.map((page) => page.title),
+      'BullFlow',
+      '知识库',
+      '文档',
+      '媒体',
+      '对话',
+      '生成',
+      '国内分发',
+      '数据复盘',
+    ],
+    children: contentGroups.map((group) => ({
+      path: group.pages[0]?.routePath ?? '/content-creation',
+      title: `${group.label}（${group.batchLabel} · 待迁移）`,
+      permission: group.permission,
+      features: [group.key, ...group.pages.map((page) => page.title)],
+    })),
   },
   {
     path: '/members',
