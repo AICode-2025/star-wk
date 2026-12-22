@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 星辰微库管理端 API（adminapi）
-  version: 2.1.1
+  version: 2.2.0
   description: |-
     星辰微库管理端接口契约，描述 `/adminapi/*` 下认证与 RBAC、资源/分类/标签、上传、审计、支付配置与退款、权益、设置、会员计划、订单、对账、外链与网盘检测、得到大脑导入、资讯/周报、发布任务、报表、流量来源归因、广告、提现、分润、版权投诉、合规、专题合集、用户行为查询、举报处理、推广审核与作者入驻/发布审核、内容中台（文档导入/切片/AI 生成/渠道分发）等接口。
 
@@ -9906,7 +9906,7 @@ components:
       description: |-
         权限码 `perm_code`（格式 `domain.action`，全局唯一，存 `permission.perm_code`）。
         草案默认 18 个：P1A-02 推荐 16 个 + 本草案补充 `resource.view`、`entitlement.manage`（待 P1A-14 拍板）；新增 4 个：`membership_plan.manage`、`order.manage`、`reconcile.manage`、`setting.manage`（共 22 码，草案默认，待评审）；新增 2 个：`link.manage`（外链巡检/白名单/签名跳转）、`report.view`（报表概览/趋势/导出），共 24 码；新增 3 个资讯权限码：`article.view`/`article.edit`/`article.publish`（资讯与周报管理），共 26 码；新增 3 个合规权限码：`compliance.view`（规则/扫描/状态只读）、`compliance.manage`（规则 CRUD、手动扫描、重扫）、`compliance.override`（灰区放行，默认仅超管），共 29 码（与 `PermissionCode.enum` 一致）；新增的 `compliance.view`/`compliance.manage`/`compliance.override` 草案默认仅超管持有（待评审）。
-        超管内置角色默认持有全部权限；运营（**合并原「内容编辑 + 审核员」**）：`resource.view`/`resource.edit`/`resource.import`/`resource.publish`/`channel.visibility`/`audit.view`/`license.manage` 以及新增的 `article.view`/`article.edit`/`article.publish`；**原 `resource.review` / `resource.submit_review` 权限码已取消，角色收敛为两角色**；支付/订单类新增权限码默认仅超管（`order.view` 可供运营只读，最终种子待待决事项确认）；新增 `link.manage`/`report.view` 草案默认仅超管（可由超管按需授予运营，待评审）；新增 3 个专题合集权限码 `topic.view`/`topic.edit`/`topic.publish`（共 32 码；草案默认超管与运营均持有 `topic.*`，与 `article.*` 同受众，待评审）；用户行为只读查询（收藏/浏览历史/下载记录）沿用 `report.view`，不新增权限码；新增 2 个权限码 `promotion.manage`（推广员申请审核；返佣查询复用 `/rebates` 与 `/rebates/summary`，权限码 `withdraw.approve`，共 34 码）、`author.manage`（作者入驻审核与作者发布审核）；两者的默认归属由业务参数 `promotion_manage_default_role`/`author_manage_default_role` 配置（D-047；未配置 `null` 时仅超管持有，可配置为 `operator` 授予运营）；资源举报处理复用 `resource.takedown`，不新增权限码。
+        超管内置角色默认持有全部权限；运营（**合并原「内容编辑 + 审核员」**）：`resource.view`/`resource.edit`/`resource.import`/`resource.publish`/`channel.visibility`/`audit.view`/`license.manage` 以及新增的 `article.view`/`article.edit`/`article.publish`；**原 `resource.review` / `resource.submit_review` 权限码已取消，角色收敛为两角色**；支付/订单类新增权限码默认仅超管（`order.view` 可供运营只读，最终种子待待决事项确认）；新增 `link.manage`/`report.view` 草案默认仅超管（可由超管按需授予运营，待评审）；新增 3 个专题合集权限码 `topic.view`/`topic.edit`/`topic.publish`（共 32 码；草案默认超管与运营均持有 `topic.*`，与 `article.*` 同受众，待评审）；用户行为只读查询（收藏/浏览历史/下载记录）沿用 `report.view`，不新增权限码；新增 2 个权限码 `promotion.manage`（推广员申请审核；返佣查询复用 `/rebates` 与 `/rebates/summary`，权限码 `withdraw.approve`，共 34 码）、`author.manage`（作者入驻审核与作者发布审核）；两者的默认归属由业务参数 `promotion_manage_default_role`/`author_manage_default_role` 配置（D-047；未配置 `null` 时仅超管持有，可配置为 `operator` 授予运营）；资源举报处理复用 `resource.takedown`，不新增权限码；新增 10 个内容中台权限码：`content.documents.view`/`content.documents.manage`/`content.documents.import`、`content.slices.view`/`content.slices.manage`、`content.generations.view`/`content.generations.manage`/`content.generations.audit`、`content.distributions.view`/`content.distributions.manage`（`/content/*` 接口 `x-permission` 引用，共 44 码；内容中台权限草案默认超管与运营均持有）。
       enum:
         - resource.view
         - resource.edit
@@ -9942,6 +9942,16 @@ components:
         - topic.publish
         - promotion.manage
         - author.manage
+        - content.documents.view
+        - content.documents.manage
+        - content.documents.import
+        - content.slices.view
+        - content.slices.manage
+        - content.generations.view
+        - content.generations.manage
+        - content.generations.audit
+        - content.distributions.view
+        - content.distributions.manage
     AuditAction:
       type: string
       description: |-

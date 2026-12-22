@@ -6,7 +6,7 @@ namespace app\support;
 /**
  * 管理端 RBAC 种子定义（共 42 个权限码与内置角色；取消内容审核，角色收敛为超管/运营，
  * 移除 resource.review 权限码；新增 article.view/edit/publish；新增 compliance.view/manage/override；
- * 新增 topic.view/edit/publish；新增内容中台 content.* 10 个权限码，对应 contracts/admin.yaml 2.1.0）。
+ * 新增 topic.view/edit/publish；新增内容中台 content.* 10 个权限码，对应 contracts/admin.yaml 2.2.0）。
  */
 final class AdminSeedData
 {

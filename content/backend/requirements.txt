@@ -1,0 +1,81 @@
+# Web 框架
+fastapi>=0.115
+uvicorn[standard]>=0.32
+python-multipart>=0.0.18
+
+# 异步
+anyio>=4.7
+httpx>=0.28
+aiofiles>=24.1
+
+# 邮件（管理后台发票邮件）
+aiosmtplib>=3.0
+
+# 数据库
+sqlalchemy[asyncio]>=2.0
+asyncmy>=0.2.9
+alembic>=1.14
+
+# Redis
+redis[hiredis]>=5.2
+
+# Pydantic
+pydantic[email]>=2.10
+pydantic-settings>=2.7
+
+# JWT & 安全（密码哈希直接使用 bcrypt，不依赖 passlib）
+python-jose[cryptography]>=3.3
+bcrypt>=4.0,<5.0
+
+# MinIO
+minio>=7.2
+
+# Milvus（默认使用内嵌 Milvus Lite：pymilvus 的 local 模式，数据落本地文件）
+# 必须 <2.6：pymilvus 3.x 不再携带 milvus-lite；间接依赖 milvus-lite 仍使用 pkg_resources
+pymilvus>=2.5,<2.6
+setuptools<81
+
+# 关键词全文检索：MySQL 8 ngram FULLTEXT（已停用旧搜索引擎）
+
+# 文档解析
+python-docx>=1.1
+python-pptx>=1.0
+PyMuPDF>=1.25
+pdfplumber>=0.11
+openpyxl>=3.1
+pypandoc>=1.13
+weasyprint>=62.0
+
+# Embedding / Reranker / CLIP：全部走外部 HTTP API（OpenAI 兼容），本地不安装模型推理依赖
+
+# LLM
+openai>=1.58
+langchain>=0.3
+langchain-openai>=0.3
+langgraph>=0.2
+
+# 文本分块：正则 / naive 实现，不再依赖 wtpsplit 本地模型
+
+# RAG 评估
+ragas>=0.2
+datasets>=3.0
+
+# Query Adapter (Procrustes + constrained optimization)
+numpy>=1.26
+scipy>=1.14
+
+# 调度
+apscheduler>=3.10
+
+# 工具
+python-dotenv>=1.0
+orjson>=3.10
+uuid-utils>=0.9.0
+pillow>=11.1
+
+# 繁体→简体中文转换（Whisper 中文专用模型输出繁体时使用）
+opencc-python-reimplemented>=0.1.7
+mdit_plain
+
+# Markdown → HTML（自动分发到富文本平台如公众号/知乎时使用）
+markdown>=3.5

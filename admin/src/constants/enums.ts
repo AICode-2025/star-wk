@@ -503,6 +503,16 @@ export const PERMISSION_OPTIONS: { value: import('@/types').PermissionCode; labe
   { value: 'content.generations.audit', label: '生成内容审核' },
   { value: 'content.distributions.view', label: '分发记录查看' },
   { value: 'content.distributions.manage', label: '分发管理' },
+  // BullFlow 内容创作迁移（/content-creation/*）
+  { value: 'content.knowledge.view', label: '内容知识库查看' },
+  { value: 'content.knowledge.manage', label: '内容知识库管理' },
+  { value: 'content.media.view', label: '内容媒体库查看' },
+  { value: 'content.media.manage', label: '内容媒体库管理' },
+  { value: 'content.chat.view', label: '内容创作对话查看' },
+  { value: 'content.chat.use', label: '内容创作对话使用' },
+  { value: 'content.review.view', label: '内容数据复盘查看' },
+  { value: 'content.workspace.view', label: '内容工作室查看' },
+  { value: 'content.workspace.manage', label: '内容工作室管理' },
 ]
 
 /* ===== 小程序可见性（分类/标签/内容继承） ===== */
