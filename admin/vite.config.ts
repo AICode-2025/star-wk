@@ -46,6 +46,11 @@ export default defineConfig({
         target: 'http://127.0.0.1:8899',
         changeOrigin: true,
       },
+      // Python 内容后端（BullFlow 内容接口）监听本地 8020
+      '/api/v1': {
+        target: 'http://127.0.0.1:8020',
+        changeOrigin: true,
+      },
     },
   },
   preview: {
