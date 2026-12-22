@@ -14,7 +14,6 @@ import {
   contentFlowErrorText,
   getTlfProxyRegions,
   listTlfAccounts,
-  probeTlfAccounts,
   revokeTlfAccount,
   syncTlfAccount,
   syncTlfAccountsBatch,

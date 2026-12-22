@@ -58,7 +58,7 @@ function changePage(next: number): void {
   void load()
 }
 
-function openPreview(item: AudioItem, index: number): void {
+function openPreview(_item: AudioItem, index: number): void {
   preview.value = {
     items: items.value.map((audio) => ({
       url: audio.file_path,

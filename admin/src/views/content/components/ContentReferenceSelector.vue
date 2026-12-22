@@ -128,7 +128,7 @@ function retry(): void {
               v-else
               :model-value="selectedOf(group.key)"
               class="group-checks"
-              @update:model-value="(value) => setSelected(group.key, value as string[])"
+              @update:model-value="(value: string[]) => setSelected(group.key, value)"
             >
               <el-checkbox v-for="item in group.items" :key="item.id" :value="item.id" class="group-check">
                 {{ item.label }}

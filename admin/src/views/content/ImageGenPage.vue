@@ -7,11 +7,11 @@ import {
   CircleCheck,
   CircleClose,
   CopyDocument,
-  Library,
+  Collection,
   Picture,
   Refresh,
   View,
-  Wand2,
+  MagicStick,
 } from '@element-plus/icons-vue'
 import {
   contentFlowErrorText,
@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
             type="primary"
             size="large"
             class="gen-btn"
-            :icon="Wand2"
+            :icon="MagicStick"
             :loading="busy"
             :disabled="!canGenerate"
             @click="handleGenerate"
@@ -224,7 +224,7 @@ onBeforeUnmount(() => {
             </el-button>
             <button type="button" class="detail-link" @click="goDetail">
               <span class="detail-label">
-                <el-icon><Library /></el-icon>
+                <el-icon><Collection /></el-icon>
                 查看详情
               </span>
               <el-icon><ArrowRight /></el-icon>

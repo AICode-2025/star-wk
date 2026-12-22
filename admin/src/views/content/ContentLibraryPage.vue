@@ -42,7 +42,6 @@ const error = ref('')
 const filter = ref<FilterTab>('all')
 const viewMode = ref<ViewMode>('grid')
 const deletingId = ref('')
-const preview = ref<GeneratedContent | null>(null)
 const articlePreview = ref<{ url: string; title: string } | null>(null)
 const mediaPreview = ref<{ items: MediaPreviewItem[]; startIndex: number } | null>(null)
 let blobUrl: string | null = null
@@ -259,7 +258,7 @@ onBeforeUnmount(() => {
                 <el-icon v-else class="cover-icon"><VideoCamera /></el-icon>
               </div>
               <span class="cover-badge content-badge" :class="typeTone(item.type)">
-                <el-icon><component :is="item.type === 'article' ? Document : item.type === 'image' ? Picture : VideoCamera" /></el-icon>
+                <el-icon><component :is="item.type === 'image' ? Picture : VideoCamera" /></el-icon>
                 {{ GENERATION_TYPE_LABEL[item.type] }}
               </span>
               <span v-if="layoutLabel(item)" class="layout-badge">{{ layoutLabel(item) }}</span>

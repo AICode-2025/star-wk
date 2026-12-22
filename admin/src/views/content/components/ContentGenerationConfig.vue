@@ -5,6 +5,7 @@ import {
   contentFlowErrorText,
   listSkills,
   type ModelInfo,
+  type ReferenceConfig,
   type SkillItem,
 } from '@/api/content-flow'
 import {
@@ -16,7 +17,7 @@ import {
   VIDEO_RESOLUTIONS,
   llmProviderLabel,
 } from '../contentUtils'
-import type { GenContentType, GenerationConfig } from '../genConfig'
+import type { GenContentType, GenerationConfig, RefImage } from '../genConfig'
 import ContentReferenceSelector from './ContentReferenceSelector.vue'
 import ContentSkillPicker from './ContentSkillPicker.vue'
 import ContentRefImageList from './ContentRefImageList.vue'
@@ -97,7 +98,7 @@ onMounted(() => {
         type="textarea"
         :rows="5"
         placeholder="描述你想生成的内容主题、风格、要点……"
-        @update:model-value="(value) => update({ prompt: value })"
+        @update:model-value="(value: string) => update({ prompt: value })"
       />
     </div>
 
@@ -105,7 +106,7 @@ onMounted(() => {
       <label class="field-label">参考内容</label>
       <ContentReferenceSelector
         :model-value="modelValue.reference"
-        @update:model-value="(value) => update({ reference: value })"
+        @update:model-value="(value: ReferenceConfig) => update({ reference: value })"
       />
     </div>
 
@@ -132,7 +133,7 @@ onMounted(() => {
             clearable
             filterable
             style="width: 100%"
-            @update:model-value="(value) => update({ modelKey: String(value ?? '') })"
+            @update:model-value="(value: unknown) => update({ modelKey: String(value ?? '') })"
           >
             <el-option
               v-for="option in modelOptions"
@@ -146,7 +147,7 @@ onMounted(() => {
           <label class="field-label">内容形态</label>
           <el-checkbox
             :model-value="!!modelValue.mixed"
-            @update:model-value="(value) => update({ mixed: Boolean(value) })"
+            @update:model-value="(value: boolean) => update({ mixed: Boolean(value) })"
           >
             图文混编（正文内嵌配图）
           </el-checkbox>
@@ -161,7 +162,7 @@ onMounted(() => {
           <el-select
             :model-value="modelValue.provider || 'azure'"
             style="width: 100%"
-            @update:model-value="(value) => update({ provider: String(value) })"
+            @update:model-value="(value: string) => update({ provider: String(value) })"
           >
             <el-option
               v-for="option in IMAGE_PROVIDER_OPTIONS"
@@ -176,7 +177,7 @@ onMounted(() => {
           <el-select
             :model-value="modelValue.size || imageSizes[0]"
             style="width: 100%"
-            @update:model-value="(value) => update({ size: String(value) })"
+            @update:model-value="(value: string) => update({ size: String(value) })"
           >
             <el-option v-for="size in imageSizes" :key="size" :label="size" :value="size" />
           </el-select>
@@ -188,14 +189,14 @@ onMounted(() => {
             :min="1"
             :max="9"
             style="width: 100%"
-            @update:model-value="(value) => update({ count: Number(value) || 1 })"
+            @update:model-value="(value: number | undefined) => update({ count: Number(value) || 1 })"
           />
         </div>
         <div class="field">
           <label class="field-label">发布形态</label>
           <el-checkbox
             :model-value="!!modelValue.asDynamic"
-            @update:model-value="(value) => update({ asDynamic: Boolean(value) })"
+            @update:model-value="(value: boolean) => update({ asDynamic: Boolean(value) })"
           >
             生成图文动态（多图 + 文案）
           </el-checkbox>
@@ -206,7 +207,7 @@ onMounted(() => {
         <ContentRefImageList
           :model-value="modelValue.refImages ?? []"
           :max="4"
-          @update:model-value="(value) => update({ refImages: value })"
+          @update:model-value="(value: RefImage[]) => update({ refImages: value })"
         />
       </div>
     </template>
@@ -218,7 +219,7 @@ onMounted(() => {
           <el-select
             :model-value="modelValue.provider || 'doubao'"
             style="width: 100%"
-            @update:model-value="(value) => update({ provider: String(value) })"
+            @update:model-value="(value: string) => update({ provider: String(value) })"
           >
             <el-option
               v-for="option in VIDEO_PROVIDER_OPTIONS"
@@ -233,7 +234,7 @@ onMounted(() => {
           <el-select
             :model-value="modelValue.resolution || '720p'"
             style="width: 100%"
-            @update:model-value="(value) => update({ resolution: String(value) })"
+            @update:model-value="(value: string) => update({ resolution: String(value) })"
           >
             <el-option v-for="res in VIDEO_RESOLUTIONS" :key="res" :label="res" :value="res" />
           </el-select>
@@ -243,7 +244,7 @@ onMounted(() => {
           <el-select
             :model-value="modelValue.duration ?? 5"
             style="width: 100%"
-            @update:model-value="(value) => update({ duration: Number(value) || 5 })"
+            @update:model-value="(value: number | undefined) => update({ duration: Number(value) || 5 })"
           >
             <el-option v-for="d in VIDEO_DURATIONS" :key="d" :label="`${d} 秒`" :value="d" />
           </el-select>
@@ -252,7 +253,7 @@ onMounted(() => {
           <label class="field-label">音频</label>
           <el-checkbox
             :model-value="modelValue.enableAudio !== false"
-            @update:model-value="(value) => update({ enableAudio: Boolean(value) })"
+            @update:model-value="(value: boolean) => update({ enableAudio: Boolean(value) })"
           >
             生成背景音 / 音效
           </el-checkbox>
@@ -264,7 +265,7 @@ onMounted(() => {
           <ContentRefImageList
             :model-value="modelValue.firstFrame ?? []"
             :max="1"
-            @update:model-value="(value) => update({ firstFrame: value })"
+            @update:model-value="(value: RefImage[]) => update({ firstFrame: value })"
           />
         </div>
         <div class="field">
@@ -272,7 +273,7 @@ onMounted(() => {
           <ContentRefImageList
             :model-value="modelValue.lastFrame ?? []"
             :max="1"
-            @update:model-value="(value) => update({ lastFrame: value })"
+            @update:model-value="(value: RefImage[]) => update({ lastFrame: value })"
           />
         </div>
       </div>

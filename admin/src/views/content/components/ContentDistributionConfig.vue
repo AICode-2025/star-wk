@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { Check, Globe, Refresh, Warning } from '@element-plus/icons-vue'
+import { Check, Compass, Refresh, Warning } from '@element-plus/icons-vue'
 import {
   contentFlowErrorText,
   getTlfCategories,
@@ -233,7 +232,7 @@ onMounted(() => {
         <button type="button" class="region-btn" :class="{ 'is-active': region === 'all' }" @click="region = 'all'">全部</button>
         <button type="button" class="region-btn" :class="{ 'is-active': region === 'domestic' }" @click="region = 'domestic'">国内平台</button>
         <button type="button" class="region-btn" :class="{ 'is-active': region === 'oversea' }" @click="region = 'oversea'">
-          <el-icon><Globe /></el-icon> 海外平台
+          <el-icon><Compass /></el-icon> 海外平台
         </button>
       </div>
 
@@ -273,7 +272,7 @@ onMounted(() => {
       </div>
 
       <p v-if="selectedPlatforms.some(isOverseaPlatform)" class="oversea-tip">
-        <el-icon><Globe /></el-icon>
+        <el-icon><Compass /></el-icon>
         海外平台内容由云端代发，发布无需本地 VPN（仅首次授权账号时需要能访问该平台）。
       </p>
     </div>
@@ -316,7 +315,7 @@ onMounted(() => {
               placeholder="选择一级分类"
               :disabled="disabled"
               class="category-select"
-              @update:model-value="(value) => onL1Change(code, String(value ?? ''))"
+              @update:model-value="(value: unknown) => onL1Change(code, String(value ?? ''))"
             >
               <el-option v-for="opt in categoryOpts[code] ?? []" :key="opt.yixiaoerId" :label="opt.yixiaoerName" :value="opt.yixiaoerId" />
             </el-select>
@@ -326,7 +325,7 @@ onMounted(() => {
               placeholder="选择二级分类"
               :disabled="disabled"
               class="category-select"
-              @update:model-value="(value) => onL2Change(code, String(value ?? ''))"
+              @update:model-value="(value: unknown) => onL2Change(code, String(value ?? ''))"
             >
               <el-option
                 v-for="opt in modelValue.category[code]?.l1?.child ?? []"
@@ -352,7 +351,7 @@ onMounted(() => {
         placeholder="例如：test（不含 r/ 前缀）"
         :disabled="disabled"
         class="reddit-input"
-        @update:model-value="(value) => update({ redditSubreddit: value })"
+        @update:model-value="(value: string) => update({ redditSubreddit: value })"
       />
       <p v-if="!modelValue.redditSubreddit.trim()" class="category-error">请填写 Reddit 版块名，否则该平台无法发布</p>
     </div>
@@ -376,7 +375,7 @@ onMounted(() => {
             <el-checkbox
               :model-value="modelValue.original"
               :disabled="disabled"
-              @update:model-value="(value) => update({ original: Boolean(value) })"
+              @update:model-value="(value: boolean) => update({ original: Boolean(value) })"
             >
               开启原创声明
             </el-checkbox>
@@ -386,7 +385,7 @@ onMounted(() => {
             <el-checkbox
               :model-value="modelValue.ai"
               :disabled="disabled"
-              @update:model-value="(value) => update({ ai: Boolean(value) })"
+              @update:model-value="(value: boolean) => update({ ai: Boolean(value) })"
             >
               包含 AI 生成内容
             </el-checkbox>
@@ -399,7 +398,7 @@ onMounted(() => {
           <el-radio-group
             :model-value="modelValue.isPublic ? 'public' : 'private'"
             :disabled="disabled"
-            @update:model-value="(value) => update({ isPublic: value === 'public' })"
+            @update:model-value="(value: string | number | boolean | undefined) => update({ isPublic: value === 'public' })"
           >
             <el-radio value="public">公开</el-radio>
             <el-radio value="private">私密 / 草稿</el-radio>

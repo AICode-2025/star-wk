@@ -4,7 +4,7 @@ import { ElMessage } from 'element-plus'
 import {
   Coin,
   CopyDocument,
-  Gift,
+  Present,
   Link,
   Refresh,
   User,
@@ -84,7 +84,7 @@ onMounted(() => {
   <section class="page">
     <div class="hero-card">
       <span class="hero-eyebrow">
-        <el-icon><Gift /></el-icon>
+        <el-icon><Present /></el-icon>
         邀请有礼
       </span>
       <h1 class="hero-title">邀请好友注册，领取一阶与二阶奖励</h1>

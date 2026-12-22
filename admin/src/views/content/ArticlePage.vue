@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { FullScreen, PenLine, Refresh, Wand2 } from '@element-plus/icons-vue'
+import { EditPen, FullScreen, MagicStick, Refresh } from '@element-plus/icons-vue'
 import {
   contentFlowErrorText,
   generateArticle,
@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
             type="primary"
             size="large"
             class="gen-btn"
-            :icon="Wand2"
+            :icon="MagicStick"
             :loading="busy"
             :disabled="!canGenerate"
             @click="handleGenerate"
@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
       <section class="card preview-card">
         <header class="preview-head">
           <div class="preview-title">
-            <el-icon><PenLine /></el-icon>
+            <el-icon><EditPen /></el-icon>
             预览
             <span v-if="busy" class="content-badge tone-primary">
               {{ taskMixed ? '正在生成图文…' : '正在生成文章…' }}
@@ -179,14 +179,14 @@ onBeforeUnmount(() => {
             <el-button size="small" :icon="Refresh" @click="handleGenerate">重试</el-button>
           </div>
           <div v-else-if="!content && busy" class="content-state">
-            <el-icon class="is-loading state-spin"><PenLine /></el-icon>
+            <el-icon class="is-loading state-spin"><EditPen /></el-icon>
             <p class="state-title">{{ taskMixed ? '正在生成图文…' : '正在生成文章…' }}</p>
             <p class="content-muted">
               {{ taskMixed ? '正文撰写 + 自动配图' : '可切换页面，完成后在「内容库」查看' }}
             </p>
           </div>
           <div v-else-if="!content" class="content-state">
-            <el-icon class="state-icon"><PenLine /></el-icon>
+            <el-icon class="state-icon"><EditPen /></el-icon>
             <p class="state-title">生成的文章将在此显示。</p>
             <p class="content-muted">填写提示词后点击「生成」，内容会在后台异步生成。</p>
           </div>

@@ -308,7 +308,7 @@ onMounted(() => {
                 :max="59"
                 :controls="false"
                 class="minute-input"
-                @update:model-value="(value) => (minute = clampMinute(Number(value)))"
+                @update:model-value="(value: number | undefined) => (minute = clampMinute(Number(value)))"
               />
               <span class="content-muted">时区：Asia/Shanghai</span>
             </div>

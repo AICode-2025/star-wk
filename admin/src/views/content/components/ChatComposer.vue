@@ -166,12 +166,12 @@ function handleVoice(): void {
 
       <template v-if="!isFast">
         <label class="inline-check">
-          <el-checkbox :model-value="useKnowledge" :disabled="disabled" @update:model-value="(v) => emit('update:useKnowledge', Boolean(v))">
+          <el-checkbox :model-value="useKnowledge" :disabled="disabled" @update:model-value="(v: boolean) => emit('update:useKnowledge', Boolean(v))">
             知识库
           </el-checkbox>
         </label>
         <label class="inline-check">
-          <el-checkbox :model-value="autoRead" :disabled="disabled" @update:model-value="(v) => emit('update:autoRead', Boolean(v))">
+          <el-checkbox :model-value="autoRead" :disabled="disabled" @update:model-value="(v: boolean) => emit('update:autoRead', Boolean(v))">
             自动朗读
           </el-checkbox>
         </label>
@@ -234,7 +234,7 @@ function handleVoice(): void {
             size="small"
             placeholder="如：深度长文"
             style="width: 150px"
-            @update:model-value="(v) => updateFastParams({ article: { templateLabel: String(v) } })"
+            @update:model-value="(v: string) => updateFastParams({ article: { templateLabel: String(v) } })"
           />
         </label>
       </template>
@@ -245,7 +245,7 @@ function handleVoice(): void {
             :model-value="fastParams.image.provider"
             size="small"
             style="width: 150px"
-            @update:model-value="(v) => onImageProviderChange(String(v))"
+            @update:model-value="(v: string) => onImageProviderChange(String(v))"
           >
             <el-option v-for="opt in IMAGE_PROVIDER_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
           </el-select>
@@ -256,7 +256,7 @@ function handleVoice(): void {
             :model-value="fastParams.image.size"
             size="small"
             style="width: 140px"
-            @update:model-value="(v) => updateImageParams({ size: String(v) })"
+            @update:model-value="(v: string) => updateImageParams({ size: String(v) })"
           >
             <el-option v-for="size in imageSizes" :key="size" :label="size" :value="size" />
           </el-select>
@@ -269,7 +269,7 @@ function handleVoice(): void {
             :model-value="fastParams.video.provider"
             size="small"
             style="width: 140px"
-            @update:model-value="(v) => updateVideoParams({ provider: String(v) })"
+            @update:model-value="(v: string) => updateVideoParams({ provider: String(v) })"
           >
             <el-option v-for="opt in VIDEO_PROVIDER_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
           </el-select>
@@ -280,7 +280,7 @@ function handleVoice(): void {
             :model-value="fastParams.video.resolution"
             size="small"
             style="width: 100px"
-            @update:model-value="(v) => updateVideoParams({ resolution: String(v) })"
+            @update:model-value="(v: string) => updateVideoParams({ resolution: String(v) })"
           >
             <el-option v-for="res in VIDEO_RESOLUTIONS" :key="res" :label="res" :value="res" />
           </el-select>
@@ -291,7 +291,7 @@ function handleVoice(): void {
             :model-value="fastParams.video.duration"
             size="small"
             style="width: 90px"
-            @update:model-value="(v) => updateVideoParams({ duration: Number(v) || 5 })"
+            @update:model-value="(v: string | number) => updateVideoParams({ duration: Number(v) || 5 })"
           >
             <el-option v-for="d in VIDEO_DURATIONS" :key="d" :label="`${d}s`" :value="d" />
           </el-select>
@@ -299,7 +299,7 @@ function handleVoice(): void {
         <el-checkbox
           :model-value="fastParams.video.enableAudio"
           size="small"
-          @update:model-value="(v) => updateVideoParams({ enableAudio: Boolean(v) })"
+          @update:model-value="(v: boolean) => updateVideoParams({ enableAudio: Boolean(v) })"
         >
           音频
         </el-checkbox>

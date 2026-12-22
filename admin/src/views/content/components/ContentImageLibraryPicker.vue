@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { Picture, Refresh } from '@element-plus/icons-vue'
+import { Refresh } from '@element-plus/icons-vue'
 import { contentFlowErrorText, listImages, type ImageItem } from '@/api/content-flow'
 import ListErrorBar from '@/components/ListErrorBar.vue'
 

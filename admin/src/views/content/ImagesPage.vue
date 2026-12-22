@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Picture, Refresh, Search, Upload, View } from '@element-plus/icons-vue'
+import { Delete, Refresh, Search, Upload, View } from '@element-plus/icons-vue'
 import {
   contentFlowErrorText,
   deleteImageAsset,
@@ -99,7 +99,7 @@ function changePage(next: number): void {
   void load()
 }
 
-function openPreview(item: ImageItem, index: number): void {
+function openPreview(_item: ImageItem, index: number): void {
   preview.value = {
     items: displayItems.value.map((img) => ({
       url: img.file_path,

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
 import { Delete, Picture, Upload } from '@element-plus/icons-vue'
 import { contentFlowErrorText, uploadContentImage } from '@/api/content-flow'
 

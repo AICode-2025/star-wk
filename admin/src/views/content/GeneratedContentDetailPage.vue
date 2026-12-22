@@ -9,7 +9,7 @@ import {
   Download,
   Document,
   FullScreen,
-  Info,
+  InfoFilled,
   Picture,
   Refresh,
   VideoCamera,
@@ -438,7 +438,7 @@ onBeforeUnmount(() => {
 
           <div v-if="item.prompt" class="card prompt-card">
             <div class="card-head-row">
-              <span class="content-section-title"><el-icon><Info /></el-icon> 使用的提示词</span>
+              <span class="content-section-title"><el-icon><InfoFilled /></el-icon> 使用的提示词</span>
             </div>
             <p class="prompt-text">{{ item.prompt }}</p>
           </div>

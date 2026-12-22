@@ -65,7 +65,7 @@ function changePage(next: number): void {
   void load()
 }
 
-function openPreview(item: VideoItem, index: number): void {
+function openPreview(_item: VideoItem, index: number): void {
   preview.value = {
     items: items.value.map((video) => ({
       url: video.file_path,

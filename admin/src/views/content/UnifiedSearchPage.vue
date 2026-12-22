@@ -6,11 +6,8 @@ import {
   contentFlowErrorText,
   downloadDocument,
   searchUnified,
-  type UnifiedAudioResult,
   type UnifiedDocResult,
-  type UnifiedImageResult,
   type UnifiedSearchResponse,
-  type UnifiedVideoResult,
 } from '@/api/content-flow'
 import ContentDocumentPreview from './components/ContentDocumentPreview.vue'
 import ContentMediaPreview, { type MediaPreviewItem } from './components/ContentMediaPreview.vue'

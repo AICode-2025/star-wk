@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -9,7 +9,7 @@ import {
   Delete,
   Edit,
   Picture,
-  Play,
+  VideoPlay,
   Plus,
   Refresh,
   VideoCamera,
@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
             <span>{{ formatFreq(schedule) }}</span>
           </div>
           <div class="stat-line">
-            <el-icon><Play /></el-icon>
+            <el-icon><VideoPlay /></el-icon>
             <span>已执行 {{ schedule.run_count }} 次</span>
           </div>
           <div v-if="schedule.next_run_at && schedule.is_active" class="stat-line is-wide">
@@ -252,7 +252,7 @@ onBeforeUnmount(() => {
         <p class="prompt-preview">{{ (schedule.gen_config?.prompt as string | undefined) ?? '' }}</p>
 
         <div class="card-actions">
-          <el-button size="small" :icon="Play" :loading="actionId === schedule.id" @click="handleRunNow(schedule)">
+          <el-button size="small" :icon="VideoPlay" :loading="actionId === schedule.id" @click="handleRunNow(schedule)">
             立即执行
           </el-button>
           <el-button size="small" :icon="Edit" @click="openEdit(schedule)">编辑</el-button>

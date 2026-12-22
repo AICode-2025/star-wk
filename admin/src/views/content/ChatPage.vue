@@ -6,15 +6,12 @@ import {
   ArrowLeft,
   ChatDotRound,
   Clock,
-  Close,
   CopyDocument,
   Delete,
   Download,
   Headset,
   Plus,
-  Promotion,
   Refresh,
-  VideoPlay,
 } from '@element-plus/icons-vue'
 import {
   ContentFlowError,
@@ -42,7 +39,6 @@ import {
 } from '@/api/content-flow'
 import {
   DEFAULT_FAST_PARAMS,
-  MAX_REFS,
   agentAbilities,
   buildMessageText,
   fastAbilities,

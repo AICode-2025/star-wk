@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Edit, Package, Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { Box, Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import {
   contentFlowErrorText,
   createProduct,
@@ -238,7 +238,7 @@ onMounted(() => {
         <article v-for="product in filteredItems" :key="product.id" class="content-card is-hover product-card">
           <div class="cover">
             <img v-if="product.cover_image" :src="product.cover_image" :alt="product.name" class="cover-img" />
-            <el-icon v-else class="cover-icon"><Package /></el-icon>
+            <el-icon v-else class="cover-icon"><Box /></el-icon>
             <span v-if="product.category" class="category-chip">{{ product.category }}</span>
             <div class="card-actions">
               <el-button size="small" :icon="Edit" circle @click="openEdit(product)" />

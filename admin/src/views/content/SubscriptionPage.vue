@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Coin,
-  Crown,
+  Medal,
   Document,
   Refresh,
   ShoppingCart,
@@ -415,7 +415,7 @@ onMounted(() => {
           用量明细
         </el-button>
         <el-button @click="router.push('/content-creation/workspace/pricing')">查看所有套餐</el-button>
-        <el-button type="primary" :icon="Crown" @click="handleUpgradeClick">
+        <el-button type="primary" :icon="Medal" @click="handleUpgradeClick">
           {{ subscription?.plan_slug === 'free' ? '升级套餐' : '续费 / 升级' }}
         </el-button>
       </div>
@@ -433,7 +433,7 @@ onMounted(() => {
     <div v-else-if="subscription" class="card plan-card">
       <div class="plan-head">
         <div class="plan-main">
-          <span class="plan-icon"><el-icon><Crown /></el-icon></span>
+          <span class="plan-icon"><el-icon><Medal /></el-icon></span>
           <div>
             <p class="plan-eyebrow">当前套餐</p>
             <h2 class="plan-name">{{ subscription.plan_name }}</h2>
