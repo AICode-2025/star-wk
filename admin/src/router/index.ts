@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import MainLayout from '@/layouts/MainLayout.vue'
 import { useUserStore } from '@/stores/user'
 import { pinia, useAppStore, useTabsStore } from '@/stores'
+import { contentCreationRoutes } from '@/router/contentRoutes'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -240,6 +241,11 @@ const routes: RouteRecordRaw[] = [
           module: '/articles',
         },
       },
+      {
+        path: 'content-creation',
+        redirect: '/content-creation/knowledge/companies',
+      },
+      ...contentCreationRoutes,
       {
         path: 'members',
         component: () => import('@/views/modules/MembersView.vue'),

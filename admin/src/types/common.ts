@@ -4,7 +4,7 @@ export type AccountStatus = 'active' | 'disabled'
 
 export type DataScope = 'self' | 'category' | 'all'
 
-/** 权限码（PermissionCode）共 44 个（含资讯 3 码、合规 3 码、专题 3 码、推广/作者 2 码、内容中台 10 码，与契约 /content/* x-permission 一致） */
+/** 权限码（PermissionCode）共 53 个（含资讯 3 码、合规 3 码、专题 3 码、推广/作者 2 码、内容中台 10 码、BullFlow 内容创作新增 9 码） */
 export type PermissionCode =
   | 'resource.view'
   | 'resource.edit'
@@ -50,3 +50,13 @@ export type PermissionCode =
   | 'content.generations.audit'
   | 'content.distributions.view'
   | 'content.distributions.manage'
+  // BullFlow 内容创作迁移（/content-creation/*）
+  | 'content.knowledge.view'
+  | 'content.knowledge.manage'
+  | 'content.media.view'
+  | 'content.media.manage'
+  | 'content.chat.view'
+  | 'content.chat.use'
+  | 'content.review.view'
+  | 'content.workspace.view'
+  | 'content.workspace.manage'

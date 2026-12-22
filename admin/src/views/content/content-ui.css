@@ -1,0 +1,139 @@
+/* BullFlow 内容创作页共用样式（全部走主题令牌，禁止 hex / rgba） */
+
+.content-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  color: var(--text-2);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.6;
+  white-space: nowrap;
+  background: var(--line-2);
+  border-radius: var(--radius-pill);
+}
+
+.content-badge.tone-primary {
+  color: var(--primary-deep);
+  background: var(--primary-soft);
+}
+
+.content-badge.tone-emerald {
+  color: var(--green-deep);
+  background: var(--green-soft);
+}
+
+.content-badge.tone-rose {
+  color: var(--red);
+  background: var(--red-soft);
+}
+
+.content-badge.tone-sky {
+  color: var(--primary-deep);
+  background: var(--blue-soft);
+}
+
+.content-badge.tone-amber {
+  color: var(--amber-deep);
+  background: var(--amber-soft);
+}
+
+.content-badge.tone-gold {
+  color: var(--gold);
+  background: var(--violet-soft);
+}
+
+.content-badge.tone-muted {
+  color: var(--muted);
+  background: var(--line-2);
+}
+
+.content-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  color: var(--muted);
+  font-size: var(--font-size-2xs);
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-pill);
+}
+
+.content-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 220px;
+  padding: var(--space-8);
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.content-state.is-error {
+  color: var(--red);
+}
+
+.content-state-icon {
+  font-size: 40px;
+  opacity: 0.45;
+}
+
+.content-grid {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.content-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.content-card.is-hover:hover {
+  border-color: var(--primary);
+  transform: translateY(-2px);
+}
+
+.content-muted {
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.content-mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.content-section-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-semibold);
+}
+
+.content-divider {
+  height: 1px;
+  background: var(--line-2);
+  border: 0;
+}
+
+.content-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+@media (max-width: 900px) {
+  .content-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
