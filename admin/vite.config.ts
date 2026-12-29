@@ -41,7 +41,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     proxy: {
-      // 阶段 0 仅占位：后续新后端 /adminapi 监听本地 8899
+      // 开发期代理到本地 ThinkPHP 后端（php think run 默认 8899）
       '/adminapi': {
         target: 'http://127.0.0.1:8899',
         changeOrigin: true,
