@@ -2,8 +2,8 @@
  *  GET /download-records、DELETE /download-records、DELETE /download-records/{record_id}
  *  全部需 JWT，仅本人数据；记录由 download-url / link-url 签发成功时服务端自动写入。
  */
-import { get, deleteApi, type GetOptions, type QueryValue } from '../common/request'
-import type { DeleteRecordData, DownloadRecordPage, DownloadRecordType } from '../types/behavior'
+import { get, deleteApi, type GetOptions, type QueryValue } from '../../../common/request'
+import type { DeleteRecordData, DownloadRecordPage, DownloadRecordType } from '../../../types/behavior'
 
 export interface DownloadRecordListParams {
 	page?: number

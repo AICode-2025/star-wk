@@ -224,7 +224,7 @@
 	import { useUserStore } from '../../stores/user'
 	import { assetUrl } from '../../stores/theme'
 	import { saveProfile } from '../../api/user'
-	import { upload } from '../../api/upload'
+	import { upload } from '../../common/request'
 	import type { UserInfo } from '../../types/models'
 
 	const userStore = useUserStore()

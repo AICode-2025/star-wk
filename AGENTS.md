@@ -272,6 +272,7 @@
 - **K-16** `composer` 静默失败（空 bat 在 PATH 优先位）：敲 `composer ...` 无输出、退出码 0；调 composer 前先 `composer --version`，排障用全路径 `php <phar>`。
 - **K-17** AI 沙箱会话 PATH 注入遮蔽真实运行时：沙箱 PATH 最前注入 node v22.23.2 / python 3.13.16，会覆盖本机真实的 v25.2.1 / 3.14.4；沙箱里一律用全路径调用，回报写解释器绝对路径。
 - **K-18** 机器级 PATH 残留被分号切开的条目（如 `D:\Pro` + `ram Files\nodejs\`）：系统不受影响但排障误导；修 PATH 前先备份原文，机器级改动需管理员权限。
+- **K-19** HBuilderX CLI `publish mp-weixin` 会把 `ZWXC-Star/manifest.json` 的 `mp-weixin.appid` 回写为 `null`；编译后立即 `git checkout -- ZWXC-Star/manifest.json` 还原，提交前核对该字段仍为 `wxec8fe618e6d870ab`。
 
 ### （二）新坑登记规则（强制）
 

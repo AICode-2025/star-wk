@@ -89,9 +89,9 @@
 	import { useThemeMode } from '../../platform/theme-mode'
 	import { usePalette } from '../../platform/palette'
 	import { useUserStore } from '../../stores/user'
-	import { listDownloadRecords, removeDownloadRecord, clearDownloadRecords } from '../../api/downloadRecords'
+	import { listDownloadRecords, removeDownloadRecord, clearDownloadRecords } from './api/downloadRecords'
 	import { apiErrorMessage, isAuthError } from '../../common/errorMap'
-	import { channelLabel, downloadRecordTypeLabel, openBehaviorContent } from '../../common/behavior'
+	import { channelLabel, downloadRecordTypeLabel, openBehaviorContent } from './common/behavior'
 	import { formatDate } from '../../common/format'
 	import type { DownloadRecord } from '../../types/behavior'
 

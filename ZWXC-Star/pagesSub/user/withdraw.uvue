@@ -139,7 +139,7 @@
 	import { onLoad, onReachBottom } from '@dcloudio/uni-app'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
 	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
-	import { findWithdrawList, withdraw, getAlreadyWithdraw } from '../../api/withdrawApply'
+	import { findWithdrawList, withdraw, getAlreadyWithdraw } from './api/withdrawApply'
 	import { refreshUserInfo } from '../../api/user'
 	import { formatDate, formatMoney } from '../../common/format'
 	import { useThemeStore } from '../../stores/theme'

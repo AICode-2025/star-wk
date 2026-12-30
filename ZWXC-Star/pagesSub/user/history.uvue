@@ -91,7 +91,7 @@
 	import { useUserStore } from '../../stores/user'
 	import { listViewHistories, removeViewHistory, clearViewHistories } from '../../api/viewHistories'
 	import { apiErrorMessage, isAuthError } from '../../common/errorMap'
-	import { contentTypeLabel, openBehaviorContent } from '../../common/behavior'
+	import { contentTypeLabel, openBehaviorContent } from './common/behavior'
 	import { formatDate } from '../../common/format'
 	import type { ViewHistory } from '../../types/behavior'
 

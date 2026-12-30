@@ -1,6 +1,6 @@
 /** 推广员申请域（SpreadApply 控制器）：route.php:74 需登录 */
-import { post } from '../common/request'
-import type { ApplyRow } from '../types/models'
+import { post } from '../../../common/request'
+import type { ApplyRow } from '../../../types/models'
 
 /** 推广员申请（SpreadApply.php）：realname / mobilephone / wechat */
 export function applySpread(params: { realname: string; mobilephone: string; wechat: string }): Promise<unknown> {
