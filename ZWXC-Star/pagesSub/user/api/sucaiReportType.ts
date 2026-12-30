@@ -1,5 +1,5 @@
 /** 举报类型域（SucaiReportType 控制器）：route.php:22 公开 */
-import { post } from '../common/request'
+import { post } from '../../../common/request'
 
 export interface ReportTypeItem {
 	sucai_report_type_id: number

@@ -46,7 +46,7 @@
 
 	import { ref, computed } from 'vue'
 	import { onLoad } from '@dcloudio/uni-app'
-	import { applyAuthor, findAuthorApply } from '../../api/authorApply'
+	import { applyAuthor, findAuthorApply } from './api/authorApply'
 
 	const status = ref<number>(-1)
 	const submitting = ref<boolean>(false)

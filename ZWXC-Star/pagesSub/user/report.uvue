@@ -44,9 +44,9 @@
 	import { onLoad } from '@dcloudio/uni-app'
 	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
-	import { findAllReportType } from '../../api/sucaiReportType'
-	import { addSucaiReport } from '../../api/sucaiReport'
-	import type { ReportTypeItem } from '../../api/sucaiReportType'
+	import { findAllReportType } from './api/sucaiReportType'
+	import { addSucaiReport } from './api/sucaiReport'
+	import type { ReportTypeItem } from './api/sucaiReportType'
 
 	const sucaiId = ref<number>(0)
 	const types = ref<ReportTypeItem[]>([])

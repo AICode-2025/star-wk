@@ -350,7 +350,7 @@
 	import { onLoad } from '@dcloudio/uni-app'
 	import UiIcon from '../../components/ui-icon/ui-icon.uvue'
 	import UiFreeAudio from '../../components/ui-free-audio/ui-free-audio.uvue'
-	import { upload } from '../../api/upload'
+	import { upload } from '../../common/request'
 	import { pickMedia } from './picker'
 	import { getCatTree } from '../../api/sucaiCat'
 	import { getMiniprogramConfig } from '../../api/miniProgram'

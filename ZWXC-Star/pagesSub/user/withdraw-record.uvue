@@ -55,7 +55,7 @@
 	import { onLoad, onReachBottom } from '@dcloudio/uni-app'
 	import UiEmpty from '../../components/ui-empty/ui-empty.uvue'
 	import UiLoadmore from '../../components/ui-loadmore/ui-loadmore.uvue'
-	import { findWithdrawList, getAlreadyWithdraw } from '../../api/withdrawApply'
+	import { findWithdrawList, getAlreadyWithdraw } from './api/withdrawApply'
 	import { formatDate, formatMoney } from '../../common/format'
 	import { useUserStore } from '../../stores/user'
 

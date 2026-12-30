@@ -1,5 +1,5 @@
 /** 用户行为记录展示辅助（纯函数，无副作用） */
-import type { ContentType, DownloadRecordType } from '../types/behavior'
+import type { ContentType, DownloadRecordType } from '../../../types/behavior'
 
 export function contentTypeLabel(type: ContentType): string {
 	if (type === 'resource') return '资源'

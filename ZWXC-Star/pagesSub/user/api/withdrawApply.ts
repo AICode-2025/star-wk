@@ -1,6 +1,6 @@
 /** 提现域（WithdrawApply 控制器）：route.php:73 需登录 */
-import { post } from '../common/request'
-import type { WithdrawItem } from '../types/models'
+import { post } from '../../../common/request'
+import type { WithdrawItem } from '../../../types/models'
 
 export function findWithdrawList(params: { page?: number; limit?: number } = {}): Promise<{ data?: WithdrawItem[]; total?: number }> {
 	return post<{ data?: WithdrawItem[]; total?: number }>('WithdrawApply/findList', {
