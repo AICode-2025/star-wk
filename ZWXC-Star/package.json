@@ -5,6 +5,9 @@
 	"description": "星辰微库多端前端（uni-app x 蒸汽模式）",
 	"scripts": {
 		"typecheck": "tsc --noEmit",
+		"check:manifest": "node scripts/check-manifest.js",
+		"build:mp-weixin": "node scripts/build-mp-weixin.js",
+		"clean:dev": "node scripts/clean-dev.js",
 		"test:web": "node test/uni-test-runner.js --platform web",
 		"test:mp-weixin": "node test/uni-test-runner.js --platform mp-weixin"
 	},
